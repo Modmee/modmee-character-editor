@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.16.1"
+#define CORE_VERSION "0.17.0"
 
 namespace {
 
@@ -1577,6 +1577,9 @@ float g_cc_size = 0;     // 0: the base look's size
 std::string g_cc_note;    // the creator panel's one line of news
 uint32_t g_cc_head = 0;  // creator: another face, always one of zt::HEADS (the game data's adult heads); 0: the base look's
 bool g_cc_busy = false;  // measuring: the body hold keeps its hands off
+float g_other_size = 0;      // the own size of a story character other than Lucia (1 + the ped's size slot); 0: not read yet
+uintptr_t g_other_frame_ped = 0;  // his ped while the creator's size is held on it
+float g_other_want = 0;
 uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
 uintptr_t g_frame_arch = 0;
@@ -2382,6 +2385,7 @@ struct BecomeMenu {
     int clothes_shown = -1;
     double next_try = 0;
     bool said = false, built = false;
+    bool other = false;  // built for a character who is not Lucia: one page that says so
 } g_bc;
 std::vector<std::pair<std::string, std::string>> g_people;  // model name, label
 std::vector<std::string> g_bc_ids, g_bc_titles;
@@ -2420,8 +2424,14 @@ void people_load()
     }
     std::sort(g_people.begin(), g_people.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
 }
+void become_menu_shutdown();
+bool bc_other() { return g_who_played && g_who_played != PERSCHAR_LUCIA; }
 void become_menu()
 {
+    if (g_bc.built && g_bc.other != bc_other()) {  // the character played changed: the page is built again for them
+        become_menu_shutdown();
+        logf("become: the character played changed - the menu page is built again");
+    }
     if (g_bc.built || g_now < g_bc.next_try)
         return;
     g_bc.next_try = g_now + 3.0;
@@ -2429,6 +2439,18 @@ void become_menu()
     if (!e || !e->register_action) {
         if (!g_bc.said)
             g_bc.said = true, logf("become: no trainer menu (vise-menu.asi) with action rows - set source_model in the ini instead");
+        return;
+    }
+    if (bc_other()) {  // another person's look only goes onto Lucia: say so instead of rows that cannot work
+        lk_handle_t h = 0, row = 0;
+        if (e->register_submenu("modmee_become_00", "Modmee: Become someone", "Works while you play Lucia.", &h) != VISE_OK)
+            return;
+        g_bc.ext = e;
+        g_bc.pages.push_back(h);
+        e->register_action("modmee_become_00", "Only while you play Lucia", "Another person's look goes onto Lucia only. This character keeps their own look; F5 changes it.",
+                           &bc_on_action, reinterpret_cast<void*>(static_cast<intptr_t>(-1)), &row);
+        g_bc.built = g_bc.other = true;
+        logf("become: this character is not Lucia - the menu page says so and has no people rows");
         return;
     }
     people_load();
@@ -2494,6 +2516,10 @@ void become_tick()
     const int w = g_bc_want.exchange(-1);
     if (w == -1)
         return;
+    if (bc_other()) {  // a click that was on its way while the character changed
+        logf("become: ignored - not playing Lucia");
+        return;
+    }
     char hex[24];
     if (w == -4) {  // Lucia herself: the look is switched off (ini: enabled=0), the game puts her own look back
         logf("become: Lucia's own look (chosen in the menu)");
@@ -2564,19 +2590,22 @@ std::string pn_frame(uintptr_t) { return "-"; }
 std::string pn_addr(uintptr_t) { return "-"; }
 void scene_shutdown() {}
 void probe_shutdown() {}
+#include "naked.inc"
 
 // One page in the trainer menu (vise-menu.asi, F4 -> Extensions & Custom Menus): Mandy or Lucia, and shop looks.
 // The rows write the same keys the ini has, so the menu and the file never disagree. The menu's callbacks run on
 // its own thread: they only note the choice, the game thread (choice_tick) writes the file.
 struct LookMenu {
     const lk_ext_v1* ext = nullptr;
-    lk_handle_t page = 0, row[2] = {};
-    int shown[2] = {-1, -1};
+    lk_handle_t page = 0, row[2] = {}, naked = 0;
+    int shown[2] = {-1, -1}, naked_shown = -1;
     double next_try = 0;
     bool said = false;
 } g_lk;
 std::atomic<int> g_lk_want[2] = {-1, -1};  // set by the menu's thread: 0/1 = write this, -1 = nothing
 const char* const LK_KEY[2] = {"enabled", "custom_looks"};
+std::atomic<int> g_lk_naked{-1};
+void VISE_CALL lk_on_naked(void*, int32_t on) { g_lk_naked.store(on ? 1 : 0); }
 
 void VISE_CALL lk_on_toggle(void* user, int32_t on)
 {
@@ -2598,6 +2627,9 @@ void choice_tick()
                                reinterpret_cast<void*>(static_cast<intptr_t>(0)), &g_lk.row[0]);
             e->register_toggle("modmee_look", "Keep shop haircuts and tattoos", "On: what you pick at a barber or tattoo shop stays. Off: always Mandy's own hair and skin.",
                                g_cfg.custom_looks ? 1 : 0, &lk_on_toggle, reinterpret_cast<void*>(static_cast<intptr_t>(1)), &g_lk.row[1]);
+            e->register_toggle("modmee_look", "Naked (to adjust the body)", "Your character's clothes off until you switch this off. Also on F5, page Overall.", 0,
+                               &lk_on_naked, nullptr, &g_lk.naked);
+            g_lk.naked_shown = 0;
             g_lk.shown[0] = g_cfg.enabled, g_lk.shown[1] = g_cfg.custom_looks;
             logf("menu: 'Modmee: Look' is in the trainer menu (F4 -> Extensions & Custom Menus)");
         } else
@@ -2608,6 +2640,13 @@ void choice_tick()
         if (w >= 0)
             lk_write(LK_KEY[i], w != 0);
     }
+    if (const int w = g_lk_naked.exchange(-1); w >= 0)
+        un_manual_set(w != 0);
+    nk_tick();
+    if (g_lk.ext && g_lk.naked && g_lk.naked_shown != (un_manual_on() ? 1 : 0) && g_lk_naked.load() < 0) {
+        g_lk.naked_shown = un_manual_on() ? 1 : 0;
+        g_lk.ext->set_toggle_state(g_lk.naked, g_lk.naked_shown);
+    }
     if (g_lk.ext && g_lk.page) {  // the ini edited by hand: the rows follow
         const int now[2] = {g_cfg.enabled ? 1 : 0, g_cfg.custom_looks ? 1 : 0};
         for (int i = 0; i < 2; ++i)
@@ -2617,6 +2656,7 @@ void choice_tick()
 }
 void menu_shutdown()
 {
+    nk_shutdown();
     if (g_lk.ext && g_lk.page)
         g_lk.ext->unregister_submenu(g_lk.page);
     g_lk = LookMenu{};
@@ -2705,6 +2745,12 @@ void VISE_CALL on_tick(void*, double dt)
         const uintptr_t hp = player_ptr();
         if (hp && hp == g_shape_hold)
             do_shape(hp);
+    }
+    if (g_other_frame_ped) {  // the other character's size from the creator: the game copies its own back when he moves
+        if (player_ptr() == g_other_frame_ped && g_other_size > 0)
+            frame_set(g_other_frame_ped, g_cc_size > 0 ? std::clamp(g_cc_size, std::max(g_other_size, CC_MIN_SIZE), CC_MAX_SIZE) - 1.f : g_other_want);
+        else
+            g_other_frame_ped = 0;
     }
     if (g_frame_ped && g_cfg.frame) {  // and her size: hold it every frame too
         const uintptr_t hp = player_ptr();
@@ -3043,12 +3089,45 @@ void VISE_CALL on_tick(void*, double dt)
                         fclose(f);
                     }
                 }
+                // his own size, read before anything of ours is written on him, kept for later starts
+                g_other_size = 0;
+                swprintf(fn, 48, L"modmee_size_%08x.txt", who);
+                if (FILE* f = _wfopen((g_dir / fn).c_str(), L"rb")) {
+                    float v = 0;
+                    if (fscanf(f, "%f", &v) == 1 && v > 0.7f && v < 1.3f)
+                        g_other_size = v;
+                    fclose(f);
+                }
+                if (g_other_size <= 0) {
+                    float pm[16];
+                    if (safe_read(op + 0x40, pm, sizeof pm) && std::isfinite(pm[7]) && std::fabs(pm[7]) < 0.3f && std::fabs(pm[7] - pm[11]) < 1e-5f) {
+                        g_other_size = 1.f + pm[7];
+                        if (FILE* f = _wfopen((g_dir / fn).c_str(), L"wb")) {
+                            fprintf(f, "%.5f\n", g_other_size);
+                            fclose(f);
+                        }
+                    }
+                }
+                logf("size: character %08x - his own size is %.3f", who, g_other_size);
+                swprintf(fn, 48, L"modmee_shape_%08x.txt", who);
                 other_who = who;
                 logf("shape: character %08x - %zu of his own body-control values are the base for the sliders (%ls)", who, other.size(), fn);
             }
             g_shape_base = &other;
             do_shape(op);
             g_shape_hold = op;
+            if (g_cfg.frame && g_other_size > 0) {  // the creator's size: only upward from his own
+                const float want = (g_cc_size > 0 ? std::clamp(g_cc_size, std::max(g_other_size, CC_MIN_SIZE), CC_MAX_SIZE) : g_other_size) - 1.f;
+                if (g_cc_size > 0 || g_other_frame_ped == op) {
+                    static float said = -9;
+                    if (frame_set(op, want) && said != want) {
+                        said = want;
+                        logf("size: character %08x set to %.3f (his own %.3f)", who, 1.f + want, g_other_size);
+                    }
+                    g_other_want = want;
+                    g_other_frame_ped = g_cc_size > 0 ? op : 0;  // back at his own: written once, then let go
+                }
+            }
         }
         return;
     }

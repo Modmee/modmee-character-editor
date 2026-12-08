@@ -27,6 +27,7 @@ int fs_find(const std::string&) { return -1; }
 struct CcCtl {
     uint32_t id = 0;
     float effect = 0;
+    bool rev = false;  // raising the game's value makes the part smaller: the slider runs the other way (a minus sign in the file)
     std::string group, label;
 };
 std::vector<CcCtl> g_cc_ctls;
@@ -44,7 +45,32 @@ std::filesystem::path cc_char_file()
     swprintf(n, 48, L"modmee_character_%08x.txt", g_cc_who);
     return g_dir / n;
 }
-std::filesystem::path cc_ctl_file() { return g_dir / L"modmee_controls.txt"; }
+bool cc_other() { return g_cc_who && g_cc_who != PERSCHAR_LUCIA; }
+// the body sliders' names: measured per character; one who was never measured shows Lucia's list
+std::filesystem::path cc_ctl_file(bool for_write = false)
+{
+    const auto lucia = g_dir / L"modmee_controls.txt";
+    if (!cc_other())
+        return lucia;
+    wchar_t n[48];
+    swprintf(n, 48, L"modmee_controls_%08x.txt", g_cc_who);
+    std::error_code ec;
+    return for_write || std::filesystem::exists(g_dir / n, ec) ? g_dir / n : lucia;
+}
+// the size the slider starts from: Lucia's (or the look's), or the other character's own
+float cc_size_base()
+{
+    if (cc_other())
+        return g_other_size > 0 ? g_other_size : 1.f;
+    return g_cfg.enabled && g_mandy_frame > 0 ? g_mandy_frame : CC_MIN_SIZE;
+}
+float cc_size_now()
+{
+    const float base = cc_size_base();
+    if (cc_other())
+        return g_cc_size > 0 ? std::clamp(g_cc_size, std::max(base, CC_MIN_SIZE), CC_MAX_SIZE) : base;
+    return cc_frame(base);
+}
 void cc_save()
 {
     const auto tmp = g_dir / L"modmee_character.tmp";
@@ -117,9 +143,13 @@ std::string cc_lower(std::string s)
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     return s;
 }
+// gcheadscale (both inputs): never offered here. Head size has its own capped sliders on "Face shape" (FS_HEAD_MAX).
+constexpr uint32_t CC_HEAD_SCALE[2] = {0x9c978205u, 0x5ebebbe7u};
 // sliders that only move teeth or the tongue, or move next to nothing, are not shown (they stay in the file)
 bool cc_hidden(const CcCtl& c)
 {
+    if (c.id == CC_HEAD_SCALE[0] || c.id == CC_HEAD_SCALE[1])
+        return true;
     if (c.effect < 0.02f)
         return true;
     const std::string l = cc_lower(c.label);
@@ -163,6 +193,90 @@ std::string cc_nice(const std::string& label)
     out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
 }
+// The game's own names of its body controls: each control has a rig input for values above zero and, for some, one
+// for values below zero (driven by the amount). From the body-shape table of SixNG (holdmysocks/SixNG,
+// crates/sixng-core/src/bodyshape.rs CONTROLS, GPL-3.0), the library behind OpenVI (TheoBIET/OpenVI). These names
+// replace the guessed ones of the measurement; a slider without a name here goes to the group "Unnamed (guessed)".
+struct CcName {
+    uint32_t id;
+    const char* group;
+    const char* label;
+};
+const CcName CC_NAMES[] = {
+    {0x722b3991u, "Back", "Back fat: more"},  // gcweightback
+    {0xe79422cfu, "Back", "Back fat: less"},  // gcweightback, below zero
+    {0xefc858c0u, "Belly and waist", "Belly fat: more"},  // gcweightbelly
+    {0x74a5940eu, "Belly and waist", "Belly fat: less"},  // gcweightbelly, below zero
+    {0xb65f7951u, "Hips and butt", "Butt fat: more"},  // gcweightbutt
+    {0x1d70bfc2u, "Hips and butt", "Butt fat: less"},  // gcweightbutt, below zero
+    {0x4c92b04au, "Legs", "Calves fat: more"},  // gcweightcalf
+    {0xb3925c52u, "Legs", "Calves fat: less"},  // gcweightcalf, below zero
+    {0xfbc18785u, "Chest", "Chest fat: more"},  // gcweightchest
+    {0x47164eb7u, "Chest", "Chest fat: less"},  // gcweightchest, below zero
+    {0x7e5f130bu, "Arms and shoulders", "Forearms fat: more"},  // gcweightforearm
+    {0x49c5ac98u, "Arms and shoulders", "Forearms fat: less"},  // gcweightforearm, below zero
+    {0x0978bf99u, "Hips and butt", "Hips fat: more"},  // gcweighthip
+    {0x596b89f1u, "Hips and butt", "Hips fat: less"},  // gcweighthip, below zero
+    {0xb0c81e7fu, "Belly and waist", "Love handles fat: more"},  // gcweightmuffin
+    {0x9ffec641u, "Belly and waist", "Love handles fat: less"},  // gcweightmuffin, below zero
+    {0x334633c1u, "Neck and head", "Neck fat: more"},  // gcweightneck
+    {0xefc4dbffu, "Neck and head", "Neck fat: less"},  // gcweightneck, below zero
+    {0x6d8264cau, "Arms and shoulders", "Shoulders fat: more"},  // gcweightshoulder
+    {0xfb039566u, "Arms and shoulders", "Shoulders fat: less"},  // gcweightshoulder, below zero
+    {0x525a6395u, "Legs", "Thighs fat: more"},  // gcweightthigh
+    {0x7636ca63u, "Legs", "Thighs fat: less"},  // gcweightthigh, below zero
+    {0xc8a41369u, "Arms and shoulders", "Upper arms fat: more"},  // gcweightupperarm
+    {0x5a7029e5u, "Arms and shoulders", "Upper arms fat: less"},  // gcweightupperarm, below zero
+    {0x083e8443u, "Back", "Back muscle"},  // gcmuscleback
+    {0x860a629au, "Belly and waist", "Belly muscle"},  // gcmusclebelly
+    {0x2267feebu, "Hips and butt", "Butt muscle"},  // gcmusclebutt
+    {0x798aa11fu, "Legs", "Calves muscle"},  // gcmusclecalf
+    {0xf8ca1901u, "Chest", "Chest muscle"},  // gcmusclechest
+    {0x33c4e1eau, "Arms and shoulders", "Forearms muscle"},  // gcmuscleforearm
+    {0xfc1aaed3u, "Hips and butt", "Hips muscle"},  // gcmusclehip
+    {0x3f088cd7u, "Belly and waist", "Love handles muscle"},  // gcmusclemuffin
+    {0x97d111cfu, "Neck and head", "Neck muscle"},  // gcmuscleneck
+    {0xab82da7bu, "Arms and shoulders", "Shoulders muscle"},  // gcmuscleshoulder
+    {0x9e37dc2eu, "Legs", "Thighs muscle"},  // gcmusclethigh
+    {0x37657a6bu, "Arms and shoulders", "Upper arms muscle"},  // gcmuscleupperarm
+    {0x5a502ae2u, "Hips and butt", "Butt size"},  // gcbutt
+    {0x377b0101u, "Chest", "Breasts: bigger"},  // gcbreasts
+    {0x48f90678u, "Chest", "Breasts: smaller"},  // gcbreasts, below zero
+    {0xf9bc636eu, "Chest", "Breasts: higher"},  // gcbreastheight
+    {0x12b6dd5fu, "Chest", "Breasts: lower"},  // gcbreastheight, below zero
+    {0xb3e7142fu, "Chest", "Breasts: further apart"},  // gcbreastspacing
+    {0x36c800c8u, "Chest", "Breasts: closer together"},  // gcbreastspacing, below zero
+    {0xa064c82bu, "Chest", "Chest: higher"},  // gcchestheight
+    {0x9b89a2b0u, "Chest", "Chest: lower"},  // gcchestheight, below zero
+    {0x8a7d0c78u, "Chest", "Breasts: round and high-set"},  // gcplasticbreasts
+    {0xb2efcb7fu, "Chest", "Breasts: less round"},  // gcplasticbreasts, below zero
+    {0xf9dc7b4cu, "Chest", "Cleavage: more"},  // gccleavage
+    {0xc7717edfu, "Chest", "Cleavage: less"},  // gccleavage, below zero
+    {0xa1aede2au, "Belly and waist", "Belly roundness"},  // gcbellyround
+    {0x6c83d62bu, "Hips and butt", "Hip width"},  // gchipwidth
+    {0xa64a2b22u, "Hips and butt", "Hips: higher"},  // gchipheight
+    {0xee16a69cu, "Hips and butt", "Hips: lower"},  // gchipheight, below zero
+    {0xc0fd5915u, "Arms and shoulders", "Biceps muscle"},  // gcmusclebiceps
+    {0xa981e727u, "Arms and shoulders", "Triceps muscle"},  // gcmuscletriceps
+};
+const char* const CC_UNNAMED = "Unnamed (guessed)";
+void cc_names_apply()
+{
+    int named = 0;
+    for (CcCtl& c : g_cc_ctls) {
+        const auto it = std::find_if(std::begin(CC_NAMES), std::end(CC_NAMES), [&](const CcName& n) { return n.id == c.id; });
+        if (it != std::end(CC_NAMES)) {
+            c.group = it->group;
+            c.label = it->label;
+            c.rev = false;  // the name says which way it goes
+            c.effect = std::max(c.effect, 1.f);
+            ++named;
+        } else
+            c.group = CC_UNNAMED;
+    }
+    if (!g_cc_ctls.empty())
+        logf("creator: %d of %zu body sliders carry the game's own names", named, g_cc_ctls.size());
+}
 void cc_groups()
 {
     static const char* ORDER[] = {"Chest", "Belly and waist", "Hips and butt", "Legs", "Arms and shoulders", "Back", "Neck and head", "Other"};
@@ -191,7 +305,8 @@ void cc_ctl_load()
                 continue;
             CcCtl c;
             c.id = id;
-            c.effect = e;
+            c.effect = std::fabs(e);
+            c.rev = e < 0;
             c.group = trim(rest.substr(0, bar));
             c.label = trim(rest.substr(bar + 1));
             if (!c.group.empty() && !c.label.empty())
@@ -199,6 +314,7 @@ void cc_ctl_load()
         }
         fclose(f);
     }
+    cc_names_apply();
     cc_groups();
 }
 
@@ -765,6 +881,9 @@ void cc_build(CcView& v)
     }
     g_cc.page = std::clamp(g_cc.page, CC_PAGE_MIN, static_cast<int>(g_cc_groups.size()) - 1);
     v.tab = cc_tab_of(g_cc.page);
+    if (cc_other())
+        v.base = g_cc_who == PERSCHAR_JASON ? "Jason: his own look, with his own settings" : "This character: their own look, with their own settings";
+    else
     v.base = std::string("Base look: ") + (!g_cfg.enabled ? "Lucia" : src_default() ? "Mandy" : "someone else") + "   (change it on the page 'A person's whole look')";
     if (g_cc.page == -3) {
         // Her own head bones, moved and scaled: nobody's look is copied.
@@ -786,6 +905,11 @@ void cc_build(CcView& v)
         CcRow r;
         r.kind = 0;
         r.text = "Reset the face shape";
+        v.rows.push_back(r);
+    } else if (g_cc.page == -2 && cc_other()) {
+        CcRow r;
+        r.kind = 0;
+        r.text = "Another person's look goes onto Lucia only (switch to Lucia to use this page)";
         v.rows.push_back(r);
     } else if (g_cc.page == -2) {
         // The game has no face, skin or age sliders: all three are built into the head and body parts. So a face
@@ -816,8 +940,8 @@ void cc_build(CcView& v)
         CcRow r;
         r.kind = 1;
         r.text = "Body size";
-        const float base = g_cfg.enabled && g_mandy_frame > 0 ? g_mandy_frame : CC_MIN_SIZE;
-        const float size = cc_frame(base);
+        const float base = cc_size_base();
+        const float size = cc_size_now();
         snprintf(b, sizeof b, "%.3f", size);
         r.value = b;
         r.frac = (size - CC_MIN_SIZE) / (CC_MAX_SIZE - CC_MIN_SIZE);
@@ -829,6 +953,8 @@ void cc_build(CcView& v)
         r.text = g_cc_ctls.empty() ? "Measure the body sliders (stand still, about a minute)" : "Measure the body sliders again (stand still, about a minute)";
         v.rows.push_back(r);
         r.text = "Reset everything to the base look";
+        v.rows.push_back(r);
+        r.text = un_manual_on() ? "Naked: ON (click to dress again)" : "Naked: off (click to take the clothes off while adjusting)";
         v.rows.push_back(r);
         for (int c = 0; c < JG_N; ++c) {  // jiggle: 0 is the game's own motion
             const JgCtl& k = JG_CTLS[c];
@@ -873,6 +999,8 @@ void cc_build(CcView& v)
             r.value = b;
             r.frac = (val - CC_MIN_CTL) / (CC_MAX_CTL - CC_MIN_CTL);
             r.base = (base - CC_MIN_CTL) / (CC_MAX_CTL - CC_MIN_CTL);
+            if (c->rev)
+                r.frac = 1.f - r.frac, r.base = 1.f - r.base;  // to the right is always bigger
             r.changed = it != g_cc_over.end();
             v.rows.push_back(r);
         }
@@ -930,6 +1058,7 @@ void cc_reset_all()
     logf("creator: reset to the base look");
 }
 // one slider to a value; row is the row on the page shown
+constexpr int CC_OV0 = 4;  // page Overall: the first slider row after size, measure, reset, naked
 void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
 {
     if (g_cc.page == -2)
@@ -949,17 +1078,17 @@ void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
         return;
     }
     if (g_cc.page < 0) {
-        if (row >= 3 && row < 3 + JG_N) {
-            const JgCtl& k = JG_CTLS[row - 3];
-            float nv = reset ? k.def : have_frac ? k.lo + frac * (k.hi - k.lo) : g_jg_v[row - 3] + step * 0.05f;
-            g_jg_v[row - 3] = std::clamp(std::round(nv * 20.f) / 20.f, k.lo, k.hi);
+        if (row >= CC_OV0 && row < CC_OV0 + JG_N) {
+            const JgCtl& k = JG_CTLS[row - CC_OV0];
+            float nv = reset ? k.def : have_frac ? k.lo + frac * (k.hi - k.lo) : g_jg_v[row - CC_OV0] + step * 0.05f;
+            g_jg_v[row - CC_OV0] = std::clamp(std::round(nv * 20.f) / 20.f, k.lo, k.hi);
             g_jg_dirty = true;
             cc_touch();
             return;
         }
-        if (row >= 3 + JG_N && row < 3 + JG_N + CF_N) {
-            float& x = g_cf_v[row - 3 - JG_N];
-            const float lo = CF_CTLS[row - 3 - JG_N].lo;
+        if (row >= CC_OV0 + JG_N && row < CC_OV0 + JG_N + CF_N) {
+            float& x = g_cf_v[row - CC_OV0 - JG_N];
+            const float lo = CF_CTLS[row - CC_OV0 - JG_N].lo;
             const float nv = reset ? 0.f : have_frac ? lo + frac * (FIT_HI - lo) : x + step * 0.5f;
             x = std::clamp(std::round(nv * 2.f) / 2.f, lo, FIT_HI);
             g_cf_dirty = true;
@@ -971,9 +1100,9 @@ void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
         if (reset)
             g_cc_size = 0;
         else {
-            const float cur = cc_frame(g_cfg.enabled && g_mandy_frame > 0 ? g_mandy_frame : CC_MIN_SIZE);
+            const float cur = cc_size_now();
             const float nv = have_frac ? CC_MIN_SIZE + frac * (CC_MAX_SIZE - CC_MIN_SIZE) : cur + step * 0.005f;
-            g_cc_size = std::clamp(std::round(nv * 1000.f) / 1000.f, CC_MIN_SIZE, CC_MAX_SIZE);  // never below Lucia's own size
+            g_cc_size = std::clamp(std::round(nv * 1000.f) / 1000.f, cc_other() ? std::max(cc_size_base(), CC_MIN_SIZE) : CC_MIN_SIZE, CC_MAX_SIZE);  // never below Lucia's own size, and never below the character's own
         }
         cc_touch();
         return;
@@ -989,6 +1118,8 @@ void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
         }
         return;
     }
+    if (ctls[row]->rev)
+        frac = 1.f - frac, step = -step;
     const auto it = g_cc_over.find(id);
     const float cur = it != g_cc_over.end() ? it->second : cc_base_of(id);
     const float nv = have_frac ? std::round((CC_MIN_CTL + frac * (CC_MAX_CTL - CC_MIN_CTL)) * 100.f) / 100.f : std::round((cur + step * 0.05f) * 20.f) / 20.f;
@@ -1003,6 +1134,7 @@ void cc_tick()
             cc_save();  // still to the file of the one played before
         g_cc_who = g_who_played;
         cc_load();
+        cc_ctl_load();
         g_cc_retry_all = true;
         g_cc_note = "Another character: this one has their own settings.";
         logf("creator: character %08x is played now - their own file %ls", g_cc_who, cc_char_file().filename().c_str());
@@ -1051,6 +1183,10 @@ void cc_tick()
             return;
         }
         if (g_cc.page == -2) {
+            if (cc_other()) {
+                g_cc_note = "Another person's look goes onto Lucia only. Switch to Lucia to use this page.";
+                return;
+            }
             if (row == 0) {
                 g_bc_want.store(-4);
                 g_cc_note = "Lucia's own face and skin.";
@@ -1085,6 +1221,8 @@ void cc_tick()
             cc_meas_start();
         } else if (row == 2)
             cc_reset_all();
+        else if (row == 3)
+            g_cc_note = un_manual_set(!un_manual_on());
     };
     for (const CcEv& e : evs) {
         if (e.type == 5) {

@@ -1,93 +1,188 @@
-# Modmee Character Editor 0.16.1
+<p align="center">
+  <img src="assets/banner.png" alt="Modmee Character Editor" width="860">
+</p>
 
-A character editor for GTA VI 1.0.2.1 (Xbox build running under CNF-Larp), made as a VISE plugin.
-Press F5 in the game to change the character you play: body size, the game's own body sliders, or
-the whole look of another adult of the game. Lucia keeps her wardrobe, shops and missions.
+<p align="center">
+  <a href="https://github.com/Modmee/modmee-character-editor/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Modmee/modmee-character-editor?style=for-the-badge&color=8df3d6&labelColor=0b0c0e"></a>
+  <a href="https://github.com/Modmee/modmee-character-editor/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Modmee/modmee-character-editor/total?style=for-the-badge&color=ff96d6&labelColor=0b0c0e"></a>
+  <img alt="Game version" src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-8df3d6?style=for-the-badge&labelColor=0b0c0e">
+  <img alt="Needs VISE" src="https://img.shields.io/badge/needs-VISE-ff96d6?style=for-the-badge&labelColor=0b0c0e">
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-GPL--3.0-8df3d6?style=for-the-badge&labelColor=0b0c0e"></a>
+</p>
 
-**Lucia stays Lucia until you choose something.** Nothing changes on her after installing.
-Mandy's look for Lucia, which this mod started as, is one of the looks you can pick.
+<p align="center">
+  <b>An in-game character editor for GTA VI.</b><br>
+  Press <kbd>F5</kbd> and reshape the character you play: body sliders with the game's own names,<br>
+  size, bounce, clothes fit, or the whole look of another adult of the game.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#the-f5-panel">The F5 panel</a> ·
+  <a href="#settings">Settings</a> ·
+  <a href="#build-from-source">Build</a> ·
+  <a href="#licence-and-credits">Credits</a>
+</p>
+
+---
+
+## What it does
+
+| | |
+|---|---|
+| **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
+| **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
+| **Whole looks** | Give Lucia the head, skin and body of another adult of the game, Mandy included. Her wardrobe, shops and missions keep working. |
+| **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
+| **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
+| **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
+| **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. Other game versions are refused before anything is touched. |
+| **No restart needed** | Settings are read again whenever you save them, and what you set on F5 comes back after loading a save. |
 
 ## Needs
 
-- GTA VI 1.0.2.1, the Xbox build, running under CNF-Larp. Other game versions are refused: the mod
-  checks the game's code bytes before it touches anything and switches the affected feature off.
-- VISE.
+- **GTA VI 1.0.2.1**, the Xbox build, running under **CNF-Larp**. Other game versions are refused:
+  the mod checks the game's code bytes before it touches anything and switches the affected
+  feature off.
+- **VISE** (VI Script Extender).
 
 ## Install
 
-Copy the contents of `mods` into your VISE `mods` folder (under CNF-Larp:
-`%LOCALAPPDATA%\CNF-Larp\mods`), so that `lucia_mandy.asi` ends up in `mods\plugins`. Start the game.
-The settings file `lucia_mandy.ini` is written on the first start, and is read again whenever you
-save it: no restart needed.
+1. Download `ModmeeCharacterEditor-<version>.zip` from the
+   [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest).
+2. Copy the contents of its `mods` folder into your VISE `mods` folder (under CNF-Larp:
+   `%LOCALAPPDATA%\CNF-Larp\mods`), so that `lucia_mandy.asi` ends up in `mods\plugins`.
+3. Start the game and press <kbd>F5</kbd>.
 
-## Uninstall
+The settings file `lucia_mandy.ini` is written on the first start.
+
+<details>
+<summary><b>Uninstall</b></summary>
 
 Close the game, then delete from `mods\plugins`: `lucia_mandy.asi`, the folder `lucia_mandy_core`,
-and the files `lucia_mandy_shape.txt`, `lucia_mandy.ini`, `lucia_mandy_own.txt`, `lucia_mandy.log`,
-`modmee_controls.txt` and every file starting with `modmee_character` or `modmee_shape_`.
-That is everything: the mod changes no game file and writes nothing anywhere else. To only switch it
-off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on still shows Mandy pieces afterwards,
-load it once with the mod installed, pick Lucia's own look, and save again.
+and the files `lucia_mandy_shape.txt`, `lucia_mandy.ini`, `lucia_mandy_own.txt`, `lucia_mandy.log`
+and every file starting with `modmee_`.
+That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
+it off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on
+still shows Mandy pieces afterwards, load it once with the mod installed, pick Lucia's own look,
+and save again.
 
-## Looks
+</details>
+
+## The F5 panel
+
+<kbd>F5</kbd> opens the Modmee panel on the right side of the screen. While it is open the game
+gets no keys. Drag a slider with the mouse, or use the arrow keys. <kbd>Del</kbd> resets a slider,
+<kbd>F5</kbd> or <kbd>Esc</kbd> closes.
+
+| Page | What is on it |
+|---|---|
+| **Overall** | Body size, "Measure the body sliders", "Reset everything", the naked switch, bounce, clothes fit and build. |
+| **A person's whole look** | The look of another adult of the game, for Lucia. "Show:" narrows the list to women or men. |
+| **Chest · Belly and waist · Hips and butt · Legs · Arms and shoulders · Back · Neck and head** | The game's own body sliders, with the game's own names. |
+| **Unnamed (guessed)** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved during "Measure", so expect some wrong ones. |
+
+**First time on a character:** choose "Measure the body sliders" on the Overall page and stand
+still for about a minute. The mod tries every body control once and remembers what it found.
+
+<details>
+<summary><b>Body sliders in detail</b></summary>
+
+- The game shapes a body with named controls. Many have two inputs: one for more and one for
+  less. The panel shows them as two sliders ("Belly fat: more", "Belly fat: less"), and right
+  always means more of what the label says.
+- Sliders work on top of the character's own body. Jason's own shape is remembered in
+  `modmee_shape_072b3ff4.txt`.
+- "Body size" only goes up from the character's own size.
+
+</details>
+
+<details>
+<summary><b>Each character has their own settings</b></summary>
+
+What you set while playing Lucia stays hers (`modmee_character.txt`). Jason gets his own file
+(`modmee_character_072b3ff4.txt`) and his own slider list (`modmee_controls_072b3ff4.txt`).
+Switching character loads the right ones. Delete a character's file to go back to their base look.
+
+"A person's whole look" and the menu page "Modmee: Become someone" work while you play Lucia.
+On another character they say so and do nothing.
+
+</details>
+
+<details>
+<summary><b>Naked switch</b></summary>
+
+"Naked" on the Overall page (also in the menu, "Modmee: Look") takes your character's clothes off
+so you can see the body while adjusting it. Click again to dress. It is never saved: after a
+restart the character is dressed. It works on the played adult character only.
+
+</details>
+
+<details>
+<summary><b>Bounce, clothes fit and build</b></summary>
+
+- **Bounce:** "Breast bounce" and "Butt bounce" (off = the game's own motion, up to 200 %),
+  "Bounce softness" (how slowly it swings) and "Bounce settling" (how long it keeps swinging).
+  They put those bones on a spring that follows the body. The bra and the chest and butt rings of
+  the clothes swing along with it.
+- **Clothes fit**, in centimetres: "Clothes at the chest", "at the waist", "at the hips",
+  "at the legs", "at the shoulders and neck" and "Bust of the clothes" move the clothes outward or
+  inward from the body (0 = the game's own fit). They move the bones a garment hangs on, so loose
+  cloth follows them and tight cloth mostly does not: it depends on what is worn.
+- **Build:** "Shoulder width (each side)" and "Arm length", upward only. They move body bones, so
+  the body and what is worn on it move together. Meant for a man's look in Lucia's clothes.
+
+</details>
+
+<details>
+<summary><b>Whole looks</b></summary>
 
 - By default Lucia wears her own look. Pick another one on F5 ("A person's whole look"), or in the
   menu: "Modmee: Look" switches Mandy's look on and off, "Modmee: Become someone" lists the adults
   of the game. The look goes on a few seconds later and comes back after cutscenes and outfit
   changes. Clothes stay Lucia's unless you take another person's clothes too.
+- If a person cannot be put on (refused, or the model does not load), the character goes back to
+  Lucia's own look.
 - **With Mandy's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
-  stay.** Lucia's stock hair means "no choice made" and shows Mandy's hair; any other hair style you
-  pick replaces Mandy's, and a piece of Mandy's steps aside only for a piece of the same kind.
+  stay.** Lucia's stock hair means "no choice made" and shows Mandy's hair; any other hair style
+  you pick replaces Mandy's, and a piece of Mandy's steps aside only for a piece of the same kind.
   Eyebrows, eyelashes and teeth always stay Mandy's. Pieces the mod's tables do not know (Lucia's
   own barber styles, jewellery) are learned the moment a shop swaps one in for a piece of Mandy's,
   and remembered in `lucia_mandy_own.txt`. Switch: `custom_looks` in `lucia_mandy.ini` (0: always
   Mandy's own look).
 
-## Character creator (F5)
+</details>
 
-F5 opens the Modmee panel on the right side of the screen; while it is open the game gets no keys.
-Drag a slider with the mouse, or use the arrow keys. Del resets a slider, F5 or Esc closes.
+> [!IMPORTANT]
+> **Adults only, fixed in the code.** Only adult heads and adult people are offered, the size cannot
+> go below the character's own, head and eye growth are capped, and the game's age and head-scale
+> body controls are never offered. This has no setting and must not be removed or loosened in
+> versions made from this source.
 
-- **Overall**: size, and "Reset everything".
-- **Each story character has their own settings.** What you set while playing Lucia stays hers
-  (`modmee_character.txt`); Jason gets his own file (`modmee_character_072b3ff4.txt`), and switching
-  character loads the right one. The body sliders work on Jason too, on top of his own body
-  (remembered in `modmee_shape_072b3ff4.txt`). The size slider is Lucia's only.
-- **Overall** also has the jiggle sliders: "Breast bounce" and "Butt bounce" (off = the game's own
-  motion, up to 200 %), "Bounce softness" (how slowly it swings) and "Bounce settling" (how long it
-  keeps swinging). They put those bones on a spring that follows the body.
-  The bra and the chest and butt rings of the clothes swing along with it.
-- **Overall**, clothes fit, in centimetres: "Clothes at the chest", "at the waist", "at the hips",
-  "at the legs", "at the shoulders and neck" and "Bust of the clothes" move the clothes outward or
-  inward from the body (0 = the game's own fit). They move the bones a garment hangs on, so loose
-  cloth follows them and tight cloth mostly does not: it depends on what is worn.
-- **Overall**, build: "Shoulder width (each side)" and "Arm length", upward only. They move body
-  bones, so the body and what is worn on it move together. Meant for a man's look in Lucia's clothes.
-- **A person's whole look**: gives the played character the look of another adult of the game.
-  "Show:" narrows the list to women or men; people whose name does not say which are listed under
-  "everyone" only. If a person cannot be put on (refused, or the model does not load), the
-  character goes back to Lucia's own look.
-- **Chest, belly and waist, hips and butt, legs, arms and shoulders, back, neck and head**: the
-  game's own body sliders.
+## The menu (F4)
 
-What you set is kept in `modmee_character.txt` and put back after loading a save. Delete that file
-to go back to the base look.
+Press <kbd>F4</kbd> (the VISE trainer menu), then Extensions & Custom Menus:
 
-Adults only, fixed in the code: only adult heads and adult people are offered, the size cannot go
-below Lucia's own, head and eye growth are capped, and the game's age body control is never offered.
-This has no setting and must not be removed or loosened in versions made from this source.
+- **Modmee: Look**: "Mandy's look" (off, the default, is Lucia's own look), "Keep shop haircuts
+  and tattoos", and "Naked (to adjust the body)".
+- **Modmee: Become someone**: the adults of the game, for Lucia.
 
-## Settings (`lucia_mandy.ini`)
+The first two switches write `enabled` and `custom_looks` in the ini file, so the menu and the file
+always agree.
 
-- `enabled`: 0 (the default) keeps Lucia's own look; 1 gives her Mandy's look or the chosen person's. The F5 editor works either way.
-- `body_meshes`, `shape`, `frame`: only with a look on.
-- `body_meshes`: 0 keeps Lucia's body.
-- `shape`: 0 keeps Lucia's body shape.
-- `frame`: 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger.
-- `custom_looks`: see above.
-- `add`, `remove`, `keep`, `skip`: lists for single items (hex ids as the log shows them).
+## Settings
 
-Menu: press F4 (the VISE trainer menu), then Extensions & Custom Menus, then "Modmee: Look" (the page "Modmee: Become someone" next to it gives Lucia another adult's look). It has two switches: "Mandy's look" (off, the default, is Lucia's own look) and "Keep shop haircuts and tattoos". They write `enabled` and `custom_looks` in the ini file, so the menu and the file always agree. Everything else is in the ini file only.
+`mods\plugins\lucia_mandy.ini`, read again whenever you save it:
+
+| Key | Meaning |
+|---|---|
+| `enabled` | 0 (the default) keeps Lucia's own look; 1 gives her Mandy's look or the chosen person's. The F5 editor works either way. |
+| `body_meshes` | Only with a look on. 0 keeps Lucia's body. |
+| `shape` | Only with a look on. 0 keeps Lucia's body shape. |
+| `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger. |
+| `custom_looks` | 0: always Mandy's own look, shop choices ignored. |
+| `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
 ## Not in this package
 
@@ -96,18 +191,16 @@ Menu: press F4 (the VISE trainer menu), then Extensions & Custom Menus, then "Mo
 
 ## Known limits
 
+- The public build is tested less than its source suggests: report what breaks, with the log.
+- Some body controls are still unnamed (see the page "Unnamed (guessed)").
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces Mandy's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `lucia_mandy.ini`, or set `custom_looks=0`.
 
 ## Log
 
-`mods\plugins\lucia_mandy.log` says what the mod did and why it refused something.
-
-## Licence and credits
-
-GPL-3.0-or-later, source in `source/`. Made by Modmee (the file names keep `lucia_mandy`, the name of the first versions). Built on research and data from Z-ROX:
-credit **KLVS and Z-ROX** (see `NOTICE.md` and `NOTICE-Z-ROX.md`). Runs on VISE by letilav0.
+`mods\plugins\lucia_mandy.log` says what the mod did and why it refused something. Attach it when
+you report a problem.
 
 ## Build from source
 
@@ -116,4 +209,18 @@ Visual Studio 2022 Build Tools (C++), CMake 3.20+, and the VISE source for its S
     cmake -S source -B build -DVISE_SDK=<path to VISE>/sdk/include
     cmake --build build --config Release
 
-`lucia_mandy.asi` is a small loader; `lucia_mandy_core.dll` is the mod.
+`lucia_mandy.asi` is a small loader; `lucia_mandy_core.dll` is the mod. The file names keep
+`lucia_mandy`, the name of the first versions.
+
+## Licence and credits
+
+GPL-3.0-or-later, source in [`source/`](source). Made by **Modmee**.
+
+- **KLVS and Z-ROX**: the research and data this mod is built on (see [`NOTICE.md`](NOTICE.md) and
+  [`NOTICE-Z-ROX.md`](NOTICE-Z-ROX.md)).
+- **SixNG** by holdmysocks and **OpenVI** by TheoBIET (GPL-3.0): the names of the game's body
+  controls.
+- **VISE** by letilav0: the script extender this runs on.
+
+Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. This package contains no
+game files, no game audio and no game animations.
