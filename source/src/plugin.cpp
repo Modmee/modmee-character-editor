@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.22.2"
+#define CORE_VERSION "0.22.3"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -2477,6 +2477,7 @@ struct PersonRead {
     float stature = 0, frame = 0;
     std::vector<Item> items;
     std::vector<std::pair<uint32_t, float>> dofs;
+    bool sure = false;  // the body controls were read with the person fully there (an empty list is then their real one)
 };
 std::filesystem::path person_file(uint64_t model)
 {
@@ -2496,6 +2497,8 @@ void person_save(const PersonRead& r)
             fprintf(f, "item %08x %08x\n", i.h, i.v);
         for (const auto& [id, v] : r.dofs)
             fprintf(f, "dof %08x %.6f\n", id, v);
+        if (r.sure || !r.dofs.empty())
+            fprintf(f, "sure 1\n");
         fclose(f);
     }
 }
@@ -2555,8 +2558,12 @@ bool person_load(uint64_t model, PersonRead& r, std::string* why_out = nullptr)
             r.items.push_back({a, b});
         else if (sscanf(line, "dof %x %f", &a, &x) == 2 && r.dofs.size() < 2000)
             r.dofs.emplace_back(a, x);
+        else if (!strncmp(line, "sure 1", 6))
+            r.sure = true;
     }
     fclose(f);
+    if (!r.dofs.empty())
+        r.sure = true;
     std::string why;
     if (r.model != model || r.items.size() < 3 || !src_adult(r.items, 0, model, why, r.stature)) {
         if (why_out)
@@ -3153,6 +3160,15 @@ void VISE_CALL on_tick(void*, double dt)
             logf(g_wear_word ? "cs_mandy and her outfit are in memory (%.2f s)" : "cs_mandy model loaded (%.2f s)", g_now - g_src_since);
             // Her look as read in an earlier start: no hidden copy needed, the swap can go on at once.
             bool have = look_load();
+            // A look kept from a record without body controls ("Read everyone" used to store none): her face and
+            // body kept Lucia's control values. Such a look is read again from the person, once.
+            if (have && !src_default() && g_mandy_dofs.empty()) {
+                PersonRead r;
+                if (!(person_load(g_cfg.mandy_model, r) && r.sure && r.dofs.empty())) {
+                    logf("become: the saved look of model %016llx has no body controls - it is read again", (unsigned long long)g_cfg.mandy_model);
+                    have = false;
+                }
+            }
             if (have && !src_default()) {
                 // the file is checked again: adult head, nothing of a child's (body length was checked when it was written)
                 std::string why;
@@ -3166,7 +3182,7 @@ void VISE_CALL on_tick(void*, double dt)
             }
             if (!have && (!src_default() || head_on())) {  // read once before (by either character, or by "Read everyone")
                 PersonRead r;
-                if (person_load(g_cfg.mandy_model, r)) {
+                if (person_load(g_cfg.mandy_model, r) && (r.sure || head_on())) {
                     g_mandy = r.items;
                     src_head_from(g_mandy);
                     if (r.frame > 0)
@@ -3281,6 +3297,7 @@ void VISE_CALL on_tick(void*, double dt)
             if (pos.x == 0 && pos.y == 0 && pos.z == 0)
                 return;
             pos.z -= 10.f;
+            float spawn_head = 0.f;
             // made from a script that runs often (she can only be touched from it); any script after a second
             if (g_spawn_ask_at < 0)
                 g_spawn_ask_at = g_now;
@@ -3288,7 +3305,7 @@ void VISE_CALL on_tick(void*, double dt)
                 g_next = g_now;
                 return;
             }
-            const std::string why = spawn_ped(g_cfg.mandy_model, pos, 0.f, g_spawn);
+            const std::string why = spawn_ped(g_cfg.mandy_model, pos, spawn_head, g_spawn);
             if (!why.empty()) {
                 // VISE runs plugins inside whichever game script is ticking; only some of them can
                 // spawn peds, so try again every frame until one of those is the host.
@@ -3361,7 +3378,7 @@ void VISE_CALL on_tick(void*, double dt)
                 g_build = Build::Find;
                 return;
             }
-            hide_ped(g_mped);
+                hide_ped(g_mped);
             logf("Mandy copy hidden %.2fs after she appeared", g_now - g_mped_at);
             g_mped_at = g_now;
             g_build = Build::Settle;
@@ -3389,6 +3406,9 @@ void VISE_CALL on_tick(void*, double dt)
                 g_settle_n = 0, g_settle_at = g_now;
             g_last_cap = outfit;
             if ((g_settle_n < 1 || g_now - g_settle_at < 0.3) && g_now - g_mped_at < 20)
+                return;
+            // her body controls can arrive a moment after her pieces: wait for them, 3 s at most
+            if (g_now - g_mped_at < 3.0 && read_body(ped_ptr_of(g_mped, g_cfg.mandy_model)).empty())
                 return;
             const uint32_t ca = coll_new();
             const bool app_ok = coll_valid(ca) && coll_capture_appearance(ca, g_mped);
@@ -3440,7 +3460,7 @@ void VISE_CALL on_tick(void*, double dt)
                 save_shape();
             }
             if (!src_default() && !items.empty())
-                person_save({g_cfg.mandy_model, src_stature(mp), g_mandy_frame, items, md});
+                person_save({g_cfg.mandy_model, src_stature(mp), g_mandy_frame, items, md, true});
             logf("the look was read %.2f s after it was asked for", g_now - g_src_since);
             g_shape_tried = true;
             g_capture_done = g_cfg.capture_shape;

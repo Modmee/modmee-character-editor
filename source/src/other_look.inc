@@ -197,7 +197,7 @@ bool ol_try_cached(uint64_t model)
 {
     OlState& o = g_ol;
     PersonRead r;
-    if (!g_wear_ok || !person_load(model, r))
+    if (!g_wear_ok || !person_load(model, r) || !r.sure)  // a record without body controls: read from the person again
         return false;
     const auto pieces = ol_pieces(r.items);
     if (pieces.size() < 3)
@@ -417,7 +417,7 @@ void hv_tick()
         ++h.idx;
         if (!m || model_child(m) || model_id_of(m) == INVALID_MODEL_ID || std::find(h.tried.begin(), h.tried.end(), m) != h.tried.end())
             continue;
-        if (person_known(m)) {
+        if (PersonRead pr; person_known(m) && person_load(m, pr) && pr.sure) {  // a record without body controls is read again
             ++h.known;
             continue;
         }
@@ -595,6 +595,9 @@ void ol_tick()
         // settled: what they show has not changed for 0.3 s (the copy's script may only run twice a second)
         if ((o.settle < 1 || g_now - o.settle_at < 0.3) && g_now - o.at < 20)
             return;
+        // their body controls can arrive a moment after their pieces: wait for them, 3 s at most
+        if (g_now - o.at < 3.0 && read_body(ped_ptr_of(o.src, o.model)).empty())
+            return;
         uint32_t ca = coll_new();
         std::vector<Item> all;
         if (coll_valid(ca) && coll_capture_appearance(ca, o.src))
@@ -614,7 +617,9 @@ void ol_tick()
         // The collection read from the person themself is the one kept requested: their pieces stay in memory
         // after a hidden copy is deleted (a collection filled by hand afterwards was refused 5 pieces).
         if (adult)  // kept in a file: the next pick of this person needs no hidden copy
-            person_save({o.model, src_stature(mp), frame_of(mp), all, dofs});
+            person_save({o.model, src_stature(mp), frame_of(mp), all, dofs, !o.read_only});
+        if (adult)
+            logf("read: %s (model %016llx) has %zu body controls %.2f s after the copy stood", o.label.c_str(), (unsigned long long)o.model, dofs.size(), g_now - o.at);
         if (o.read_only) {
             ol_drop(ca);
             if (o.ours)
