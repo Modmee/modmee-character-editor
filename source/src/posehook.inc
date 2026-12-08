@@ -262,13 +262,17 @@ extern std::atomic<uint32_t> g_jg_faults;
 void jg_fault();
 void cf_pose(uintptr_t skel);
 void cf_fault();
+void hl_pose(uintptr_t skel);
+void hl_fault();
 void st_pose_cb(uintptr_t skel)
 {
     __try {
+        hl_pose(skel);
         fs_pose(skel);
         jg_pose(skel);
         cf_pose(skel);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        hl_fault();
         fs_fault();
         jg_fault();
         cf_fault();

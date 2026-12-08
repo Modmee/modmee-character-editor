@@ -1175,7 +1175,7 @@ void cc_meas_end(const char*) {}
 enum CcPage { P_BODY = -1, P_PEOPLE = -2, P_FACE = -3, P_EXTRA = -4, P_SAVED = -5 };
 enum CcAct {
     A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE,  // sliders
-    A_MEASURE, A_RESET_ALL, A_NAKED, A_FS_RESET, A_PERSON, A_OWN, A_MANDY, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
+    A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_FS_RESET, A_PERSON, A_OWN, A_MANDY, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH
 };
 struct CcState {
@@ -1791,6 +1791,8 @@ void cc_build(CcView& v)
         cc_row(v, 6, who + "'s own look", A_OWN, 0, look == -1 ? "on now" : "", look == -1);
         if (!cc_other())
             cc_row(v, 6, "Mandy", A_MANDY, 0, look == -2 ? "on now" : "woman, young adult, white", look == -2);
+        if (!cc_other() && (look == -2 || (g_cfg.enabled && contains(g_mandy, MANDY_GLASSES))))
+            cc_row(v, 0, g_cfg.glasses ? "Mandy's sunglasses: on (click to take them off)" : "Mandy's sunglasses: off (click to put them on)", A_GLASSES, 0, "", g_cfg.glasses);
         cc_row(v, 6, "The nearest person", A_NEAREST, 0, "stand within 4 m of them");
         if (ppl.size() > 1)
             cc_row(v, 6, "Surprise me", A_RANDOM_PERSON, 0, "a random one of the " + std::to_string(ppl.size()) + " below");
@@ -2116,6 +2118,10 @@ void cc_press(const CcRow& r, int chip)
         break;
     case A_NAKED:
         g_cc_note = un_manual_set(!un_manual_on());
+        break;
+    case A_GLASSES:
+        ini_set("glasses", g_cfg.glasses ? "0" : "1");
+        g_cc_note = g_cfg.glasses ? "Mandy's sunglasses are off." : "Mandy's sunglasses are on.";
         break;
     case A_SLOT_NEW:
         cc_slot_new();

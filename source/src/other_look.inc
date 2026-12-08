@@ -296,12 +296,14 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
 // What he should wear with the look on: his clothes as they are now, and the person's pieces.
 std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>& pieces)
 {
+    // The person's pieces first, his clothes after: where both have a piece for the same place the game keeps
+    // the later one (seen on Lucia 12-08: asked for first, her trousers lost to the person's bare legs).
     std::vector<Item> w;
-    for (const auto& i : cur)
-        if (ol_clothing(i.h))
-            w.push_back(i);
     for (const auto& i : pieces)
-        if (!contains(w, i.h))
+        if (!ol_clothing(i.h) || !contains(cur, i.h))
+            w.push_back(i);
+    for (const auto& i : cur)
+        if (ol_clothing(i.h) && !contains(w, i.h))
             w.push_back(i);
     return w;
 }

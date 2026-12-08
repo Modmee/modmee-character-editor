@@ -54,17 +54,25 @@
 1. Download `ModmeeCharacterEditor-<version>.zip` from the
    [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest).
 2. Copy the contents of its `mods` folder into your VISE `mods` folder (under CNF-Larp:
-   `%LOCALAPPDATA%\CNF-Larp\mods`), so that `lucia_mandy.asi` ends up in `mods\plugins`.
+   `%LOCALAPPDATA%\CNF-Larp\mods`), so that `modmee.asi` ends up in `mods\plugins`, next to `vise-menu.asi`. That is the folder VISE
+   loads its plugins from; a `mods` folder next to `larp.exe` is not it.
 3. Start the game and press <kbd>F5</kbd>.
 
-The settings file `lucia_mandy.ini` is written on the first start.
+The settings file `modmee.ini` is written on the first start. If nothing happens on F5, look for
+`modmee.log` in that folder: if it is not there, the mod was not loaded and sits in the wrong folder.
+
+**Coming from 0.19.1 or older?** Those versions were called `lucia_mandy`. Copy the new files in as
+above; nothing has to be deleted by hand. The mod switches the old `lucia_mandy.asi` off, removes the
+old `lucia_mandy_core` folder, and takes your settings, own choices and saved looks over under the new
+names (`lucia_mandy.ini` becomes `modmee.ini`, and so on). If the old version was still installed, the
+first start of the game still runs it; from the second start on it is the new one.
 
 <details>
 <summary><b>Uninstall</b></summary>
 
-Close the game, then delete from `mods\plugins`: `lucia_mandy.asi`, the folder `lucia_mandy_core`,
-and the files `lucia_mandy_shape.txt`, `lucia_mandy.ini`, `lucia_mandy_own.txt`, `lucia_mandy.log`
-and every file and folder starting with `modmee_`.
+Close the game, then delete from `mods\plugins`: every file and folder whose name starts with
+`modmee` (`modmee.asi`, `modmee.ini`, `modmee.log`, the folder `modmee_core` and the rest), and
+anything left that starts with `lucia_mandy` (the name of versions before 0.20.0).
 That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
 it off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on
 still shows Mandy pieces afterwards, load it once with the mod installed, pick Lucia's own look,
@@ -80,7 +88,7 @@ the body, clothes, saving.
 
 | Page | What is on it |
 |---|---|
-| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. |
+| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. With Mandy's look on, a row takes her sunglasses off or puts them back. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
 | **3 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **4 Clothes and motion** | The naked switch, bounce, clothes fit and build. |
@@ -178,7 +186,7 @@ restart the character is dressed. It works on the played adult character only.
   you pick replaces Mandy's, and a piece of Mandy's steps aside only for a piece of the same kind.
   Eyebrows, eyelashes and teeth always stay Mandy's. Pieces the mod's tables do not know (Lucia's
   own barber styles, jewellery) are learned the moment a shop swaps one in for a piece of Mandy's,
-  and remembered in `lucia_mandy_own.txt`. Switch: `custom_looks` in `lucia_mandy.ini` (0: always
+  and remembered in `modmee_own.txt`. Switch: `custom_looks` in `modmee.ini` (0: always
   Mandy's own look).
 
 </details>
@@ -202,7 +210,7 @@ always agree.
 
 ## Settings
 
-`mods\plugins\lucia_mandy.ini`, read again whenever you save it:
+`mods\plugins\modmee.ini`, read again whenever you save it:
 
 | Key | Meaning |
 |---|---|
@@ -211,6 +219,8 @@ always agree.
 | `shape` | Only with a look on. 0 keeps Lucia's body shape. |
 | `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger. |
 | `custom_looks` | 0: always Mandy's own look, shop choices ignored. |
+| `glasses` | 0 leaves Mandy's sunglasses off (also a row on page 1 of the panel). |
+| `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
 ## Not in this package
@@ -221,14 +231,16 @@ always agree.
 ## Known limits
 
 - The public build is tested less than its source suggests: report what breaks, with the log.
+- Standing height for taller bodies (`stand`) is new in 0.21.0: checked standing still; walking, chairs and
+  cars less so. Set `stand=0` if it looks wrong and report it.
 - Some body controls are still unnamed (see the page "More sliders").
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces Mandy's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
-  `lucia_mandy.ini`, or set `custom_looks=0`.
+  `modmee.ini`, or set `custom_looks=0`.
 
 ## Log
 
-`mods\plugins\lucia_mandy.log` says what the mod did and why it refused something. Attach it when
+`mods\plugins\modmee.log` says what the mod did and why it refused something. Attach it when
 you report a problem.
 
 ## Build from source
@@ -238,8 +250,9 @@ Visual Studio 2022 Build Tools (C++), CMake 3.20+, and the VISE source for its S
     cmake -S source -B build -DVISE_SDK=<path to VISE>/sdk/include
     cmake --build build --config Release
 
-`lucia_mandy.asi` is a small loader; `lucia_mandy_core.dll` is the mod. The file names keep
-`lucia_mandy`, the name of the first versions.
+`modmee.asi` is a small loader; `modmee_core.dll` is the mod and goes into the folder `modmee_core`
+next to it. Versions before 0.20.0 were called `lucia_mandy`; the code that still names it takes
+their files over.
 
 ## Licence and credits
 

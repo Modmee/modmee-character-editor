@@ -1,4 +1,4 @@
-// lucia_mandy.asi - VISE plugin for GTA VI 1.0.2.1 (Xbox dump under CNF-Larp).
+// The core of the mod - a VISE plugin for GTA VI 1.0.2.1 (Xbox dump under CNF-Larp).
 // Modmee Character Editor. Lucia keeps her own character (wardrobe, shops, missions) and, by default,
 // her own look. With a look switched on she wears Mandy's (or another adult's) head, hair, eyes,
 // teeth, skin/body and body shape; her clothes stay hers. F5 opens the editor (creator.inc).
@@ -7,8 +7,8 @@
 // Built on research and data from Z-ROX (outfit pool layout, item tables, body-control store
 // chain, SetFloatParam): credit KLVS and Z-ROX.
 //
-// Everything is driven by lucia_mandy.ini next to this .asi, re-read whenever it changes, so the
-// rules can be tuned while the game runs. Log: lucia_mandy.log next to this .asi.
+// Everything is driven by the ini next to this .asi, re-read whenever it changes, so the
+// rules can be tuned while the game runs. Log: the log next to this .asi.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -43,7 +43,11 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.19.1"
+#define CORE_VERSION "0.21.0"
+// Names of the files next to the .asi.
+#define MM_NAME "modmee"
+#define MM_BASE L"modmee"
+#define MM_SRC L"modmee_src_"  // look and shape read from the person whose look is on
 
 namespace {
 
@@ -127,6 +131,7 @@ constexpr uint32_t IMAGE_SIZE_1021 = 184995840u;
 
 constexpr uint32_t MANDY_HEAD_ITEM_DEFAULT = 0xda41b1ae;  // Mandy's [H] item
 uint32_t g_src_head = MANDY_HEAD_ITEM_DEFAULT;  // the head item of the look in use (Mandy's, or the person's picked in the menu)
+constexpr uint32_t MANDY_GLASSES = 0x9342C964;  // her sunglasses (found 12-08 by leaving her pieces off one by one; no other person wears it)
 constexpr uint32_t MANDY_NOISE_LAYER = 0xBDEE046E;  // draws as coloured noise outside Darner (Z-ROX)
 
 // ------------------------------------------------------------------------------------------------
@@ -1000,6 +1005,8 @@ struct Config {
     bool shape = true;         // copy Mandy's body controls
     bool frame = true;  // Mandy's frame size (height, limb length) instead of Lucia's smaller one
     bool skip_noise = true;    // leave out Mandy's layer that draws as noise outside Darner
+    bool glasses = true;       // Mandy's sunglasses (off: her look without them)
+    bool stand = true;         // a body taller than the character's own stands and walks on straight legs (jiggle.inc, hl_)
     bool keep_unknown = true;  // keep Lucia items that are in no table (eyes/teeth/skin or tagged clothes)
     int apply_mode = 1;        // 1 request + apply (the only one that sticks, 0.4.1), 0 force-apply native
     double period = 1.0;       // seconds between checks
@@ -1018,6 +1025,7 @@ struct Config {
     uint64_t source_model = 0;
     uint32_t source_kit = 0;
     bool source_clothes = false;  // with another person's look, hold their clothes on her too (off: her own wardrobe, as with Mandy)
+    uint64_t head_model = 0;      // "Head from": the head side of the look comes from this second person (0 = off)
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
@@ -1059,7 +1067,7 @@ void each_token(const std::string& v, F f)
 }
 
 const char* DEFAULT_INI =
-    "# lucia_mandy.ini - read again whenever it changes (no restart needed)\n"
+    "# " MM_NAME ".ini - read again whenever it changes (no restart needed)\n"
     "# 0: Lucia stays herself. 1: she wears Mandy's look, or the look of the person chosen in the menu or on F5\n"
     "enabled=0\n"
     "# take Mandy's plain body parts (arms, torso, legs) too; 0 keeps Lucia's\n"
@@ -1090,7 +1098,7 @@ const char* DEFAULT_INI =
 
 void load_cfg(bool force)
 {
-    const auto path = g_dir / L"lucia_mandy.ini";
+    const auto path = g_dir / MM_BASE L".ini";
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa)) {
         if (FILE* f = _wfopen(path.c_str(), L"wb")) {
@@ -1123,6 +1131,8 @@ void load_cfg(bool force)
         else if (k == "frame") c.frame = on;
         else if (k == "skip_noise") c.skip_noise = on;
         else if (k == "keep_unknown") c.keep_unknown = on;
+        else if (k == "glasses") c.glasses = on;
+        else if (k == "stand") c.stand = on;
         else if (k == "apply_mode") c.apply_mode = atoi(v.c_str());
         else if (k == "period") c.period = std::max(0.25, atof(v.c_str()));
         else if (k == "capture_shape") c.capture_shape = atoi(v.c_str());
@@ -1214,12 +1224,70 @@ double g_pending_at = 0;
 bool contains(const std::vector<Item>& v, uint32_t h);
 double g_keep_next = 0, g_lost_at = -1, g_refuse_log = -100;
 int g_back_gen = 0;
+// "Head from" (prototype): the head side of the look (head, hair, brows, lashes, make-up, teeth and the pieces of
+// no known kind) comes from a second person, the body side (body parts, skin layers, body hair, nails, body
+// tattoos, clothes) from the first. BOTH people are read with person_load, i.e. both go through the adults-only
+// check every time; if either is refused there is no look at all (fail closed).
+int appear_sub(uint32_t h);
+uint64_t g_head_active = 0;
+bool g_head_tried = false;
+uint32_t g_head_id = INVALID_MODEL_ID;
+IdOut g_head_outfit{};
+uint16_t g_head_word = 0, g_old_head_word = 0;
+double g_head_req_at = 0;
+bool head_on() { return g_cfg.head_model && g_cfg.head_model != g_cfg.mandy_model; }
+bool body_side(uint32_t h)
+{
+    if (is_body_mesh(h) || in(zt::BARE_LAYERS, h) || in(zt::PUBIC, h) || ol_clothing(h))
+        return true;
+    const int s = appear_sub(h);
+    return s == 18 || s == 19 || (s >= 21 && s <= 43);
+}
+bool head_resident()
+{
+    if (!head_on())
+        return true;
+    return g_head_word ? model_outfit_loaded(g_head_id, g_head_outfit) : model_loaded(g_cfg.head_model);
+}
+// Asks the game for the head person's model with one of their outfits (their pieces are known to the game only
+// while that is in memory) and says whether it is there.
+bool head_step()
+{
+    if (!head_on())
+        return true;
+    if (!g_head_tried) {
+        g_head_tried = true;
+        g_head_word = 0;
+        g_head_id = model_id_of(g_cfg.head_model);
+        const auto outfits = model_outfits(g_cfg.head_model);
+        if (g_wear_ok && g_head_id != INVALID_MODEL_ID && !outfits.empty() && model_outfit_id(g_head_id, outfits.front().first, g_head_outfit)) {
+            g_head_word = request_model_wearing(g_head_id, g_head_outfit);
+            if ((g_head_word & MODEL_REQUEST_INDEX_MASK) == 0)
+                g_head_word = 0;
+        }
+        logf("head from: asked for model %016llx (id %06x, %zu outfits, request word %04x)", (unsigned long long)g_cfg.head_model, g_head_id,
+             outfits.size(), g_head_word);
+    }
+    if (!g_head_word && g_now - g_head_req_at > 2.0) {
+        request_model(g_cfg.head_model);
+        g_head_req_at = g_now;
+    }
+    return head_resident();
+}
 bool mandy_resident()
 {
-    return g_wear_word ? model_outfit_loaded(g_mandy_id, g_mandy_outfit) : model_loaded(g_cfg.mandy_model);
+    return (g_wear_word ? model_outfit_loaded(g_mandy_id, g_mandy_outfit) : model_loaded(g_cfg.mandy_model)) && head_resident();
 }
 void ask_for_mandy()
 {
+    if (head_on()) {
+        if (g_head_word) {
+            const uint16_t w = request_model_wearing(g_head_id, g_head_outfit);
+            if (w & MODEL_REQUEST_INDEX_MASK)
+                g_head_word = w;
+        } else
+            request_model(g_cfg.head_model);
+    }
     if (g_wear_word) {
         const uint16_t w = request_model_wearing(g_mandy_id, g_mandy_outfit);
         if (w & MODEL_REQUEST_INDEX_MASK)
@@ -1282,9 +1350,9 @@ int insert_items(uint32_t c, const std::vector<Item>& items, int* refused_all, s
 std::filesystem::path src_file(const wchar_t* kind)
 {
     if (src_default())
-        return g_dir / (std::wstring(L"lucia_mandy_") + kind + L".txt");
+        return g_dir / (std::wstring(MM_SRC) + kind + L".txt");
     wchar_t b[96];
-    swprintf(b, 96, L"lucia_mandy_%ls_%016llx.txt", kind, (unsigned long long)g_cfg.mandy_model);
+    swprintf(b, 96, MM_SRC L"%ls_%016llx.txt", kind, (unsigned long long)g_cfg.mandy_model);
     return g_dir / b;
 }
 std::filesystem::path shape_file() { return src_file(L"shape"); }
@@ -1416,12 +1484,12 @@ bool is_custom_look(uint32_t h, int sub)
 }
 // Look pieces of Lucia's own that are in no table (her barber's hair styles are): learned when the game takes
 // one of Mandy's pieces off her and puts an unknown one on in the same moment. item -> sub-page. Kept in
-// lucia_mandy_own.txt so a choice survives a restart.
+// the "own" file so a choice survives a restart.
 std::unordered_map<uint32_t, int> g_own;
 // The same for pieces of no known kind (jewellery ...): item -> the piece of Mandy's it took the place of.
 std::unordered_map<uint32_t, uint32_t> g_rep;
 bool g_own_loaded = false;
-std::filesystem::path own_file() { return g_dir / L"lucia_mandy_own.txt"; }
+std::filesystem::path own_file() { return g_dir / MM_BASE L"_own.txt"; }
 void own_load()
 {
     if (g_own_loaded)
@@ -1462,12 +1530,12 @@ int look_sub(uint32_t h)
     return it == g_own.end() ? -1 : it->second;
 }
 // Pieces of a look used before (another person's, or Mandy's while someone else's is in use): never "her own
-// choice", they come off. Kept in lucia_mandy_old.txt so a save made with that look is cleaned up as well.
+// choice", they come off. Kept in the "old" file so a save made with that look is cleaned up as well.
 std::unordered_set<uint32_t> g_old;
 bool g_old_loaded = false;
 void old_save()
 {
-    if (FILE* f = _wfopen((g_dir / L"lucia_mandy_old.txt").c_str(), L"wb")) {
+    if (FILE* f = _wfopen((g_dir / MM_BASE L"_old.txt").c_str(), L"wb")) {
         for (uint32_t h : g_old)
             fprintf(f, "%08x\n", h);
         fclose(f);
@@ -1478,14 +1546,14 @@ void old_load()
     if (g_old_loaded)
         return;
     g_old_loaded = true;
-    if (FILE* f = _wfopen((g_dir / L"lucia_mandy_old.txt").c_str(), L"rb")) {
+    if (FILE* f = _wfopen((g_dir / MM_BASE L"_old.txt").c_str(), L"rb")) {
         unsigned h = 0;
         while (fscanf(f, "%x", &h) == 1 && g_old.size() < 4000)
             g_old.insert(h);
         fclose(f);
     }
     if (!src_default())  // Mandy's own pieces are an earlier look now
-        if (FILE* f = _wfopen((g_dir / L"lucia_mandy_look.txt").c_str(), L"rb")) {
+        if (FILE* f = _wfopen((g_dir / MM_SRC L"look.txt").c_str(), L"rb")) {
             unsigned long long m = 0;
             float fr = 0;
             unsigned h = 0, x = 0;
@@ -1517,7 +1585,8 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
                 aside.insert(it->second);
         }
     const bool own_hair = (custom_subs & 1) != 0;  // a hair style of her own: her hair colour and accessories go with it
-    std::string text, off;
+    std::string text, off, mine;
+    std::vector<Item> last;  // her own clothes: asked for after the person's pieces
     for (const auto& l : lucia) {
         const int sub = look_sub(l.h);
         bool keep;
@@ -1536,8 +1605,17 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
             text += b;
         } else if (!is_known_identity(l.h) && g_cfg.keep_unknown) keep = true;
         else keep = false;
-        if (keep && !contains(w, l.h))
-            w.push_back(l);
+        if (keep && !contains(w, l.h)) {
+            // Her own clothes go on after the person's pieces (below): where both have a piece for the same
+            // place, the game keeps the later one. Asked for first, her trousers lost to the person's bare legs.
+            if (!src_default() && !src_clothes() && !g_cfg.keep.count(l.h) && (is_wearable(l.h) || src_cloth_off(l.h))) {
+                last.push_back(l);
+                char b[16];
+                snprintf(b, sizeof b, "%08x ", l.h);
+                mine += b;
+            } else
+                w.push_back(l);
+        }
     }
     for (const auto& m : g_mandy) {
         if ((is_wearable(m.h) && !src_clothes()) || g_cfg.skip.count(m.h) || src_cloth_off(m.h)) {
@@ -1551,6 +1629,8 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
         if (is_body_mesh(m.h) && !g_cfg.body_meshes)
             continue;
         if (g_cfg.skip_noise && m.h == MANDY_NOISE_LAYER)
+            continue;
+        if (!g_cfg.glasses && m.h == MANDY_GLASSES)
             continue;
         if (aside.count(m.h)) {
             char b[80];
@@ -1568,9 +1648,19 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
         if (!contains(w, m.h))
             w.push_back(m);
     }
+    for (const auto& l : last)
+        if (!contains(w, l.h))
+            w.push_back(l);
     for (const auto& a : g_cfg.add)
         if (!contains(w, a.h))
             w.push_back(a);
+    {
+        static std::string said_mine;
+        if (mine != said_mine) {
+            said_mine = mine;
+            logf("clothes: her own clothes, asked for after the person's pieces: %s", mine.empty() ? "none" : mine.c_str());
+        }
+    }
     {
         static std::string said_off;
         if (off != said_off) {
@@ -1803,10 +1893,11 @@ bool wait_model_step(bool early = false)
             request_model(g_cfg.mandy_model);
             g_model_req_at = g_now;
         }
-        return g_wear_word ? model_outfit_loaded(g_mandy_id, g_mandy_outfit) : model_loaded(g_cfg.mandy_model);
+        const bool head_there = head_step();
+        return (g_wear_word ? model_outfit_loaded(g_mandy_id, g_mandy_outfit) : model_loaded(g_cfg.mandy_model)) && head_there;
 }
 
-// Mandy's pieces as read from her once, kept in lucia_mandy_look.txt: with it the swap needs no hidden copy
+// Mandy's pieces as read from her once, kept in the look file: with it the swap needs no hidden copy
 // at the next start (reading her took 10 s, in which Lucia stood there with no head). Delete the file to
 // have her read again.
 void src_head_from(const std::vector<Item>& v)
@@ -1823,6 +1914,8 @@ void src_head_from(const std::vector<Item>& v)
 std::filesystem::path look_file() { return src_file(L"look"); }
 void look_save()
 {
+    if (head_on())
+        return;  // a mixed look is never written into the body person's file
     if (FILE* f = _wfopen(look_file().c_str(), L"wb")) {
         fprintf(f, "%016llx %.6f\n", (unsigned long long)g_cfg.mandy_model, g_mandy_frame);
         for (const auto& i : g_mandy)
@@ -1832,6 +1925,8 @@ void look_save()
 }
 bool look_load()
 {
+    if (head_on())
+        return false;  // both people are read from the people files (adult check on each)
     FILE* f = _wfopen(look_file().c_str(), L"rb");
     if (!f)
         return false;
@@ -2253,10 +2348,10 @@ const lk_ext_v1* lk_find()
     }
     return g_lkfan.exts.empty() ? nullptr : &g_lkfan_ext;
 }
-// Sets key=value in lucia_mandy.ini, keeping every other line; the mod reads the file again within a second.
+// Sets key=value in the ini, keeping every other line; the mod reads the file again within a second.
 void ini_set(const char* key, const std::string& value)
 {
-    const auto path = g_dir / L"lucia_mandy.ini";
+    const auto path = g_dir / MM_BASE L".ini";
     std::vector<std::string> lines;
     if (FILE* f = _wfopen(path.c_str(), L"rb")) {
         char line[8192];
@@ -2280,7 +2375,7 @@ void ini_set(const char* key, const std::string& value)
             lines.back() += "\n";
         lines.push_back(want + "\n");
     }
-    const auto tmp = g_dir / L"lucia_mandy.ini.tmp";
+    const auto tmp = g_dir / MM_BASE L".ini.tmp";
     FILE* f = _wfopen(tmp.c_str(), L"wb");
     if (!f) {
         logf("menu: could not write %s to the ini", want.c_str());
@@ -2292,7 +2387,7 @@ void ini_set(const char* key, const std::string& value)
     if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
         logf("menu: could not replace the ini (error %lu)", GetLastError());
     else
-        logf("menu: %s written to lucia_mandy.ini", want.c_str());
+        logf("menu: %s written to " MM_NAME ".ini", want.c_str());
     g_cfg_check = -10;  // read it now
 }
 void lk_write(const char* key, bool on) { ini_set(key, on ? "1" : "0"); }
@@ -2459,6 +2554,11 @@ void old_release()
         f(&g_old_word);
     }
     g_old_word = 0;
+    if (g_old_head_word && g_base && site_ok(S_MODEL_REQUEST_RELEASE)) {
+        auto f = reinterpret_cast<void (*)(uint16_t*)>(g_base + S_MODEL_REQUEST_RELEASE.rva);
+        f(&g_old_head_word);
+    }
+    g_old_head_word = 0;
     if (coll_valid(g_old_hold))
         coll_release(g_old_hold);
     g_old_hold = 0xFFFFFFFF;
@@ -2487,6 +2587,12 @@ void source_reset()
     old_release();
     g_old_word = g_wear_word;
     g_wear_word = 0;
+    g_old_head_word = g_head_word;
+    g_head_word = 0;
+    g_head_tried = false;
+    g_head_id = INVALID_MODEL_ID;
+    g_head_req_at = 0;
+    g_head_active = g_cfg.head_model;
     g_old_hold = g_hold;
     g_hold = 0xFFFFFFFF;
     if (coll_valid(g_pending))
@@ -2572,7 +2678,7 @@ bool nearest_person(vise::NativeHandle player, uintptr_t& p_out, vise::NativeHan
     return any;
 }
 
-// The menu: one page with the actions, then pages with the people from lucia_mandy_people.txt (one model name a
+// The menu: one page with the actions, then pages with the people from the people file (one model name a
 // line, optionally "name = Label"). The menu's callbacks run on its own thread: they only note the choice.
 struct BecomeMenu {
     const lk_ext_v1* ext = nullptr;
@@ -2592,7 +2698,7 @@ void VISE_CALL bc_on_clothes(void*, int32_t on) { g_bc_clothes.store(on ? 1 : 0)
 void people_load()
 {
     g_people.clear();
-    if (FILE* f = _wfopen((g_dir / L"lucia_mandy_people.txt").c_str(), L"rb")) {
+    if (FILE* f = _wfopen((g_dir / MM_BASE L"_people.txt").c_str(), L"rb")) {
         char line[512];
         while (fgets(line, sizeof line, f) && g_people.size() < 2000) {
             std::string l = trim(line);
@@ -2880,7 +2986,7 @@ void VISE_CALL on_tick(void*, double dt)
         // "Become someone": the model the look comes from changed, or that person could not be read
         if (g_stage == Stage::Broken && !src_default() && g_src_active == g_cfg.mandy_model)
             become_fail("that person's look could not be read");
-        else if ((g_cfg.mandy_model != g_src_active || g_src_force) && !in_load())
+        else if ((g_cfg.mandy_model != g_src_active || g_cfg.head_model != g_head_active || g_src_force) && !in_load())
             source_reset();
     }
     if (g_stage == Stage::Broken)
@@ -2920,6 +3026,7 @@ void VISE_CALL on_tick(void*, double dt)
         load_shape();
         old_load();
         g_src_active = g_cfg.mandy_model;
+        g_head_active = g_cfg.head_model;
         g_src_since = g_now;
         g_stage = Stage::WaitModel;
         return;
@@ -3020,7 +3127,7 @@ void VISE_CALL on_tick(void*, double dt)
                     return;
                 }
             }
-            if (!have && !src_default()) {  // read once before (by either character, or by "Read everyone")
+            if (!have && (!src_default() || head_on())) {  // read once before (by either character, or by "Read everyone")
                 PersonRead r;
                 if (person_load(g_cfg.mandy_model, r)) {
                     g_mandy = r.items;
@@ -3036,6 +3143,31 @@ void VISE_CALL on_tick(void*, double dt)
                     logf("become: this person was read before (%zu pieces, %zu body controls) - no hidden copy needed", r.items.size(), r.dofs.size());
                 }
             }
+            if (head_on()) {
+                // the head side from the second person; both people passed person_load's adult check or nothing goes on
+                PersonRead hb;
+                std::string why;
+                if (!have || !person_load(g_cfg.head_model, hb, &why)) {
+                    logf("head from: no mixed look - %s (%s)", have ? "the head person is refused or was never read" : "the body person was never read",
+                         why.c_str());
+                    g_mandy.clear();
+                    ini_set("head_model", "0");
+                    become_fail("that mix could not be made");
+                    return;
+                }
+                std::vector<Item> mix;
+                size_t nb = 0, nh = 0;
+                for (const auto& i : g_mandy)
+                    if (body_side(i.h))
+                        mix.push_back(i), ++nb;
+                for (const auto& i : hb.items)
+                    if (!body_side(i.h) && !contains(mix, i.h))
+                        mix.push_back(i), ++nh;
+                logf("head from: body side %zu of %zu pieces of model %016llx, head side %zu of %zu pieces of model %016llx", nb, g_mandy.size(),
+                     (unsigned long long)g_cfg.mandy_model, nh, hb.items.size(), (unsigned long long)g_cfg.head_model);
+                g_mandy = mix;
+                src_head_from(g_mandy);
+            }
             if (have) {
                 const uint32_t hold = coll_new();
                 int in = 0;
@@ -3050,6 +3182,16 @@ void VISE_CALL on_tick(void*, double dt)
                 if (in == static_cast<int>(g_mandy.size())) {
                     g_stage = Stage::Ready;
                     g_next = g_now;
+                    return;
+                }
+                if (head_on()) {
+                    logf("head from: the game did not take every piece of the mix (%d of %zu)", in, g_mandy.size());
+                    if (coll_valid(hold))
+                        coll_release(hold);
+                    g_hold = 0xFFFFFFFF;
+                    g_mandy.clear();
+                    ini_set("head_model", "0");
+                    become_fail("the game did not take that mix");
                     return;
                 }
                 logf("the game did not take every piece from the look file - reading her from a hidden copy instead");
@@ -3601,18 +3743,63 @@ void VISE_CALL on_tick(void*, double dt)
     }
 }
 
+
+// Versions before 0.20.0 named their files after the first version of the mod ("lucia_mandy"). What such
+// a version left here is taken over once under today's names, so settings and looks carry on. A file that
+// already exists under the new name wins and the old one is left alone.
+int g_adopted[3];  // taken over, left, failed
+void adopt_old_files()
+{
+    static const wchar_t OLD[] = L"lucia_mandy";
+    const size_t on = wcslen(OLD);
+    std::error_code ec;
+    std::vector<std::pair<std::filesystem::path, std::filesystem::path>> todo;
+    for (const auto& e : std::filesystem::directory_iterator(g_dir, ec)) {
+        if (!e.is_regular_file(ec))
+            continue;
+        const std::wstring n = e.path().filename().wstring();
+        if (n.rfind(OLD, 0) != 0)
+            continue;
+        const std::wstring ext = e.path().extension().wstring(), rest = n.substr(on);
+        if (ext != L".txt" && ext != L".ini" && ext != L".log")
+            continue;
+        std::wstring to;
+        if (rest.rfind(L"_look", 0) == 0 || rest.rfind(L"_shape", 0) == 0)
+            to = std::wstring(L"modmee_src") + rest;
+        else if (rest == L".ini" || rest == L".log" || rest == L"_own.txt" || rest == L"_old.txt" || rest == L"_people.txt")
+            to = std::wstring(MM_BASE) + rest;
+        else
+            continue;
+        todo.emplace_back(e.path(), g_dir / to);
+    }
+    int& moved = g_adopted[0], &kept = g_adopted[1], &failed = g_adopted[2];
+    for (const auto& [from, to] : todo) {
+        std::error_code e2;
+        if (std::filesystem::exists(to, e2)) {
+            ++kept;
+            continue;
+        }
+        std::filesystem::rename(from, to, e2);
+        e2 ? ++failed : ++moved;
+    }
+}
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------
-// Core entry points. lucia_mandy.asi (loader.cpp) loads this DLL from a copy and swaps it for a new
+// Core entry points. The loader (loader.cpp) loads this DLL from a copy and swaps it for a new
 // build while the game runs; everything here runs on the script thread (inside the loader's tick).
 // ------------------------------------------------------------------------------------------------
 extern "C" __declspec(dllexport) int core_init(const vise_host_api_v1* host, const wchar_t* dir)
 {
     g_host = vise::Host(host);
     g_dir = dir;
-    g_log = _wfopen((g_dir / L"lucia_mandy.log").c_str(), L"ab");
-    logf("---- lucia_mandy core %s loaded", CORE_VERSION);
+    adopt_old_files();  // before the log and the ini are opened: both may be among them
+    g_log = _wfopen((g_dir / MM_BASE L".log").c_str(), L"ab");
+    logf("---- " MM_NAME " core %s loaded", CORE_VERSION);
+    if (g_adopted[0] || g_adopted[1] || g_adopted[2])
+        logf("files of an earlier version (lucia_mandy*): %d taken over under the new names, %d left alone (the new one exists), %d could not be renamed",
+             g_adopted[0], g_adopted[1], g_adopted[2]);
+    g_adopted[0] = g_adopted[1] = g_adopted[2] = 0;
     load_cfg(true);
     return 0;
 }
@@ -3639,6 +3826,11 @@ extern "C" __declspec(dllexport) void core_shutdown()
             logf("hidden Mandy deleted on unload");
         } else
             logf("unloading outside her script - the hidden Mandy copy stays (invisible, frozen)");
+    }
+    if (g_head_word && g_base && site_ok(S_MODEL_REQUEST_RELEASE)) {
+        auto f = reinterpret_cast<void (*)(uint16_t*)>(g_base + S_MODEL_REQUEST_RELEASE.rva);
+        f(&g_head_word);
+        g_head_word = 0;
     }
     if (g_wear_word && g_base && site_ok(S_MODEL_REQUEST_RELEASE)) {
         auto f = reinterpret_cast<void (*)(uint16_t*)>(g_base + S_MODEL_REQUEST_RELEASE.rva);

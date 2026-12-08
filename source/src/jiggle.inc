@@ -135,6 +135,248 @@ void jg_pose(uintptr_t skel)
         upd(skel);
     g_jg_hits.fetch_add(1, std::memory_order_relaxed);
 }
+// Hip height. The game holds her hips at her own height whatever size the body has (measured 12-08: hips 1.05 m
+// at sizes 0.942, 1.000 and 1.110, feet planted), so a bigger body stands and walks on bent knees. The root bone
+// is lifted by what the longer legs need. Written after the game's own pose, like the springs above.
+std::atomic<uintptr_t> g_hl_skel{0};
+std::atomic<int> g_hl_slot{-1};
+std::atomic<float> g_hl_off{0};  // share of the hip-to-foot height the hips are raised by
+std::atomic<uint32_t> g_hl_hits{0};
+int g_hl_leg[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // thigh, calf, foot slots; written before g_hl_skel
+float g_hl_base[3] = {}, g_hl_last[3] = {};
+bool g_hl_seen = false;
+std::atomic<int> g_hl_dbg[4] = {};  // millimetres: lift asked, lift got, foot error left, foot error right
+inline float hl_len(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+inline void hl_qmul(const float* a, const float* b, float* o)
+{
+    const float x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+    const float y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+    const float z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+    const float w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+    o[0] = x, o[1] = y, o[2] = z, o[3] = w;
+}
+inline void hl_arc(const float* a, const float* b, float* q)  // shortest turn taking direction a to direction b
+{
+    const float la = hl_len(a), lb = hl_len(b);
+    q[0] = q[1] = q[2] = 0, q[3] = 1;
+    if (la < 1e-5f || lb < 1e-5f)
+        return;
+    const float ua[3] = {a[0] / la, a[1] / la, a[2] / la}, ub[3] = {b[0] / lb, b[1] / lb, b[2] / lb};
+    const float d = ua[0] * ub[0] + ua[1] * ub[1] + ua[2] * ub[2];
+    if (d < -0.999f)
+        return;
+    float c[4] = {ua[1] * ub[2] - ua[2] * ub[1], ua[2] * ub[0] - ua[0] * ub[2], ua[0] * ub[1] - ua[1] * ub[0], 1 + d};
+    const float n = std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]);
+    if (n < 1e-6f)
+        return;
+    for (int i = 0; i < 4; ++i)
+        q[i] = c[i] / n;
+}
+void hl_pose(uintptr_t skel)
+{
+    const float off = g_hl_off.load(std::memory_order_relaxed);
+    const int slot = g_hl_slot.load(std::memory_order_relaxed);
+    if (off == 0 || slot < 0 || skel != g_hl_skel.load(std::memory_order_acquire))
+        return;
+    const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
+    const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
+    if (!buf || slot >= n)
+        return;
+    for (auto& lg : g_hl_leg)
+        for (int sl : lg)
+            if (sl < 0 || sl >= n)
+                return;
+    const auto L = [&](int sl) { return reinterpret_cast<float*>(buf + static_cast<size_t>(sl) * 48); };
+    const auto G = [&](int sl) { return reinterpret_cast<float*>(buf + static_cast<size_t>(n + 1 + sl) * 48); };
+    const auto upd = reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva);
+    float* d = L(slot);
+    if (g_hl_seen && d[4] == g_hl_last[0] && d[5] == g_hl_last[1] && d[6] == g_hl_last[2])
+        return;  // still our own pose: the game has not written a new one
+    g_hl_base[0] = d[4], g_hl_base[1] = d[5], g_hl_base[2] = d[6];
+    // before: where the feet are (they stay there) and how high the hips stand over the lower foot
+    float F[2][3], Qf[2][4], T0[2][3];
+    for (int k = 0; k < 2; ++k) {
+        memcpy(F[k], G(g_hl_leg[k][2]) + 4, 12);
+        memcpy(Qf[k], G(g_hl_leg[k][2]), 16);
+        memcpy(T0[k], G(g_hl_leg[k][0]) + 4, 12);
+    }
+    const float hip = std::min(T0[0][2], T0[1][2]) - std::min(F[0][2], F[1][2]);
+    // only a body that stands on its legs is raised: seated, in a car, lying or swimming the hips are where they belong.
+    // And never further than both legs reach, so no foot leaves the ground.
+    float cap = 1e9f, legs = 0;
+    for (int k = 0; k < 2; ++k) {
+        const float* K = G(g_hl_leg[k][1]) + 4;
+        const float a[3] = {K[0] - T0[k][0], K[1] - T0[k][1], K[2] - T0[k][2]}, b[3] = {F[k][0] - K[0], F[k][1] - K[1], F[k][2] - K[2]};
+        const float reach = (hl_len(a) + hl_len(b)) * 0.995f;
+        const float dx = F[k][0] - T0[k][0], dy = F[k][1] - T0[k][1], dz = T0[k][2] - F[k][2];
+        const float room = reach * reach - dx * dx - dy * dy;
+        cap = std::min(cap, room > 0 ? std::sqrt(room) - dz : 0.f);
+        legs = std::max(legs, reach);
+    }
+    if (!(legs > 0.05f))
+        return;
+    const float up = std::clamp((hip / legs - 0.62f) / 0.14f, 0.f, 1.f);  // 0 seated ... 1 standing
+    const float lift = std::min(off * hip * up * up * (3 - 2 * up), cap);
+    g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
+    if (!std::isfinite(lift) || lift < 0.002f || lift > 0.4f) {
+        g_hl_seen = false;
+        return;
+    }
+    d[6] = g_hl_base[2] + lift;
+    g_hl_last[0] = d[4], g_hl_last[1] = d[5], g_hl_last[2] = d[6];
+    g_hl_seen = true;
+    upd(skel);
+    int err[2] = {};
+    for (int k = 0; k < 2; ++k) {
+        const int st = g_hl_leg[k][0], sc = g_hl_leg[k][1], sf = g_hl_leg[k][2];
+        float T[3], K[3], E[3], Qt[4], Qc[4];
+        memcpy(T, G(st) + 4, 12), memcpy(K, G(sc) + 4, 12), memcpy(E, G(sf) + 4, 12);
+        memcpy(Qt, G(st), 16), memcpy(Qc, G(sc), 16);
+        const float a[3] = {K[0] - T[0], K[1] - T[1], K[2] - T[2]}, b[3] = {E[0] - K[0], E[1] - K[1], E[2] - K[2]};
+        float tf[3] = {F[k][0] - T[0], F[k][1] - T[1], F[k][2] - T[2]};
+        const float l1 = hl_len(a), l2 = hl_len(b);
+        float dist = hl_len(tf);
+        if (l1 < 1e-3f || l2 < 1e-3f || dist < 1e-3f)
+            continue;
+        const float reach = (l1 + l2) * 0.998f;
+        const float dir[3] = {tf[0] / dist, tf[1] / dist, tf[2] / dist};
+        if (dist > reach)
+            dist = reach;
+        // the knee stays on the side it is on now
+        const float ad = a[0] * dir[0] + a[1] * dir[1] + a[2] * dir[2];
+        float pole[3] = {a[0] - dir[0] * ad, a[1] - dir[1] * ad, a[2] - dir[2] * ad};
+        float pl = hl_len(pole);
+        if (pl < 1e-4f) {  // leg dead straight: bend forwards (the thigh bone's own forward is not known; use the foot's old offset)
+            pole[0] = b[0] - dir[0] * (b[0] * dir[0] + b[1] * dir[1] + b[2] * dir[2]);
+            pole[1] = b[1] - dir[1] * (b[0] * dir[0] + b[1] * dir[1] + b[2] * dir[2]);
+            pole[2] = b[2] - dir[2] * (b[0] * dir[0] + b[1] * dir[1] + b[2] * dir[2]);
+            pl = hl_len(pole);
+            if (pl < 1e-5f)
+                continue;
+            pole[0] = -pole[0], pole[1] = -pole[1], pole[2] = -pole[2];
+        }
+        const float x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
+        const float y = std::sqrt(std::max(0.f, l1 * l1 - x * x));
+        const float nk[3] = {dir[0] * x + pole[0] / pl * y, dir[1] * x + pole[1] / pl * y, dir[2] * x + pole[2] / pl * y};  // new knee, from the hip
+        const float nf[3] = {dir[0] * dist - nk[0], dir[1] * dist - nk[1], dir[2] * dist - nk[2]};                          // new shin
+        float r1[4], r2[4], b1[3], nQt[4], nQc[4], t[4];
+        hl_arc(a, nk, r1);
+        st_qrot(r1, b, b1);
+        hl_arc(b1, nf, r2);
+        hl_qmul(r1, Qt, nQt);
+        hl_qmul(r1, Qc, t);
+        hl_qmul(r2, t, nQc);
+        // locals: local = inverse(parent's global) * global
+        float* lt = L(st);
+        float* lc = L(sc);
+        float* lf = L(sf);
+        float qp[4], inv[4], o[4];
+        const float ltc[4] = {-lt[0], -lt[1], -lt[2], lt[3]};
+        hl_qmul(Qt, ltc, qp);  // the thigh's parent, global
+        inv[0] = -qp[0], inv[1] = -qp[1], inv[2] = -qp[2], inv[3] = qp[3];
+        hl_qmul(inv, nQt, o);
+        if (!std::isfinite(o[0] + o[1] + o[2] + o[3]))
+            continue;
+        float oc[4], of[4];
+        inv[0] = -nQt[0], inv[1] = -nQt[1], inv[2] = -nQt[2], inv[3] = nQt[3];
+        hl_qmul(inv, nQc, oc);
+        inv[0] = -nQc[0], inv[1] = -nQc[1], inv[2] = -nQc[2], inv[3] = nQc[3];
+        hl_qmul(inv, Qf[k], of);
+        if (!std::isfinite(oc[0] + oc[1] + oc[2] + oc[3] + of[0] + of[1] + of[2] + of[3]))
+            continue;
+        memcpy(lt, o, 16), memcpy(lc, oc, 16), memcpy(lf, of, 16);
+        err[k] = 1;
+    }
+    upd(skel);
+    for (int k = 0; k < 2; ++k) {
+        const float* e = G(g_hl_leg[k][2]) + 4;
+        const float dv[3] = {e[0] - F[k][0], e[1] - F[k][1], e[2] - F[k][2]};
+        g_hl_dbg[2 + k].store(err[k] ? static_cast<int>(hl_len(dv) * 1000) : -1, std::memory_order_relaxed);
+    }
+    g_hl_dbg[1].store(static_cast<int>((G(g_hl_leg[0][0])[6] - T0[0][2]) * 1000), std::memory_order_relaxed);
+    g_hl_hits.fetch_add(1, std::memory_order_relaxed);
+}
+void hl_fault()
+{
+    g_hl_off.store(0);
+    g_hl_skel.store(0);
+}
+// off: share of the hip height (0.15 = hips 15 % higher, legs straightened to keep the feet where they are); 0 = off
+std::string g_hl_bone = "skel_root";
+std::string hl_set(float off)
+{
+    if (off == 0) {
+        g_hl_off.store(0);
+        return "hip lift off";
+    }
+    StSkel s;
+    const uintptr_t pp = player_ptr();
+    if (!pp || !site_ok(S_BONE_ID_TO_IDX) || !st_open(pp, s))
+        return "no player skeleton";
+    const auto slot_of = [&](const char* nm) -> int {
+        const int b = un_bone_idx(s.obj, st_bone_id(nm));
+        int16_t sl = -1;
+        if (b < 0 || b >= static_cast<int>(s.count) || !rd(s.slot_tab() + size_t(b) * 2, sl) || sl < 0 || sl >= s.n)
+            return -1;
+        return sl;
+    };
+    const int slot = slot_of(g_hl_bone.c_str());
+    const char* names[2][3] = {{"skel_l_thigh", "skel_l_calf", "skel_l_foot"}, {"skel_r_thigh", "skel_r_calf", "skel_r_foot"}};
+    int leg[2][3];
+    for (int k = 0; k < 2; ++k)
+        for (int j = 0; j < 3; ++j)
+            if ((leg[k][j] = slot_of(names[k][j])) < 0)
+                return std::string("no bone ") + names[k][j];
+    if (slot < 0)
+        return "no root bone on this body";
+    if (g_hl_skel.load() != s.obj || g_hl_slot.load() != slot) {
+        g_hl_off.store(0);
+        g_hl_skel.store(0);
+        g_hl_seen = false;
+        memcpy(g_hl_leg, leg, sizeof leg);
+        g_hl_slot.store(slot);
+        g_hl_skel.store(s.obj, std::memory_order_release);
+    }
+    g_hl_off.store(std::clamp(off, 0.f, 0.3f));
+    if (const std::string why = st_hook_install(); !why.empty())
+        return "cannot be applied - " + why;
+    st_hook_attach();
+    char t[200];
+    snprintf(t, sizeof t, "hip lift %.3f, root slot %d, legs %d %d %d / %d %d %d; last pass: lift asked %d mm, got %d mm, feet off by %d / %d mm", off, slot,
+             leg[0][0], leg[0][1], leg[0][2], leg[1][0], leg[1][1], leg[1][2], g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load());
+    return t;
+}
+// Automatic: a body larger than the one the animations were made for (Lucia's own, or the played man's own) gets the
+// share its legs are longer by. Game thread, about once a second.
+bool cc_other();
+extern float g_other_size;
+float g_hl_manual = -1;  // test command: a fixed share; -1 = automatic
+bool g_hl_said = false;
+void hl_tick()
+{
+    static double next = 0;
+    if (g_now < next)
+        return;
+    next = g_now + 1.0;
+    float want = 0;
+    float m[16];
+    const uintptr_t pp = player_ptr();
+    if (g_hl_manual >= 0)
+        want = g_hl_manual;
+    else if (g_cfg.stand && pp && safe_read(pp + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
+        const float own = cc_other() ? (g_other_size > 0 ? g_other_size : 1.f) : 0.942f;
+        want = (1.f + m[7]) / own - 1.f;
+        if (want < 0.01f)
+            want = 0;
+    }
+    StSkel s;
+    if (want == g_hl_off.load() && (want == 0 || (st_open(pp, s) && s.obj == g_hl_skel.load())))
+        return;
+    const std::string r = hl_set(want);
+    if (want > 0 || g_hl_said)
+        logf("standing height: %s", r.c_str());
+    g_hl_said = want > 0;
+}
 bool jg_any() { return g_jg_v[0] > 0 || g_jg_v[1] > 0; }
 double g_jg_proof_at = 0;
 uint32_t g_jg_proof_hits = 0;
@@ -204,6 +446,7 @@ void jg_bind(bool say)
 }
 void jg_tick()
 {
+    hl_tick();
     static uintptr_t last_skel = 0;
     static double next_look = 0;
     JgSet* live = g_jg_live.load();
@@ -232,6 +475,8 @@ void jg_tick()
 // Before this DLL is swapped: the springs stop; the game writes its own values on its next pose.
 void jg_shutdown()
 {
+    g_hl_off.store(0);
+    g_hl_skel.store(0);
     if (g_jg_live.load()) {
         g_jg_live.store(nullptr, std::memory_order_release);
         Sleep(40);
@@ -248,6 +493,16 @@ int jg_find(const std::string& key)
 // "jiggle <key> <value>", "jiggle kick", "jiggle bones <breast|butt> <left bone> <right bone>", "jiggle off"
 bool jg_cmd(const std::string& op)
 {
+    if (op.rfind("hip ", 0) == 0) {  // test: hip <share of the hip height, 0..0.3> | hip auto | hip show
+        const std::string v = op.substr(4);
+        if (v == "auto")
+            g_hl_manual = -1;
+        else if (v != "show")
+            g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, 0.3f);
+        logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm (%u pose passes)", g_hl_manual < 0 ? "automatic" : "by hand",
+             g_hl_off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_hits.load());
+        return true;
+    }
     std::vector<std::string> w;
     for (size_t i = 0; i < op.size();) {
         const size_t j = op.find(' ', i);
