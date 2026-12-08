@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.22.1"
+#define CORE_VERSION "0.22.2"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -1422,9 +1422,11 @@ std::vector<Item> capture(vise::NativeHandle ped)
 
 // -1 = Mandy's items were refused (she is not in memory): nothing applied, try again soon.
 int g_dress_waited = 0;
+double g_dress_at = -100;  // when the mod last dressed her itself
 bool dress(vise::NativeHandle ped, const std::vector<Item>& items, const char* why)
 {
     g_dress_waited = 0;
+    g_dress_at = g_now;
     const uint32_t c = coll_new();
     if (!coll_valid(c)) {
         logf("dress(%s): no free outfit collection", why);
@@ -1717,6 +1719,31 @@ void own_learn(const std::vector<Item>& now)
             logf("own look pieces: %zu new pieces and %zu of Mandy's gone at once - not learned", fresh.size(), gone.size() + gone_item.size());
     }
     prev = now;
+}
+
+// The player took Mandy's sunglasses off in the game itself (loadout, wardrobe, a shop): they were on this same
+// ped a moment ago, they are gone now while she still has the look's head, and the mod did not dress her in
+// between. That is the player's choice: the glasses switch goes off instead of the mod putting them back (0.22.1
+// and before put them back every time). When the game puts her whole own look back (her own head too), nothing
+// says the glasses were meant: they return with the look, and the log says so.
+void ini_set(const char* key, const std::string& value);
+void glasses_watch(const std::vector<Item>& now, uintptr_t pptr)
+{
+    static uintptr_t s_ped = 0;
+    static bool s_had = false;
+    static double s_at = -100;
+    const bool has = contains(now, MANDY_GLASSES);
+    if (g_cfg.glasses && !has && s_had && s_ped == pptr && g_now - s_at < 5.0 && g_now - g_dress_at > 5.0 && contains(g_mandy, MANDY_GLASSES)) {
+        if (contains(now, g_src_head)) {
+            logf("glasses: the game took Mandy's sunglasses off her (not the mod) - the switch goes off; F5 puts them back on");
+            g_cfg.glasses = false;
+            ini_set("glasses", "0");
+        } else
+            logf("glasses: the game put her whole own look back (not only the sunglasses) - they return with Mandy's look; the F5 switch takes them off");
+    }
+    s_ped = pptr;
+    s_had = has;
+    s_at = g_now;
 }
 
 // Converged: every wanted Mandy/extra item is worn and none of the dropped Lucia items is.
@@ -3682,6 +3709,7 @@ void VISE_CALL on_tick(void*, double dt)
         logf("Lucia wears %zu items: %s", now.size(), dump(now).c_str());
     }
     own_learn(now);
+    glasses_watch(now, pptr);
     const auto want = want_from(now);
     {
         static std::string said;
