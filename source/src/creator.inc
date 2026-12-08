@@ -53,7 +53,7 @@ float cc_size_base()
 {
     if (cc_other())
         return g_other_size > 0 ? g_other_size : 1.f;
-    return g_cfg.enabled && g_mandy_frame > 0 ? g_mandy_frame : CC_MIN_SIZE;
+    return g_cfg.enabled && g_src_frame > 0 ? g_src_frame : CC_MIN_SIZE;
 }
 float cc_size_now()
 {
@@ -1182,7 +1182,7 @@ void cc_meas_end(const char*) {}
 enum CcPage { P_BODY = -1, P_PEOPLE = -2, P_FACE = -3, P_EXTRA = -4, P_SAVED = -5 };
 enum CcAct {
     A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE,  // sliders
-    A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_MANDY, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
+    A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH
 };
 struct CcState {
@@ -1549,7 +1549,7 @@ std::vector<int> cc_face_people()
     }
     return v;
 }
-// the person whose look is worn now: an index into g_people, -1 the character's own look, -2 Mandy, -3 someone not on the list
+// the person whose look is worn now: an index into g_people, -1 the character's own look, -3 someone not on the list
 int cc_look_now()
 {
     const auto& hashes = cc_people_hashes();
@@ -1561,9 +1561,7 @@ int cc_look_now()
     } else {
         if (!g_cfg.enabled)
             return -1;
-        if (src_default())
-            return -2;
-        m = g_cfg.mandy_model;
+        m = g_cfg.src_model;
     }
     for (size_t i = 0; i < hashes.size(); ++i)
         if (hashes[i] == m)
@@ -1573,7 +1571,7 @@ int cc_look_now()
 std::string cc_look_name()
 {
     const int k = cc_look_now();
-    return k >= 0 ? g_people[k].first : k == -2 ? "*mandy" : k == -3 ? "?" : "";
+    return k >= 0 ? g_people[k].first : k == -3 ? "?" : "";
 }
 // ---- experimental: "Head from" - the head side of a second person on the body of the first (Lucia only) ----
 // Both people are read with person_load in plugin.cpp, so both go through the adults-only check every time.
@@ -1600,10 +1598,6 @@ void cc_body_tags(int& sex, int& skin)
 {
     sex = skin = 0;
     const int k = cc_look_now();
-    if (k == -2) {
-        sex = 1, skin = 1;  // Mandy
-        return;
-    }
     if (k < 0)
         return;
     const PTag* t = cc_tag(g_people[k].first);
@@ -1621,7 +1615,7 @@ void cc_head_pick_end()
 void cc_head_pick_begin()
 {
     if (cc_other() || cc_look_now() == -1 || cc_look_now() == -3) {
-        g_cc_note = "Put a person's look (or Mandy's) on Lucia first: the head goes onto that body.";
+        g_cc_note = "Put a person's look on Lucia first: the head goes onto that body.";
         return;
     }
     g_cc_head_pick = true;
@@ -1645,11 +1639,11 @@ void cc_pick_head(int k)
     cc_body_tags(bsex, bskin);
     cc_head_pick_end();
     if (body == -1 || body == -3) {
-        g_cc_note = "Put a person's look (or Mandy's) on Lucia first: the head goes onto that body.";
+        g_cc_note = "Put a person's look on Lucia first: the head goes onto that body.";
         return;
     }
     const uint64_t m = vise::game::model_hash64(g_people[k].first.c_str());
-    if (!m || m == g_cfg.mandy_model) {
+    if (!m || m == g_cfg.src_model) {
         g_cc_note = "That is the person whose body is on already.";
         return;
     }
@@ -1670,7 +1664,7 @@ void cc_head_off()
         g_cc_note = "The other person's head is off: this body has its own head again.";
     }
 }
-// a look is asked for: -1 the character's own, -2 Mandy (Lucia only), else a person on the list
+// a look is asked for: -1 the character's own, else a person on the list
 void cc_pick_person(int k)
 {
     if (cc_other() && g_cc_who != PERSCHAR_JASON) {
@@ -1692,9 +1686,6 @@ void cc_pick_person(int k)
     if (k == -1) {
         g_bc_want.store(-4);
         g_cc_note = "Lucia's own look.";
-    } else if (k == -2) {
-        g_bc_want.store(-3);
-        g_cc_note = "Mandy's look.";
     } else {
         g_bc_want.store(k);
         g_cc_note = "Taking the look of " + g_people[k].second + "...";
@@ -1735,7 +1726,9 @@ void cc_slots_scan()
                 ++s.changes;
         }
         fclose(f);
-        s.label = s.look.empty() ? "own look" : s.look == "*mandy" ? "Mandy" : s.look;
+        if (s.look == "*mandy")  // a character saved by a version before 0.22.5
+            s.look = "cs_mandy";
+        s.label = s.look.empty() ? "own look" : s.look;
         for (const auto& p : g_people)
             if (p.first == s.look)
                 s.label = p.second;
@@ -1785,12 +1778,13 @@ void cc_slot_load(int n)
     int want = -3;
     if (look.empty())
         want = -1;
-    else if (look == "*mandy")
-        want = -2;
-    else
+    else {
+        if (look == "*mandy")  // a character saved by a version before 0.22.5
+            look = "cs_mandy";
         for (size_t i = 0; i < g_people.size(); ++i)
             if (g_people[i].first == look)
                 want = static_cast<int>(i);
+    }
     uint64_t hm = 0;  // the person its head comes from (Lucia only; a name that is not on the list: no mixed head)
     if (!cc_other() && want != -1 && want != -3)
         for (const auto& p : g_people)
@@ -1884,7 +1878,7 @@ void cc_build(CcView& v)
     v.tab = cc_tab_of(g_cc.page);
     const int look = cc_look_now();
     const std::string who = !cc_other() ? "Lucia" : g_cc_who == PERSCHAR_JASON ? "Jason" : "This character";
-    v.base = who + (look == -1 ? ": own look" : look == -2 ? ": the look of Mandy" : look >= 0 ? ": the look of " + g_people[look].second : ": someone's look");
+    v.base = who + (look == -1 ? ": own look" : look >= 0 ? ": the look of " + g_people[look].second : ": someone's look");
     v.keys = "Up/Down choose   Left/Right move a slider   Delete: back to its start   PgUp/PgDn page   Ctrl+Z undo   Esc or F5 close";
     if (g_cc.page == P_FACE) {
         // Her own head bones, moved and scaled: nobody's look is copied.
@@ -1915,11 +1909,9 @@ void cc_build(CcView& v)
         cc_row(v, 5, "Any skin|White|Latin|Black|E. Asian|Mid. East|S. Asian", A_FSKIN, 0, cc_flags(7, g_cc.f_skin));
         const auto ppl = cc_face_people();
         cc_row(v, 6, who + "'s own look", A_OWN, 0, look == -1 ? "on now" : "", look == -1);
-        if (!cc_other())
-            cc_row(v, 6, "Mandy", A_MANDY, 0, look == -2 ? "on now" : "woman, young adult, white", look == -2);
-        if (!cc_other() && !head_on() && (look == -2 || (g_cfg.enabled && contains(g_mandy, MANDY_GLASSES))))
-            cc_row(v, 0, g_cfg.glasses ? "Mandy's sunglasses: on (click to take them off)" : "Mandy's sunglasses: off (click to put them on)", A_GLASSES, 0, "", g_cfg.glasses);
-        if (!cc_other() && (look >= 0 || look == -2)) {  // experimental: another person's head on this body
+        if (!cc_other() && !head_on() && g_cfg.enabled && (src_default() || contains(g_src_items, SRC_GLASSES)))
+            cc_row(v, 0, g_cfg.glasses ? "This look's sunglasses: on (click to take them off)" : "This look's sunglasses: off (click to put them on)", A_GLASSES, 0, "", g_cfg.glasses);
+        if (!cc_other() && look >= 0) {  // experimental: another person's head on this body
             const int hk = cc_head_now();
             if (g_cc_head_pick)
                 cc_row(v, 0, "Experimental - head from: now click a person below (click here to cancel)", A_HEADFROM, 0, "", true);
@@ -2020,7 +2012,7 @@ void cc_build(CcView& v)
     v.can_redo = !g_cc_redo.empty();
     v.cmp = g_cc.cmp;
     v.top = g_cc.top;
-    const bool busy = ol_busy() || (g_who_played != 0x072B3FF4u && g_cfg.enabled && (g_bc_want.load() != -1 || g_stage == Stage::WaitModel || g_stage == Stage::BuildMandy));
+    const bool busy = ol_busy() || (g_who_played != 0x072B3FF4u && g_cfg.enabled && (g_bc_want.load() != -1 || g_stage == Stage::WaitModel || g_stage == Stage::BuildSrc));
     v.busy = busy ? 1 + static_cast<int>(g_now * 10.0) % 8 : 0;
 }
 void cc_publish()
@@ -2214,9 +2206,6 @@ void cc_press(const CcRow& r, int chip)
     case A_OWN:
         cc_pick_person(-1);
         break;
-    case A_MANDY:
-        cc_pick_person(-2);
-        break;
     case A_NEAREST:
         if (cc_other())
             ol_ask(1, 0, "");
@@ -2273,7 +2262,7 @@ void cc_press(const CcRow& r, int chip)
         break;
     case A_GLASSES:
         ini_set("glasses", g_cfg.glasses ? "0" : "1");
-        g_cc_note = g_cfg.glasses ? "Mandy's sunglasses are off." : "Mandy's sunglasses are on.";
+        g_cc_note = g_cfg.glasses ? "The sunglasses are off." : "The sunglasses are on.";
         break;
     case A_SLOT_NEW:
         cc_slot_new();

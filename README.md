@@ -33,7 +33,7 @@
 |---|---|
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
-| **Whole looks** | Give Lucia the head, skin and body of another adult of the game, Mandy included. Her wardrobe, shops and missions keep working. |
+| **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
 | **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. Undo, redo and a before/after button on every page. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
@@ -90,7 +90,7 @@ Close the game, then delete from your VISE plugins folder: every file and folder
 anything left that starts with `lucia_mandy` (the name of versions before 0.20.0).
 That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
 it off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on
-still shows Mandy pieces afterwards, load it once with the mod installed, pick Lucia's own look,
+still shows pieces of another person afterwards, load it once with the mod installed, pick Lucia's own look,
 and save again.
 
 </details>
@@ -103,7 +103,7 @@ the body, clothes, saving.
 
 | Page | What is on it |
 |---|---|
-| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. With Mandy's look on, a row takes her sunglasses off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
+| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
 | **3 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **4 Clothes and motion** | The naked switch, bounce, clothes fit and build. |
@@ -191,18 +191,18 @@ restart the character is dressed. It works on the played adult character only.
 <summary><b>Whole looks</b></summary>
 
 - By default Lucia wears her own look. Pick another one on F5 ("Pick a person"), or in the
-  menu: "Modmee: Look" switches Mandy's look on and off, "Modmee: Become someone" lists the adults
-  of the game. The look goes on a few seconds later and comes back after cutscenes and outfit
+  menu: "Modmee: Become someone" lists the adults of the game, and "Modmee: Look" switches the
+  picked person's look off and on again. The look goes on a few seconds later and comes back after cutscenes and outfit
   changes. Clothes stay Lucia's own: wardrobe, shops and saves work as for any played character. The menu switch "Wear their clothes too" (off by default) holds the person's clothes on her instead; the wardrobe cannot change them while it is on.
 - If a person cannot be put on (refused, or the model does not load), the character goes back to
   Lucia's own look.
-- **With Mandy's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
-  stay.** Lucia's stock hair means "no choice made" and shows Mandy's hair; any other hair style
-  you pick replaces Mandy's, and a piece of Mandy's steps aside only for a piece of the same kind.
-  Eyebrows, eyelashes and teeth always stay Mandy's. Pieces the mod's tables do not know (Lucia's
-  own barber styles, jewellery) are learned the moment a shop swaps one in for a piece of Mandy's,
+- **With a person's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
+  stay.** Lucia's stock hair means "no choice made" and shows the person's hair; any other hair style
+  you pick replaces it, and a piece of the person's steps aside only for a piece of the same kind.
+  Eyebrows, eyelashes and teeth always stay the person's. Pieces the mod's tables do not know (Lucia's
+  own barber styles, jewellery) are learned the moment a shop swaps one in for a piece of the person's,
   and remembered in `modmee_own.txt`. Switch: `custom_looks` in `modmee.ini` (0: always
-  Mandy's own look).
+  the person's own look).
 
 </details>
 
@@ -216,7 +216,7 @@ restart the character is dressed. It works on the played adult character only.
 
 Press <kbd>F4</kbd> (the VISE trainer menu), then Extensions & Custom Menus:
 
-- **Modmee: Look**: "Mandy's look" (off, the default, is Lucia's own look), "Keep shop haircuts
+- **Modmee: Look**: "A person's look" (off, the default, is Lucia's own look; it needs a person picked once), "Keep shop haircuts
   and tattoos", and "Naked (to adjust the body)".
 - **Modmee: Become someone**: the adults of the game, for Lucia, and the switch "Wear their clothes
   too" (off by default).
@@ -230,14 +230,14 @@ always agree.
 
 | Key | Meaning |
 |---|---|
-| `enabled` | 0 (the default) keeps Lucia's own look; 1 gives her Mandy's look or the chosen person's. The F5 editor works either way. |
-| `source_model` | The person whose look is on (written by the panel and the menu; 0 = Mandy). |
+| `enabled` | 0 (the default) keeps Lucia's own look; 1 gives her the look of the person you picked. The F5 editor works either way. |
+| `source_model` | The person whose look is on (written by the panel and the menu). |
 | `source_clothes` | 1: the person's clothes are held on Lucia too (the menu switch "Wear their clothes too"). 0, the default, keeps her own wardrobe. |
 | `body_meshes` | Only with a look on. 0 keeps Lucia's body. |
 | `shape` | Only with a look on. 0 keeps Lucia's body shape. |
-| `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger. |
-| `custom_looks` | 0: always Mandy's own look, shop choices ignored. |
-| `glasses` | 0 leaves Mandy's sunglasses off (also a row on page 1 of the panel). |
+| `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her the person's size. |
+| `custom_looks` | 0: always the person's own look, shop choices ignored. |
+| `glasses` | 0 leaves the look's sunglasses off (also a row on page 1 of the panel). |
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
@@ -246,7 +246,7 @@ always agree.
 
 | | |
 |---|---|
-| [`plugins/`](plugins) | The data files that ship next to the mod: the people list, the slider lists for Lucia and Jason, and Mandy's body shape. |
+| [`plugins/`](plugins) | The data files that ship next to the mod: the people list, the slider lists for Lucia and Jason, and a measured body shape. |
 | [`source/`](source) | The full source of the loader (`modmee.asi`) and the mod (`modmee_core.dll`). |
 | [`assets/`](assets) | Pictures for this page. |
 | [Releases](https://github.com/Modmee/modmee-character-editor/releases) | The built mod, ready to copy into VISE's `plugins` folder. |
@@ -266,7 +266,7 @@ always agree.
   Both people go through the adults-only check; if either is refused, or the game does not take the mix,
   Lucia's own look comes back. Saved characters remember the head.
 - Some body controls are still unnamed (see the page "More sliders").
-- A hair style that a story mission gives Lucia counts as a choice of yours and replaces Mandy's
+- A hair style that a story mission gives Lucia counts as a choice of yours and replaces the person's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.
 
