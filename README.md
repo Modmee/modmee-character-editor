@@ -34,6 +34,8 @@
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game, Mandy included. Her wardrobe, shops and missions keep working. |
+| **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
+| **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. Undo, redo and a before/after button on every page. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
@@ -62,7 +64,7 @@ The settings file `lucia_mandy.ini` is written on the first start.
 
 Close the game, then delete from `mods\plugins`: `lucia_mandy.asi`, the folder `lucia_mandy_core`,
 and the files `lucia_mandy_shape.txt`, `lucia_mandy.ini`, `lucia_mandy_own.txt`, `lucia_mandy.log`
-and every file starting with `modmee_`.
+and every file and folder starting with `modmee_`.
 That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
 it off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on
 still shows Mandy pieces afterwards, load it once with the mod installed, pick Lucia's own look,
@@ -73,15 +75,26 @@ and save again.
 ## The F5 panel
 
 <kbd>F5</kbd> opens the Modmee panel on the right side of the screen. While it is open the game
-gets no keys. Drag a slider with the mouse, or use the arrow keys. <kbd>Del</kbd> resets a slider,
-<kbd>F5</kbd> or <kbd>Esc</kbd> closes.
+gets no keys. The pages on the left go in the order you build a character: a person, the face,
+the body, clothes, saving.
 
 | Page | What is on it |
 |---|---|
-| **Overall** | Body size, "Reset everything", the naked switch, bounce, clothes fit and build. |
-| **A person's whole look** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). "Show:" narrows the list to women or men. |
-| **Chest · Belly and waist · Hips and butt · Legs · Arms and shoulders · Back · Neck and head** | The game's own body sliders, with the game's own names. |
-| **Unnamed (guessed)** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
+| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. |
+| **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
+| **3 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
+| **4 Clothes and motion** | The naked switch, bounce, clothes fit and build. |
+| **5 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
+| **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
+
+Keys and mouse: drag a slider or use <kbd>Left</kbd>/<kbd>Right</kbd>; <kbd>Del</kbd> puts a slider
+back to its start (the small mark on the bar); <kbd>Ctrl</kbd>+<kbd>Z</kbd> and
+<kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo (also buttons at the top); hold "Hold: before" to see the
+character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes.
+
+The face is shaped through the bones of the head. The game moves nose, lips and brows with its
+expression system instead of bones, so those have no sliders. Head and eye size are limited to
+small steps.
 
 **No set-up needed:** the slider lists for Lucia and Jason come with the mod, so the body pages work from the first start.
 
@@ -94,14 +107,14 @@ arms and legs. Hover a dot to see what it changes, then drag it:
 - Hold <kbd>Shift</kbd> while you grab a dot for its second pair of sliders.
 - Right-click a dot to reset everything it controls.
 
-The button "Drag on the body" at the top of the panel turns the dots off and on. It starts on.
+The button "Body dots" at the top of the panel turns the dots off and on. It starts on.
 
 <details>
 <summary><b>Body sliders in detail</b></summary>
 
 - The game shapes a body with named controls. Many have two inputs: one for more and one for
-  less. The panel shows them as two sliders ("Belly fat: more", "Belly fat: less"), and right
-  always means more of what the label says.
+  less. The panel shows such a pair as one slider with the start in the middle ("Belly fat"):
+  right is more, left is less.
 - Sliders work on top of the character's own body. Jason's own shape is remembered in
   `modmee_shape_072b3ff4.txt`.
 - "Body size" only goes up from the character's own size.
@@ -115,7 +128,7 @@ What you set while playing Lucia stays hers (`modmee_character.txt`). Jason gets
 (`modmee_character_072b3ff4.txt`) and his own slider list (`modmee_controls_072b3ff4.txt`).
 Switching character loads the right ones. Delete a character's file to go back to their base look.
 
-"A person's whole look" works for Lucia and Jason. Jason gets the person's head, skin and body and
+"Pick a person" works for Lucia and Jason. Jason gets the person's head, skin and body and
 keeps his own clothes; "Jason's own look" on the same page puts him back. The list starts on women
 for Lucia and on men for Jason. The menu page "Modmee: Become someone" is for Lucia only.
 
@@ -129,7 +142,7 @@ Children are never offered. A few adults whose head has no known name are still 
 <details>
 <summary><b>Naked switch</b></summary>
 
-"Naked" on the Overall page (also in the menu, "Modmee: Look") takes your character's clothes off
+"Naked" on the page "Clothes and motion" (also in the menu, "Modmee: Look") takes your character's clothes off
 so you can see the body while adjusting it. Click again to dress. It is never saved: after a
 restart the character is dressed. It works on the played adult character only.
 
@@ -154,10 +167,10 @@ restart the character is dressed. It works on the played adult character only.
 <details>
 <summary><b>Whole looks</b></summary>
 
-- By default Lucia wears her own look. Pick another one on F5 ("A person's whole look"), or in the
+- By default Lucia wears her own look. Pick another one on F5 ("Pick a person"), or in the
   menu: "Modmee: Look" switches Mandy's look on and off, "Modmee: Become someone" lists the adults
   of the game. The look goes on a few seconds later and comes back after cutscenes and outfit
-  changes. Clothes stay Lucia's unless you take another person's clothes too.
+  changes. Clothes stay Lucia's own: wardrobe, shops and saves work as for any played character. The menu switch "Wear their clothes too" (off by default) holds the person's clothes on her instead; the wardrobe cannot change them while it is on.
 - If a person cannot be put on (refused, or the model does not load), the character goes back to
   Lucia's own look.
 - **With Mandy's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
@@ -208,7 +221,7 @@ always agree.
 ## Known limits
 
 - The public build is tested less than its source suggests: report what breaks, with the log.
-- Some body controls are still unnamed (see the page "Unnamed (guessed)").
+- Some body controls are still unnamed (see the page "More sliders").
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces Mandy's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `lucia_mandy.ini`, or set `custom_looks=0`.

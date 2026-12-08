@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.18.1"
+#define CORE_VERSION "0.19.1"
 
 namespace {
 
@@ -55,6 +55,7 @@ constexpr uint64_t PLAYER_PED_ID = 0x6471F11FF69D8A77ULL;            // () -> Pe
 constexpr uint64_t GET_ENTITY_MODEL = 0x6DEF2C9A2589560CULL;         // (Ped) -> u64
 constexpr uint64_t REQUEST_MODEL = 0x9DB903CF05D701C5ULL;            // (u64)
 constexpr uint64_t HAS_MODEL_LOADED = 0x622A2E49ED7C4747ULL;         // (u64) -> b
+constexpr uint64_t SET_MODEL_AS_NO_LONGER_NEEDED = 0xD742B065B5269106ULL;  // (u64)
 constexpr uint64_t REQUEST_OUTFIT_COLLECTION = 0xF3C87E2F9F2FF6B1ULL; // () -> u32
 constexpr uint64_t COPY_PED_OUTFIT_TO_COLLECTION = 0xB50C7619AE6B8700ULL; // (Ped, u32) -> b
 constexpr uint64_t INSERT_OUTFIT_COLLECTION_ITEM = 0x702229C7017811F7ULL; // (u32, u64 pair) -> b
@@ -258,6 +259,12 @@ void request_model(uint64_t m)
     vise::NativeCall nc{};
     nc.push_u64(m);
     call(nat::REQUEST_MODEL, nc);
+}
+void model_unneeded(uint64_t m)
+{
+    vise::NativeCall nc{};
+    nc.push_u64(m);
+    call(nat::SET_MODEL_AS_NO_LONGER_NEEDED, nc);
 }
 bool model_loaded(uint64_t m)
 {
@@ -865,6 +872,66 @@ bool in_owner_script(uintptr_t owner)
     int slot = -1;
     return owner && current_program(slot) == owner;
 }
+// How often each game script hosts our tick. A hidden copy can only be touched from the script that made it,
+// so it is made from a script that runs often: one that runs rarely kept a swap waiting up to 7 s (log 12-08).
+struct ProgStat {
+    uintptr_t prog;
+    int n;
+    float rate;
+    bool can;  // it can make a ped (it has the ped task type)
+};
+std::vector<ProgStat> g_progs;
+double g_prog_win = 0;
+float g_prog_best = 0, g_prog_cur = 0;
+bool g_prog_can = false;
+void prog_note()
+{
+    int slot = -1;
+    const uintptr_t p = current_program(slot);
+    g_prog_cur = 0;
+    g_prog_can = false;
+    if (p) {
+        auto it = std::find_if(g_progs.begin(), g_progs.end(), [&](const ProgStat& q) { return q.prog == p; });
+        if (it == g_progs.end() && g_progs.size() < 128) {
+            g_progs.push_back({p, 0, -1.f, false});
+            it = g_progs.end() - 1;
+        }
+        if (it != g_progs.end()) {
+            ++it->n;
+            int sl = -1;
+            it->can = task_token(PED_TASK_TYPE_HASH, sl) != 0;
+            g_prog_cur = it->rate;
+            g_prog_can = it->can;
+        }
+    }
+    const double w = g_now - g_prog_win;
+    if (w >= 3.0) {
+        g_prog_best = 0;
+        for (auto& q : g_progs) {
+            const float r = static_cast<float>(q.n / w);
+            q.rate = q.rate < 0 ? r : 0.5f * q.rate + 0.5f * r;
+            q.n = 0;
+            if (q.can)
+                g_prog_best = std::max(g_prog_best, q.rate);
+        }
+        g_progs.erase(std::remove_if(g_progs.begin(), g_progs.end(), [](const ProgStat& q) { return q.rate < 0.01f; }), g_progs.end());
+        g_prog_win = g_now;
+    }
+}
+std::string prog_text()
+{
+    std::string l;
+    auto v = g_progs;
+    std::sort(v.begin(), v.end(), [](const ProgStat& a, const ProgStat& b) { return a.rate > b.rate; });
+    for (size_t i = 0; i < v.size() && i < 14; ++i) {
+        char b[48];
+        snprintf(b, sizeof b, "%.1f%s ", v[i].rate, v[i].can ? "*" : "");
+        l += b;
+    }
+    return l;
+}
+// The script hosting this tick can make a ped and is among those of that kind that run most often.
+bool prog_frequent() { return g_prog_can && (g_prog_best <= 0 || g_prog_cur >= 0.6f * g_prog_best); }
 void delete_ped(vise::NativeHandle& h)
 {
     if (!exists(h)) {
@@ -950,12 +1017,15 @@ struct Config {
     // "Become someone": another person's look instead of Mandy's (0 = Mandy). Written by the menu.
     uint64_t source_model = 0;
     uint32_t source_kit = 0;
-    bool source_clothes = true;  // with another person's look, wear their clothes too
+    bool source_clothes = false;  // with another person's look, hold their clothes on her too (off: her own wardrobe, as with Mandy)
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
 bool src_default() { return g_cfg.mandy_model == DEFAULT_SOURCE_MODEL; }
 bool src_clothes() { return g_cfg.source_clothes && !src_default(); }
+bool ol_clothing(uint32_t h);  // other_look.inc: clothing, also pieces that are in no table
+// A person's clothing piece that stays off her: her clothes are the game wardrobe's, as with any played character.
+bool src_cloth_off(uint32_t h) { return !src_default() && !src_clothes() && ol_clothing(h); }
 int g_custom_menu = -1;  // -1: as in the .ini; 0/1: chosen in the menu
 std::unordered_set<uint32_t> g_nostick, g_stuck;  // wanted items the game never shows, unwanted ones it keeps
 FILETIME g_cfg_time{};
@@ -1105,7 +1175,7 @@ IdOut g_mandy_outfit{};
 uint16_t g_wear_word = 0;
 double g_wear_at0 = 0;
 Stage g_stage = Stage::Init;
-double g_next = 0, g_next_shape = 0, g_model_req_at = 0;
+double g_next = 0, g_next_shape = 0, g_model_req_at = 0, g_spawn_ask_at = -1, g_settle_at = 0;
 uintptr_t g_shape_hold = 0;  // player ped whose body is held at Mandy's values every frame
 int g_build_tries = 0;
 uint64_t g_lucia_model = 0, g_last_model = 0;
@@ -1447,13 +1517,14 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
                 aside.insert(it->second);
         }
     const bool own_hair = (custom_subs & 1) != 0;  // a hair style of her own: her hair colour and accessories go with it
-    std::string text;
+    std::string text, off;
     for (const auto& l : lucia) {
         const int sub = look_sub(l.h);
         bool keep;
         if (g_cfg.remove.count(l.h) || is_old(l.h)) keep = false;
         else if (g_cfg.keep.count(l.h)) keep = true;
         else if (is_wearable(l.h)) keep = !src_clothes() || contains(g_mandy, l.h);  // their clothes too: hers go
+        else if (src_cloth_off(l.h)) keep = true;  // clothing she wears: the wardrobe's business
         else if (is_body_mesh(l.h) && !g_cfg.body_meshes) keep = true;
         else if (contains(g_mandy, l.h)) {
             // Mandy's own piece: re-added from her list below, unless the player chose another of its kind
@@ -1469,8 +1540,14 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
             w.push_back(l);
     }
     for (const auto& m : g_mandy) {
-        if ((is_wearable(m.h) && !src_clothes()) || g_cfg.skip.count(m.h))
+        if ((is_wearable(m.h) && !src_clothes()) || g_cfg.skip.count(m.h) || src_cloth_off(m.h)) {
+            if (!g_cfg.skip.count(m.h)) {
+                char b[16];
+                snprintf(b, sizeof b, "%08x ", m.h);
+                off += b;
+            }
             continue;
+        }
         if (is_body_mesh(m.h) && !g_cfg.body_meshes)
             continue;
         if (g_cfg.skip_noise && m.h == MANDY_NOISE_LAYER)
@@ -1494,6 +1571,13 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
     for (const auto& a : g_cfg.add)
         if (!contains(w, a.h))
             w.push_back(a);
+    {
+        static std::string said_off;
+        if (off != said_off) {
+            said_off = off;
+            logf("clothes: her own wardrobe stays; the person's clothing pieces left off: %s", off.empty() ? "none" : off.c_str());
+        }
+    }
     g_custom_text = text;
     return w;
 }
@@ -2229,7 +2313,7 @@ float src_stature(uintptr_t p);  // from the model's size factor
 // its name: the head belongs to that one model. People with a kid / infant head or a child's name are on CHILD_MODELS.
 bool model_adult(uint64_t m) { return m && std::binary_search(std::begin(ADULT_MODELS), std::end(ADULT_MODELS), m); }
 bool model_child(uint64_t m) { return m && std::binary_search(std::begin(CHILD_MODELS), std::end(CHILD_MODELS), m); }
-bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::string& why)
+bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::string& why, float st_known = -1.f)
 {
     if (worn.empty()) {
         why = "what they wear could not be read";
@@ -2252,13 +2336,113 @@ bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::
         why = "no adult head: neither a head on the game's list of adult heads nor a person with an adult head of their own";
         return false;
     }
-    const float st = p ? src_stature(p) : 0.f;
+    const float st = st_known >= 0 ? st_known : (p ? src_stature(p) : 0.f);
     if (!(st >= SRC_MIN_STATURE)) {
         char b[96];
         snprintf(b, sizeof b, "body length %.3f is under the adult minimum %.2f (or not readable)", st, SRC_MIN_STATURE);
         why = b;
         return false;
     }
+    return true;
+}
+
+// A person as read once (pieces, body length, size, body controls), kept in modmee_person_<model>.txt: the next
+// pick of that person needs no hidden copy. Written only after the adults-only check passed, and checked again
+// with the same check every time it is read (a file is never trusted).
+struct PersonRead {
+    uint64_t model = 0;
+    float stature = 0, frame = 0;
+    std::vector<Item> items;
+    std::vector<std::pair<uint32_t, float>> dofs;
+};
+std::filesystem::path person_file(uint64_t model)
+{
+    wchar_t b[64];
+    swprintf(b, 64, L"modmee_person_%016llx.txt", (unsigned long long)model);
+    return g_dir / L"modmee_people" / b;
+}
+void person_save(const PersonRead& r)
+{
+    if (!r.model || r.items.size() < 3)
+        return;
+    std::error_code ec;
+    std::filesystem::create_directories(g_dir / L"modmee_people", ec);
+    if (FILE* f = _wfopen(person_file(r.model).c_str(), L"wb")) {
+        fprintf(f, "person %016llx %.6f %.6f\n", (unsigned long long)r.model, r.stature, r.frame);
+        for (const auto& i : r.items)
+            fprintf(f, "item %08x %08x\n", i.h, i.v);
+        for (const auto& [id, v] : r.dofs)
+            fprintf(f, "dof %08x %.6f\n", id, v);
+        fclose(f);
+    }
+}
+// People the adult check refused when everyone was read: the list does not offer them any more. (A pick of anyone
+// still goes through the adult check every time; this only keeps the list free of people who cannot be taken.)
+std::unordered_set<uint64_t> g_not_offered;
+bool g_not_offered_read = false;
+void not_offered_load()
+{
+    g_not_offered_read = true;
+    g_not_offered.clear();
+    if (FILE* f = _wfopen((g_dir / L"modmee_people" / L"not_offered.txt").c_str(), L"rb")) {
+        char line[64];
+        while (fgets(line, sizeof line, f))
+            if (const uint64_t m = _strtoui64(line, nullptr, 16))
+                g_not_offered.insert(m);
+        fclose(f);
+    }
+}
+bool not_offered(uint64_t model)
+{
+    if (!g_not_offered_read)
+        not_offered_load();
+    return g_not_offered.count(model) != 0;
+}
+void not_offered_add(uint64_t model)
+{
+    if (not_offered(model))
+        return;
+    g_not_offered.insert(model);
+    std::error_code ec;
+    std::filesystem::create_directories(g_dir / L"modmee_people", ec);
+    if (FILE* f = _wfopen((g_dir / L"modmee_people" / L"not_offered.txt").c_str(), L"ab")) {
+        fprintf(f, "%016llx\n", (unsigned long long)model);
+        fclose(f);
+    }
+}
+bool person_known(uint64_t model)
+{
+    std::error_code ec;
+    return std::filesystem::exists(person_file(model), ec);
+}
+bool person_load(uint64_t model, PersonRead& r, std::string* why_out = nullptr)
+{
+    r = PersonRead{};
+    FILE* f = _wfopen(person_file(model).c_str(), L"rb");
+    if (!f)
+        return false;
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+        unsigned a = 0, b = 0;
+        unsigned long long m = 0;
+        float x = 0, y = 0;
+        if (sscanf(line, "person %llx %f %f", &m, &x, &y) == 3)
+            r.model = m, r.stature = x, r.frame = y;
+        else if (sscanf(line, "item %x %x", &a, &b) == 2 && r.items.size() < 400)
+            r.items.push_back({a, b});
+        else if (sscanf(line, "dof %x %f", &a, &x) == 2 && r.dofs.size() < 2000)
+            r.dofs.emplace_back(a, x);
+    }
+    fclose(f);
+    std::string why;
+    if (r.model != model || r.items.size() < 3 || !src_adult(r.items, 0, model, why, r.stature)) {
+        if (why_out)
+            *why_out = why;
+        r = PersonRead{};
+        return false;
+    }
+    if (!(r.frame > 0.8f && r.frame < 1.25f))
+        r.frame = 0;
     return true;
 }
 
@@ -2329,6 +2513,7 @@ void source_reset()
     g_wear_at0 = g_now;
     g_model_req_at = 0;
     g_build = Build::Find;
+    g_spawn_ask_at = -1;
     g_build_tries = 0;
     g_spawn_fails = 0;
     g_settle_n = 0;
@@ -2490,7 +2675,7 @@ void become_menu()
     e->register_action(g_bc_ids[0].c_str(), "Mandy", "Mandy's look.", &bc_on_action, reinterpret_cast<void*>(static_cast<intptr_t>(-3)), &row);
     e->register_action(g_bc_ids[0].c_str(), "Become the nearest person", "Stand within 4 m of someone. Their look goes onto Lucia. Adults only.", &bc_on_action,
                        reinterpret_cast<void*>(static_cast<intptr_t>(-2)), &row);
-    e->register_toggle(g_bc_ids[0].c_str(), "Wear their clothes too", "On: the person's clothes come with their look. Off: Lucia keeps her own clothes.",
+    e->register_toggle(g_bc_ids[0].c_str(), "Wear their clothes too", "Off: Lucia keeps her own clothes, and the wardrobe and shops work as always. On: the person's clothes are held on her and the wardrobe cannot change them.",
                        g_cfg.source_clothes ? 1 : 0, &bc_on_clothes, nullptr, &g_bc.clothes_row);
     g_bc.clothes_shown = g_cfg.source_clothes ? 1 : 0;
     size_t rows = 4;
@@ -2675,6 +2860,7 @@ void menu_shutdown()
 
 // ---- freeze and crash tracer ----------------------------------------------------------------------
 #include "posehook.inc"
+#include "sculpt.inc"
 #include "jiggle.inc"
 #include "fit.inc"
 #include "other_look.inc"
@@ -2683,6 +2869,7 @@ void VISE_CALL on_tick(void*, double dt)
 {
     if (dt > 0 && dt < 5)
         g_now += dt;
+    prog_note();
     if (g_now - g_cfg_check >= 1.0) {
         g_cfg_check = g_now;
         load_cfg(false);
@@ -2817,11 +3004,39 @@ void VISE_CALL on_tick(void*, double dt)
     }
 
     if (g_stage == Stage::WaitModel) {
-        g_next = g_now + 0.25;
+        g_next = g_now + 0.05;
         if (wait_model_step()) {
-            logf(g_wear_word ? "cs_mandy and her outfit are in memory" : "cs_mandy model loaded");
+            logf(g_wear_word ? "cs_mandy and her outfit are in memory (%.2f s)" : "cs_mandy model loaded (%.2f s)", g_now - g_src_since);
             // Her look as read in an earlier start: no hidden copy needed, the swap can go on at once.
-            if (look_load()) {
+            bool have = look_load();
+            if (have && !src_default()) {
+                // the file is checked again: adult head, nothing of a child's (body length was checked when it was written)
+                std::string why;
+                if (!src_adult(g_mandy, 0, g_cfg.mandy_model, why, SRC_MIN_STATURE)) {
+                    logf("become: the saved look of model %016llx is refused - %s", (unsigned long long)g_cfg.mandy_model, why.c_str());
+                    g_mandy.clear();
+                    DeleteFileW(look_file().c_str());
+                    become_fail("refused: adults only");
+                    return;
+                }
+            }
+            if (!have && !src_default()) {  // read once before (by either character, or by "Read everyone")
+                PersonRead r;
+                if (person_load(g_cfg.mandy_model, r)) {
+                    g_mandy = r.items;
+                    src_head_from(g_mandy);
+                    if (r.frame > 0)
+                        g_mandy_frame = r.frame;
+                    if (!r.dofs.empty()) {
+                        g_mandy_dofs = r.dofs;
+                        save_shape();
+                    }
+                    look_save();
+                    have = true;
+                    logf("become: this person was read before (%zu pieces, %zu body controls) - no hidden copy needed", r.items.size(), r.dofs.size());
+                }
+            }
+            if (have) {
                 const uint32_t hold = coll_new();
                 int in = 0;
                 if (coll_valid(hold))
@@ -2856,7 +3071,7 @@ void VISE_CALL on_tick(void*, double dt)
     if (g_stage == Stage::BuildMandy) {
         // Read Mandy's look from a Mandy in the world: one the game already has, or a hidden copy
         // spawned 10 m below Lucia (frozen, invisible, no collision) and deleted right after.
-        g_next = g_now + 0.25;
+        g_next = g_now + 0.05;
         if (!g_wear_word)
             request_model(g_cfg.mandy_model);
         switch (g_build) {
@@ -2887,6 +3102,13 @@ void VISE_CALL on_tick(void*, double dt)
             if (pos.x == 0 && pos.y == 0 && pos.z == 0)
                 return;
             pos.z -= 10.f;
+            // made from a script that runs often (she can only be touched from it); any script after a second
+            if (g_spawn_ask_at < 0)
+                g_spawn_ask_at = g_now;
+            if (!prog_frequent() && g_now - g_spawn_ask_at < 2.0) {
+                g_next = g_now;
+                return;
+            }
             const std::string why = spawn_ped(g_cfg.mandy_model, pos, 0.f, g_spawn);
             if (!why.empty()) {
                 // VISE runs plugins inside whichever game script is ticking; only some of them can
@@ -2912,7 +3134,10 @@ void VISE_CALL on_tick(void*, double dt)
                 }
                 return;
             }
-            logf("spawning a hidden Mandy 10 m below Lucia (%.1f %.1f %.1f), task %08x", pos.x, pos.y, pos.z, g_spawn.strong);
+            logf("spawning a hidden Mandy 10 m below Lucia (%.1f %.1f %.1f), task %08x, from a script that runs %.1f times a second (the busiest that can: %.1f), %.2f s after asking",
+                 pos.x, pos.y, pos.z, g_spawn.strong, g_prog_cur, g_prog_best, g_now - g_spawn_ask_at);
+            logf("scripts hosting the mod, times a second (* can make a ped): %s", prog_text().c_str());
+            g_spawn_ask_at = -1;
             g_build = Build::WaitSpawn;
             g_next = g_now;
             return;
@@ -2968,22 +3193,23 @@ void VISE_CALL on_tick(void*, double dt)
                 g_next = g_now;  // wait for a tick inside her script
                 return;
             }
-            g_next = g_now + 0.5;
+            g_next = g_now + 0.12;
             if (!exists(g_mped)) {
                 logf("the Mandy copy is gone - trying again");
                 g_mped = {};
                 g_build = Build::Find;
                 return;
             }
-            if (g_now - g_mped_at < 1.5)
+            if (g_now - g_mped_at < 0.25)
                 return;
             const auto outfit = capture(g_mped);
+            // settled: what she shows has not changed for 0.3 s (her script may only run twice a second)
             if (!outfit.empty() && outfit == g_last_cap)
                 ++g_settle_n;
             else
-                g_settle_n = 0;
+                g_settle_n = 0, g_settle_at = g_now;
             g_last_cap = outfit;
-            if (g_settle_n < 2 && g_now - g_mped_at < 20)
+            if ((g_settle_n < 1 || g_now - g_settle_at < 0.3) && g_now - g_mped_at < 20)
                 return;
             const uint32_t ca = coll_new();
             const bool app_ok = coll_valid(ca) && coll_capture_appearance(ca, g_mped);
@@ -3034,6 +3260,9 @@ void VISE_CALL on_tick(void*, double dt)
                 g_mandy_dofs = md;
                 save_shape();
             }
+            if (!src_default() && !items.empty())
+                person_save({g_cfg.mandy_model, src_stature(mp), g_mandy_frame, items, md});
+            logf("the look was read %.2f s after it was asked for", g_now - g_src_since);
             g_shape_tried = true;
             g_capture_done = g_cfg.capture_shape;
             if (g_mped_ours) {
@@ -3065,7 +3294,7 @@ void VISE_CALL on_tick(void*, double dt)
             g_hold = hold;
             logf("Mandy: %zu items, holding collection %08x (request=%d)", items.size(), hold, req);
             g_stage = Stage::Ready;
-            g_next = g_now + 1.0;
+            g_next = g_now;
             return;
         }
         }
