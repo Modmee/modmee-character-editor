@@ -44,8 +44,8 @@
 
 ## Needs
 
-- **GTA VI 1.0.2.1**, the Xbox build. Other game versions are refused: the mod checks the game's code
-  bytes before it touches anything and switches the affected feature off.
+- **GTA VI, game version 1.0.2.1** (the version VISE supports). On any other version the mod notices
+  that the game's code is different and switches the affected feature off before it touches anything.
 - **[VISE](https://github.com/letilav0/VISE)** (VI Script Extender), already installed and working:
   <kbd>F4</kbd> opens its menu in the game. Checked with VISE 0.3.0 and 0.3.1.
 
@@ -218,7 +218,8 @@ Press <kbd>F4</kbd> (the VISE trainer menu), then Extensions & Custom Menus:
 
 - **Modmee: Look**: "Mandy's look" (off, the default, is Lucia's own look), "Keep shop haircuts
   and tattoos", and "Naked (to adjust the body)".
-- **Modmee: Become someone**: the adults of the game, for Lucia.
+- **Modmee: Become someone**: the adults of the game, for Lucia, and the switch "Wear their clothes
+  too" (off by default).
 
 The first two switches write `enabled` and `custom_looks` in the ini file, so the menu and the file
 always agree.
@@ -230,6 +231,8 @@ always agree.
 | Key | Meaning |
 |---|---|
 | `enabled` | 0 (the default) keeps Lucia's own look; 1 gives her Mandy's look or the chosen person's. The F5 editor works either way. |
+| `source_model` | The person whose look is on (written by the panel and the menu; 0 = Mandy). |
+| `source_clothes` | 1: the person's clothes are held on Lucia too (the menu switch "Wear their clothes too"). 0, the default, keeps her own wardrobe. |
 | `body_meshes` | Only with a look on. 0 keeps Lucia's body. |
 | `shape` | Only with a look on. 0 keeps Lucia's body shape. |
 | `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger. |
@@ -238,6 +241,15 @@ always agree.
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
+
+## In this repository
+
+| | |
+|---|---|
+| [`plugins/`](plugins) | The data files that ship next to the mod: the people list, the slider lists for Lucia and Jason, and Mandy's body shape. |
+| [`source/`](source) | The full source of the loader (`modmee.asi`) and the mod (`modmee_core.dll`). |
+| [`assets/`](assets) | Pictures for this page. |
+| [Releases](https://github.com/Modmee/modmee-character-editor/releases) | The built mod, ready to copy into VISE's `plugins` folder. |
 
 ## Not in this package
 

@@ -1,4 +1,4 @@
-// The core of the mod - a VISE plugin for GTA VI 1.0.2.1 (Xbox dump under CNF-Larp).
+// The core of the mod - a VISE plugin for GTA VI 1.0.2.1.
 // Modmee Character Editor. Lucia keeps her own character (wardrobe, shops, missions) and, by default,
 // her own look. With a look switched on she wears Mandy's (or another adult's) head, hair, eyes,
 // teeth, skin/body and body shape; her clothes stay hers. F5 opens the editor (creator.inc).
@@ -2939,7 +2939,7 @@ void choice_tick()
                                reinterpret_cast<void*>(static_cast<intptr_t>(0)), &g_lk.row[0]);
             e->register_toggle("modmee_look", "Keep shop haircuts and tattoos", "On: what you pick at a barber or tattoo shop stays. Off: always Mandy's own hair and skin.",
                                g_cfg.custom_looks ? 1 : 0, &lk_on_toggle, reinterpret_cast<void*>(static_cast<intptr_t>(1)), &g_lk.row[1]);
-            e->register_toggle("modmee_look", "Naked (to adjust the body)", "Your character's clothes off until you switch this off. Also on F5, page Overall.", 0,
+            e->register_toggle("modmee_look", "Naked (to adjust the body)", "Your character's clothes off until you switch this off. Also on F5, page Clothes and motion.", 0,
                                &lk_on_naked, nullptr, &g_lk.naked);
             g_lk.naked_shown = 0;
             g_lk.shown[0] = g_cfg.enabled, g_lk.shown[1] = g_cfg.custom_looks;
