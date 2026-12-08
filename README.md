@@ -44,28 +44,37 @@
 
 ## Needs
 
-- **GTA VI 1.0.2.1**, the Xbox build, running under **CNF-Larp**. Other game versions are refused:
-  the mod checks the game's code bytes before it touches anything and switches the affected
-  feature off.
-- **VISE** (VI Script Extender).
+- **GTA VI 1.0.2.1**, the Xbox build. Other game versions are refused: the mod checks the game's code
+  bytes before it touches anything and switches the affected feature off.
+- **[VISE](https://github.com/letilav0/VISE)** (VI Script Extender), already installed and working:
+  <kbd>F4</kbd> opens its menu in the game. Checked with VISE 0.3.0 and 0.3.1.
+
+The mod is a VISE plugin, so it goes wherever your VISE is. How you run the game does not matter to
+it, as long as VISE runs there.
 
 ## Install
 
-1. Download `ModmeeCharacterEditor-<version>.zip` from the
-   [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest).
-2. Find your VISE plugins folder: the folder that already holds `vise-menu.asi`. Where it is depends on
-   how your game is set up. Known places:
-   - `<your game folder>\bin\plugins` (for example `Grand Theft Auto VI\bin\plugins`)
-   - `%LOCALAPPDATA%\CNF-Larp\mods\plugins`
+First install VISE itself, the way [its own page](https://github.com/letilav0/VISE#install-30-seconds)
+says (its bundle comes with an installer, `Install-VISE.cmd`). Start the game once and check that
+<kbd>F4</kbd> opens the VISE menu. Then:
 
-   If you are not sure, search your PC for `vise-menu.asi`.
-3. Copy everything inside the zip's `mods\plugins` folder into that folder, so that `modmee.asi` sits
-   next to `vise-menu.asi`.
+1. Download `ModmeeCharacterEditor-<version>.zip` from the
+   [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest) and unpack it.
+2. Open your VISE folder: the folder VISE was installed into, the one that holds `vise_core.dll`
+   (the VISE installer shows it as "Target folder"). In it is a folder called `plugins`, with
+   `vise-menu.asi` inside.
+3. In the unpacked zip, open the folder that holds `modmee.asi`. Copy **everything** in it (the
+   `modmee` files and the folder `modmee_core`) into VISE's `plugins` folder, so that `modmee.asi`
+   sits next to `vise-menu.asi`.
 4. Start the game and press <kbd>F5</kbd>.
+
+Not sure where your VISE folder is? Search your PC for `vise-menu.asi`: the folder it is in is the
+`plugins` folder you need.
 
 The settings file `modmee.ini` is written on the first start. If nothing happens on F5, look for
 `modmee.log` in that folder: if it is not there, the mod was not loaded and sits in the wrong folder
-(it must be the one with `vise-menu.asi` in it).
+(it must be the one with `vise-menu.asi` in it). VISE's own `vise.log`, next to `vise_core.dll`, lists
+every plugin it loaded; `loaded plugin 'modmee.asi'` should be in it.
 
 **Coming from 0.19.1 or older?** Those versions were called `lucia_mandy`. Copy the new files in as
 above; nothing has to be deleted by hand. The mod switches the old `lucia_mandy.asi` off, removes the
