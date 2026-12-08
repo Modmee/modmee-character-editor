@@ -53,13 +53,19 @@
 
 1. Download `ModmeeCharacterEditor-<version>.zip` from the
    [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest).
-2. Copy the contents of its `mods` folder into your VISE `mods` folder (under CNF-Larp:
-   `%LOCALAPPDATA%\CNF-Larp\mods`), so that `modmee.asi` ends up in `mods\plugins`, next to `vise-menu.asi`. That is the folder VISE
-   loads its plugins from; a `mods` folder next to `larp.exe` is not it.
-3. Start the game and press <kbd>F5</kbd>.
+2. Find your VISE plugins folder: the folder that already holds `vise-menu.asi`. Where it is depends on
+   how your game is set up. Known places:
+   - `<your game folder>\bin\plugins` (for example `Grand Theft Auto VI\bin\plugins`)
+   - `%LOCALAPPDATA%\CNF-Larp\mods\plugins`
+
+   If you are not sure, search your PC for `vise-menu.asi`.
+3. Copy everything inside the zip's `mods\plugins` folder into that folder, so that `modmee.asi` sits
+   next to `vise-menu.asi`.
+4. Start the game and press <kbd>F5</kbd>.
 
 The settings file `modmee.ini` is written on the first start. If nothing happens on F5, look for
-`modmee.log` in that folder: if it is not there, the mod was not loaded and sits in the wrong folder.
+`modmee.log` in that folder: if it is not there, the mod was not loaded and sits in the wrong folder
+(it must be the one with `vise-menu.asi` in it).
 
 **Coming from 0.19.1 or older?** Those versions were called `lucia_mandy`. Copy the new files in as
 above; nothing has to be deleted by hand. The mod switches the old `lucia_mandy.asi` off, removes the
@@ -70,7 +76,7 @@ first start of the game still runs it; from the second start on it is the new on
 <details>
 <summary><b>Uninstall</b></summary>
 
-Close the game, then delete from `mods\plugins`: every file and folder whose name starts with
+Close the game, then delete from your VISE plugins folder: every file and folder whose name starts with
 `modmee` (`modmee.asi`, `modmee.ini`, `modmee.log`, the folder `modmee_core` and the rest), and
 anything left that starts with `lucia_mandy` (the name of versions before 0.20.0).
 That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
@@ -210,7 +216,7 @@ always agree.
 
 ## Settings
 
-`mods\plugins\modmee.ini`, read again whenever you save it:
+`modmee.ini` in your VISE plugins folder, read again whenever you save it:
 
 | Key | Meaning |
 |---|---|
@@ -245,7 +251,7 @@ always agree.
 
 ## Log
 
-`mods\plugins\modmee.log` says what the mod did and why it refused something. Attach it when
+`modmee.log` in your VISE plugins folder says what the mod did and why it refused something. Attach it when
 you report a problem.
 
 ## Build from source
