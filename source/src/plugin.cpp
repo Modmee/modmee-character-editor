@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.16.0"
+#define CORE_VERSION "0.16.1"
 
 namespace {
 
@@ -1577,6 +1577,7 @@ float g_cc_size = 0;     // 0: the base look's size
 std::string g_cc_note;    // the creator panel's one line of news
 uint32_t g_cc_head = 0;  // creator: another face, always one of zt::HEADS (the game data's adult heads); 0: the base look's
 bool g_cc_busy = false;  // measuring: the body hold keeps its hands off
+uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
 uintptr_t g_frame_arch = 0;
 double g_frame_check_at = 0;
@@ -2729,6 +2730,7 @@ void VISE_CALL on_tick(void*, double dt)
         if (call(nat::GET_PLAYER_CHARACTER_HASH, nc))
             who = static_cast<uint32_t>(nc.return_u64());
     }
+    g_who_played = who;
     static uint32_t last_who = 1;
     if (who != last_who) {
         logf("character played now %08x%s", who, who == PERSCHAR_LUCIA ? " (Lucia)" : "");
@@ -3016,8 +3018,40 @@ void VISE_CALL on_tick(void*, double dt)
     keep_mandy();
     if (g_cfg.enabled)
         dress_copies(ped);  // cutscene / NPC copies of Lucia, also while playing Jason
-    if (!is_lucia)
+    if (!is_lucia) {
+        // Another story character (Jason): the creator's body sliders on top of his own body, never Lucia's or the look's.
+        static std::vector<std::pair<uint32_t, float>> other;
+        static uint32_t other_who = 0;
+        const uintptr_t op = player_ptr();
+        if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok) {
+            if (other_who != who) {
+                other.clear();
+                wchar_t fn[48];
+                swprintf(fn, 48, L"modmee_shape_%08x.txt", who);
+                if (FILE* f = _wfopen((g_dir / fn).c_str(), L"rb")) {
+                    unsigned id;
+                    float v;
+                    while (fscanf(f, "%x %f", &id, &v) == 2 && other.size() < 2000)
+                        other.emplace_back(id, v);
+                    fclose(f);
+                }
+                if (other.empty()) {  // first time: his body as the game has it now is the base, kept for later starts
+                    other = read_body(op);
+                    if (FILE* f = _wfopen((g_dir / fn).c_str(), L"wb")) {
+                        for (auto& [id, v] : other)
+                            fprintf(f, "%08x %.6f\n", id, v);
+                        fclose(f);
+                    }
+                }
+                other_who = who;
+                logf("shape: character %08x - %zu of his own body-control values are the base for the sliders (%ls)", who, other.size(), fn);
+            }
+            g_shape_base = &other;
+            do_shape(op);
+            g_shape_hold = op;
+        }
         return;
+    }
     const uintptr_t pptr = player_ptr();
 
     // shape capture: wear Mandy's whole kit for a moment and read the body controls it brings

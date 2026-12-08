@@ -212,7 +212,13 @@ int cf_follow(const char* n, float& w)
         return 3;
     return -1;
 }
-bool cf_need() { for (float v : g_cf_v) if (v != 0) return true; return jg_any(); }
+bool cf_need()
+{
+    for (float v : g_cf_v)
+        if (v != 0)
+            return true;
+    return jg_any();
+}
 // Called by the pose hook on whatever thread posed this skeleton.
 void cf_pose(uintptr_t skel)
 {

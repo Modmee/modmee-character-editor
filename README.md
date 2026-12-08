@@ -1,4 +1,4 @@
-# Modmee Character Editor 0.16.0
+# Modmee Character Editor 0.16.1
 
 A character editor for GTA VI 1.0.2.1 (Xbox build running under CNF-Larp), made as a VISE plugin.
 Press F5 in the game to change the character you play: body size, the game's own body sliders, or
@@ -24,7 +24,7 @@ save it: no restart needed.
 
 Close the game, then delete from `mods\plugins`: `lucia_mandy.asi`, the folder `lucia_mandy_core`,
 and the files `lucia_mandy_shape.txt`, `lucia_mandy.ini`, `lucia_mandy_own.txt`, `lucia_mandy.log`,
-`modmee_character.txt` and `modmee_controls.txt`.
+`modmee_controls.txt` and every file starting with `modmee_character` or `modmee_shape_`.
 That is everything: the mod changes no game file and writes nothing anywhere else. To only switch it
 off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on still shows Mandy pieces afterwards,
 load it once with the mod installed, pick Lucia's own look, and save again.
@@ -49,6 +49,10 @@ F5 opens the Modmee panel on the right side of the screen; while it is open the 
 Drag a slider with the mouse, or use the arrow keys. Del resets a slider, F5 or Esc closes.
 
 - **Overall**: size, and "Reset everything".
+- **Each story character has their own settings.** What you set while playing Lucia stays hers
+  (`modmee_character.txt`); Jason gets his own file (`modmee_character_072b3ff4.txt`), and switching
+  character loads the right one. The body sliders work on Jason too, on top of his own body
+  (remembered in `modmee_shape_072b3ff4.txt`). The size slider is Lucia's only.
 - **Overall** also has the jiggle sliders: "Breast bounce" and "Butt bounce" (off = the game's own
   motion, up to 200 %), "Bounce softness" (how slowly it swings) and "Bounce settling" (how long it
   keeps swinging). They put those bones on a spring that follows the body.

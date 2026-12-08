@@ -34,7 +34,16 @@ std::vector<std::string> g_cc_groups;
 bool g_cc_dirty = false;
 double g_cc_save_at = 0;
 
-std::filesystem::path cc_char_file() { return g_dir / L"modmee_character.txt"; }
+constexpr uint32_t PERSCHAR_JASON = 0x072B3FF4u;  // joaat32("player_jason")
+uint32_t g_cc_who = 0;  // whose choices are loaded: every story character has their own file
+std::filesystem::path cc_char_file()
+{
+    if (!g_cc_who || g_cc_who == PERSCHAR_LUCIA)
+        return g_dir / L"modmee_character.txt";
+    wchar_t n[48];
+    swprintf(n, 48, L"modmee_character_%08x.txt", g_cc_who);
+    return g_dir / n;
+}
 std::filesystem::path cc_ctl_file() { return g_dir / L"modmee_controls.txt"; }
 void cc_save()
 {
@@ -98,8 +107,9 @@ void cc_load()
                 g_cc_over[id] = std::clamp(v, CC_MIN_CTL, CC_MAX_CTL);
         }
         fclose(f);
-        logf("creator: %zu body sliders and size %.3f read from modmee_character.txt", g_cc_over.size(), g_cc_size);
-    }
+        logf("creator: %zu body sliders and size %.3f read from %ls", g_cc_over.size(), g_cc_size, cc_char_file().filename().c_str());
+    } else
+        logf("creator: no %ls yet - this character starts with the game's own look", cc_char_file().filename().c_str());
 }
 std::string cc_lower(std::string s)
 {
@@ -988,8 +998,18 @@ void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
 }
 void cc_tick()
 {
-    if (!g_cc.loaded) {
+    if (g_cc.loaded && g_who_played && g_who_played != g_cc_who) {  // another story character: their own choices, never the other one's
+        if (g_cc_dirty)
+            cc_save();  // still to the file of the one played before
+        g_cc_who = g_who_played;
+        cc_load();
+        g_cc_retry_all = true;
+        g_cc_note = "Another character: this one has their own settings.";
+        logf("creator: character %08x is played now - their own file %ls", g_cc_who, cc_char_file().filename().c_str());
+    }
+    if (!g_cc.loaded && (g_who_played || g_now > 8.0)) {  // wait until it is known who is played
         g_cc.loaded = true;
+        g_cc_who = g_who_played;
         cc_load();
         cc_ctl_load();
         if (!g_cc_ctls.empty())
