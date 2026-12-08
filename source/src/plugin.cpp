@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.22.3"
+#define CORE_VERSION "0.22.4"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -1976,35 +1976,88 @@ bool look_load()
     return true;
 }
 
-void do_shape(uintptr_t ped)
+// Lucia's own slider choices read from her file: for her copies while another character is played.
+const std::unordered_map<uint32_t, float>& lucia_over()
 {
-    if (!g_shape_ok || g_cc_busy || (g_shape_base->empty() && g_cc_over.empty()))
+    static std::unordered_map<uint32_t, float> m;
+    static double next = 0;
+    if (g_now >= next) {
+        next = g_now + 5.0;
+        m.clear();
+        if (FILE* f = _wfopen((g_dir / L"modmee_character.txt").c_str(), L"rb")) {
+            char line[160];
+            while (fgets(line, sizeof line, f)) {
+                unsigned id = 0;
+                float v = 0;
+                if (sscanf(line, "c %x %f", &id, &v) == 2 && std::isfinite(v) && m.size() < 2000)
+                    m[id] = std::clamp(v, CC_MIN_CTL, CC_MAX_CTL);
+            }
+            fclose(f);
+        }
+    }
+    return m;
+}
+// copy: a copy of Lucia (mirror, short film), not the player.
+void do_shape(uintptr_t ped, bool copy = false)
+{
+    // A copy of Lucia while another character is played gets the look's body with HER sliders, never the played
+    // character's base or sliders (Jason's physique went on her copies, and her own slider choices were lost there).
+    const bool foreign = copy && g_who_played && g_who_played != PERSCHAR_LUCIA;
+    const std::vector<std::pair<uint32_t, float>>* const base = foreign ? &g_mandy_dofs : g_shape_base;
+    const std::unordered_map<uint32_t, float>& over = foreign ? lucia_over() : g_cc_over;
+    if (!g_shape_ok || g_cc_busy || (base->empty() && over.empty()))
         return;
     // the base look's values with the character creator's own on top
     static std::vector<std::pair<uint32_t, float>> eff;
-    eff = *g_shape_base;
-    if (!g_cc_over.empty()) {
+    eff = *base;
+    if (!over.empty()) {
         std::unordered_set<uint32_t> seen;
         for (auto& [id, v] : eff)
-            if (auto it = g_cc_over.find(id); it != g_cc_over.end()) {
+            if (auto it = over.find(id); it != over.end()) {
                 v = it->second;
                 seen.insert(id);
             }
-        for (auto& [id, v] : g_cc_over)
+        for (auto& [id, v] : over)
             if (!seen.count(id))
                 eff.emplace_back(id, v);
     }
     // a slider put back on a control the base does not list: back to 0, not left where the slider had it
     static std::unordered_set<uint32_t> touched;
-    for (auto& [id, v] : g_cc_over)
-        touched.insert(id);
-    for (uint32_t id : touched)
-        if (!g_cc_over.count(id) && std::none_of(g_shape_base->begin(), g_shape_base->end(), [&](auto& p) { return p.first == id; }))
-            eff.emplace_back(id, 0.f);
+    if (!foreign) {
+        for (auto& [id, v] : over)
+            touched.insert(id);
+        for (uint32_t id : touched)
+            if (!over.count(id) && std::none_of(base->begin(), base->end(), [&](auto& p) { return p.first == id; }))
+                eff.emplace_back(id, 0.f);
+    }
     const uintptr_t s = store_of(ped);
     if (!s)
         return;
     const auto cur = dofs_of(s);
+    // The story characters share one ped: what was written for the one played before and is not part of this
+    // one's body goes back to 0, if the game left it as we wrote it (Jason's values stayed on Lucia).
+    static std::unordered_map<uint32_t, float> wrote;
+    static uint32_t wrote_who = 0;
+    static uintptr_t wrote_ped = 0;
+    if (!copy && (wrote_who != g_who_played || wrote_ped != ped)) {
+        if (wrote_ped == ped && wrote_who && g_who_played) {
+            int z = 0;
+            for (auto& [id, wv] : wrote) {
+                if (std::any_of(eff.begin(), eff.end(), [&](auto& p) { return p.first == id; }))
+                    continue;
+                const auto it = std::find_if(cur.begin(), cur.end(), [&](const Dof& d) { return d.id == id; });
+                if (it != cur.end() && it->has && std::fabs(it->value - wv) < 1e-4f) {
+                    set_param(s, id, 0.f);
+                    ++z;
+                }
+            }
+            if (z)
+                logf("shape: character %08x is played now - %d body controls left from %08x put back to 0", g_who_played, z, wrote_who);
+        }
+        wrote.clear();
+        wrote_who = g_who_played;
+        wrote_ped = ped;
+    }
     int n = 0;
     std::string what;
     // A control the game sets back again and again is one its animation drives (head, face ...): holding it
@@ -2048,6 +2101,8 @@ void do_shape(uintptr_t ped)
                 what += b;
             }
             set_param(s, id, v);
+            if (!copy)
+                wrote[id] = v;
             ++n;
         }
     }
@@ -2201,7 +2256,7 @@ void dress_copies(vise::NativeHandle player)
         if (cs.mandy && g_cfg.frame && g_mandy_frame > 0)
             frame_set(p, g_mandy_frame - 1.f);  // the mirror copy gets Mandy's size as well
         if (cs.mandy && g_cfg.shape)
-            do_shape(p);  // every frame: the game resets the head shape when a shop swaps a piece
+            do_shape(p, true);  // every frame: the game resets the head shape when a shop swaps a piece
         if (g_now < cs.next)
             continue;
         cs.next = g_now + 1.0;
@@ -2230,14 +2285,14 @@ void dress_copies(vise::NativeHandle player)
             // apply): whatever the game changes on it now is a shop preview or the game's own
             // outfit. Re-applying the look here made the head and glasses flicker.
             if (g_cfg.shape)
-                do_shape(p);
+                do_shape(p, true);
             cs.tries = 0;
             continue;
         }
         const auto want = want_from(items);
         if (converged(items, want)) {
             if (g_cfg.shape)
-                do_shape(p);
+                do_shape(p, true);
             cs.tries = 0;
             continue;
         }
@@ -2260,7 +2315,7 @@ void dress_copies(vise::NativeHandle player)
         cs.id = coll_request_id(c);
         cs.at = g_now;
         if (g_cfg.shape)
-            do_shape(p);
+            do_shape(p, true);
     }
 }
 
@@ -3094,8 +3149,19 @@ void VISE_CALL on_tick(void*, double dt)
     // Hold Mandy's body every frame: the game writes its own values back when clothes change.
     if (g_shape_hold && g_cfg.shape && g_shape_ok) {
         const uintptr_t hp = player_ptr();
-        if (hp && hp == g_shape_hold)
-            do_shape(hp);
+        if (hp && hp == g_shape_hold) {
+            // only while the same character is played: the story characters share the ped, and the values held
+            // here are those of the one played at the last full step
+            uint32_t who_now = 0;
+            vise::NativeCall nc{};
+            nc.push_i32(0);
+            if (call(nat::GET_PLAYER_CHARACTER_HASH, nc))
+                who_now = static_cast<uint32_t>(nc.return_u64());
+            if (who_now == g_who_played)
+                do_shape(hp);
+            else
+                g_shape_hold = 0;
+        }
     }
     if (g_other_frame_ped) {  // the other character's size from the creator: the game copies its own back when he moves
         if (player_ptr() == g_other_frame_ped && g_other_size > 0)
