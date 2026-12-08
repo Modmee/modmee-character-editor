@@ -2016,7 +2016,7 @@ void dress_copies(vise::NativeHandle player)
         cs.mandy = has_mandy_head;
         if (has_mandy_head) {
             // A copy that already is Mandy (shop mirror, barber chair, cutscene after the first
-            // apply): whatever the game changes on it now is a shop preview or a scene's own
+            // apply): whatever the game changes on it now is a shop preview or the game's own
             // outfit. Re-applying the look here made the head and glasses flicker.
             if (g_cfg.shape)
                 do_shape(p);
@@ -2217,7 +2217,7 @@ void lk_write(const char* key, bool on) { ini_set(key, on ? "1" : "0"); }
 // adult minimum. Anything unreadable is a no. Fixed in code on purpose: not an ini setting.
 // ------------------------------------------------------------------------------------------------
 constexpr float SRC_MIN_STATURE = 1.34f;
-float src_stature(uintptr_t p);  // scene build: measured body length; look-only build: from the model's size factor
+float src_stature(uintptr_t p);  // from the model's size factor
 bool src_adult(const std::vector<Item>& worn, uintptr_t p, std::string& why)
 {
     if (worn.empty()) {
@@ -2543,7 +2543,7 @@ void become_tick()
     }
 }
 
-// Look-only build: the Mandy swap without scenes, menus and test commands.
+// Menu choices and the per-tick work of the look part.
 // No skeleton reader in this build: body length from the model's size factor (Lucia 0.942 = 1.352 m, Mandy 1.000 = 1.435 m).
 float src_stature(uintptr_t p)
 {
@@ -2557,7 +2557,7 @@ void probe_shutdown() {}
 
 // One page in the trainer menu (vise-menu.asi, F4 -> Extensions & Custom Menus): Mandy or Lucia, and shop looks.
 // The rows write the same keys the ini has, so the menu and the file never disagree. The menu's callbacks run on
-// its own thread: they only note the choice, the game thread (scene_tick) writes the file.
+// its own thread: they only note the choice, the game thread (choice_tick) writes the file.
 struct LookMenu {
     const lk_ext_v1* ext = nullptr;
     lk_handle_t page = 0, row[2] = {};
@@ -2574,7 +2574,7 @@ void VISE_CALL lk_on_toggle(void* user, int32_t on)
     if (i >= 0 && i < 2)
         g_lk_want[i].store(on ? 1 : 0);
 }
-void scene_tick()
+void choice_tick()
 {
     if (!g_lk.page && g_now >= g_lk.next_try) {
         g_lk.next_try = g_now + 3.0;
@@ -2623,7 +2623,7 @@ void VISE_CALL on_tick(void*, double dt)
         load_cfg(false);
     }
     if (g_base && g_stage != Stage::Init && !(g_stage != Stage::Broken && in_load()))
-        scene_tick();  // hotkey scene: every tick, also when the look part is stopped
+        choice_tick();  // every tick, also when the look part is stopped
     if (g_base && g_stage != Stage::Init) {
         // "Become someone": the model the look comes from changed, or that person could not be read
         if (g_stage == Stage::Broken && !src_default() && g_src_active == g_cfg.mandy_model)

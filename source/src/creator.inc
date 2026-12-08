@@ -594,7 +594,7 @@ void cc_ui_stop()
     g_ccui.th = nullptr;
 }
 
-// ---- measuring what each control moves (scene build: it has the skeleton reader) -----------------
+// ---- measuring what each control moves (needs the skeleton reader) -----------------
 struct CcMeas {
     int st = 0;  // 0 off, 1 baseline, 2 set, 3 read, 4 settle
     size_t k = 0;

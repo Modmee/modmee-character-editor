@@ -4306,7 +4306,7 @@ inline constexpr uint32_t BARE_LAYERS[34] = {
   0xE915F978u, 0xF4E0C036u, 0xF5C7C79Eu, 0xF92B5650u,
 };
 // Clothing below the waist (Z-ROX wardrobe_data.rs sub-pages: Bottoms, Dresses & one-pieces, the bottom halves of
-// Swimwear and Underwear), sorted: what the scene takes off. Credit: KLVS and Z-ROX.
+// Swimwear and Underwear), sorted. Credit: KLVS and Z-ROX.
 inline constexpr uint32_t BOTTOMS[4839] = {
   0x00001AFCu, 0x000E4270u, 0x001561E7u, 0x0021373Eu, 0x00274F50u, 0x002EDADEu, 0x003C72F8u, 0x0042789Du, 0x0047BF81u, 0x004FF6C4u,
   0x00515431u, 0x005C7BA0u, 0x005CC7BAu, 0x00680309u, 0x006FFD69u, 0x0070A39Fu, 0x0073590Au, 0x008540E4u, 0x00876DF7u, 0x009A50CCu,
