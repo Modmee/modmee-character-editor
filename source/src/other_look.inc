@@ -149,8 +149,11 @@ void ol_load(uint32_t who)
     g_ol.next = g_now + 3.0;
     logf("whole look: %08x wears the look of %s since an earlier start (%zu pieces, %zu of his own put aside)", who, g_ol.label.c_str(), g_ol.items.size(), g_ol.own.size());
 }
+bool g_ol_bare = false;
+std::vector<Item> g_ol_dress;  // the clothes he wore when Naked went on
 void ol_fail(const char* why)
 {
+    g_ol_bare = false;  // Naked asked for through the look: not on after a failure (the clothes list stays for the next time the look goes on)
     logf("whole look: stopped - %s", why);
     if (!g_ol.read_only)
         g_cc_note = std::string("Could not take that look: ") + why + ".";
@@ -294,6 +297,9 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
     logf("whole look: asked for the look of %s (model %016llx)%s", g_ol.label.c_str(), (unsigned long long)model, c ? " - read before, no hidden copy" : "");
 }
 // What he should wear with the look on: his clothes as they are now, and the person's pieces.
+// Naked with a person's look on (12-08): the look is put on again from the start without the clothes, and again
+// with them when Naked goes off. Only that path has the person's model in memory; an outfit built straight from
+// what he wears lost the head (the game's read leaves pieces out) or was refused (nobody of that model there).
 std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>& pieces)
 {
     // The person's pieces first, his clothes after: where both have a piece for the same place the game keeps
@@ -302,10 +308,57 @@ std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>&
     for (const auto& i : pieces)
         if (!ol_clothing(i.h) || !contains(cur, i.h))
             w.push_back(i);
+    if (g_ol_bare)
+        return w;  // Naked is on: the look goes on without the clothes
     for (const auto& i : cur)
         if (ol_clothing(i.h) && !contains(w, i.h))
             w.push_back(i);
+    for (const auto& i : g_ol_dress)  // the clothes Naked took off go back on
+        if (!contains(w, i.h))
+            w.push_back(i);
     return w;
+}
+// The naked switch builds his look from what the game says he wears, and that read leaves some of a person's
+// pieces out (12-08: 27 put on, 23 read back; without them the head was gone). With a look on, the list becomes
+// the look's pieces plus the clothes he wears, in the order the look itself asks for them.
+bool ol_naked_fill(std::vector<Item>& worn)
+{
+    if (g_ol.st != OlState::On || g_ol.who != g_who_played || g_ol.items.empty() || worn.empty())
+        return false;
+    auto w = ol_want(worn, g_ol.items);
+    if (w.size() == worn.size())
+        return false;
+    worn = std::move(w);
+    return true;
+}
+bool ol_naked(bool on)  // false: no look is on, the usual switch does it
+{
+    auto& o = g_ol;
+    if (on) {
+        if (o.st != OlState::On || o.who != g_who_played || o.items.empty() || o.kill)
+            return false;
+        const auto me = player_ped();
+        if (!me.valid())
+            return false;
+        g_ol_dress.clear();
+        for (const auto& i : capture(me))
+            if (ol_clothing(i.h))
+                g_ol_dress.push_back(i);
+        if (g_ol_dress.empty())
+            return false;
+    } else if (!g_ol_bare)
+        return false;
+    g_ol_bare = on;
+    logf("whole look: Naked %s - the look of %s goes on again %s (%zu clothing items)", on ? "on" : "off", o.label.c_str(), on ? "without the clothes" : "with the clothes", g_ol_dress.size());
+    if (o.st == OlState::On) {
+        o.was_on = true;
+        o.st = OlState::Find;
+        o.t0 = o.at = g_now;
+        o.next = 0;
+        o.settle = 0;
+        o.last_cap.clear();
+    }
+    return true;
 }
 bool ol_same_pieces(const std::vector<Item>& a, const std::vector<Item>& b)
 {
@@ -678,7 +731,7 @@ void ol_tick()
                 ol_fail("that person's pieces did not load in 30 s");
             return;
         }
-        if (un_manual_on()) {
+        if (un_manual_on() && !g_ol_bare) {
             ol_fail("switch Naked off first");
             return;
         }
@@ -785,6 +838,8 @@ void ol_tick()
             ol_word_drop(o.word);
         o.st = OlState::On;
         o.was_on = false;
+        if (!g_ol_bare)
+            g_ol_dress.clear();
         o.settled.clear();
         o.next = g_now + 2.0;
         ol_save();
@@ -794,7 +849,7 @@ void ol_tick()
     case OlState::On: {
         // The game puts his own head back with other clothes or after a cut: the look is put on again, with the
         // clothes he wears then. Only a change from what he showed after the last time counts.
-        if (g_now < o.next || un_manual_on())
+        if (g_now < o.next || (un_manual_on() && !g_ol_bare))
             return;
         o.next = g_now + 1.5;
         const auto cur = capture(me);
