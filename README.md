@@ -88,7 +88,7 @@ the body, clothes, saving.
 
 | Page | What is on it |
 |---|---|
-| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. With Mandy's look on, a row takes her sunglasses off or puts them back. |
+| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. With Mandy's look on, a row takes her sunglasses off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
 | **3 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **4 Clothes and motion** | The naked switch, bounce, clothes fit and build. |
@@ -220,6 +220,7 @@ always agree.
 | `frame` | Only with a look on. 0 keeps Lucia's smaller size; 1 gives her Mandy's size, about 6 % bigger. |
 | `custom_looks` | 0: always Mandy's own look, shop choices ignored. |
 | `glasses` | 0 leaves Mandy's sunglasses off (also a row on page 1 of the panel). |
+| `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
@@ -233,6 +234,10 @@ always agree.
 - The public build is tested less than its source suggests: report what breaks, with the log.
 - Standing height for taller bodies (`stand`) is new in 0.21.0: checked standing still; walking, chairs and
   cars less so. Set `stand=0` if it looks wrong and report it.
+- "Head from another person" is experimental (new in 0.22.0), for Lucia only, not Jason. Skin tones are not
+  blended: the list offers people of the same skin type, and with a different one the neck can show a line.
+  Both people go through the adults-only check; if either is refused, or the game does not take the mix,
+  Lucia's own look comes back. Saved characters remember the head.
 - Some body controls are still unnamed (see the page "More sliders").
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces Mandy's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in

@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.21.0"
+#define CORE_VERSION "0.22.0"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -1152,6 +1152,7 @@ void load_cfg(bool force)
         else if (k == "source_model") c.source_model = parse_hex(v);
         else if (k == "source_kit") c.source_kit = static_cast<uint32_t>(parse_hex(v));
         else if (k == "source_clothes") c.source_clothes = on;
+        else if (k == "head_model") c.head_model = parse_hex(v);  // experimental: "Head from"
         else if (k == "stock") {
             c.stock.clear();
             each_token(v, [&](const std::string& t) { c.stock.insert(static_cast<uint32_t>(parse_hex(t))); });
@@ -2691,6 +2692,7 @@ struct BecomeMenu {
 } g_bc;
 std::vector<std::pair<std::string, std::string>> g_people;  // model name, label
 std::vector<std::string> g_bc_ids, g_bc_titles;
+uint64_t g_bc_head_next = 0;  // the head person that goes with the next pick (a saved character); 0: a pick takes the mixed head off
 std::atomic<int> g_bc_want{-1};     // >= 0: g_people index, -2: the nearest person, -3: back to Mandy
 std::atomic<int> g_bc_clothes{-1};
 void VISE_CALL bc_on_action(void* user) { g_bc_want.store(static_cast<int>(reinterpret_cast<intptr_t>(user))); }
@@ -2823,6 +2825,14 @@ void become_tick()
         return;
     }
     char hex[24];
+    {  // a new body person: the old mixed head never stays on by itself
+        const uint64_t hn = w == -4 || w == -2 ? 0 : g_bc_head_next;
+        g_bc_head_next = 0;
+        if (g_cfg.head_model != hn) {
+            snprintf(hex, sizeof hex, "%016llx", (unsigned long long)hn);
+            ini_set("head_model", hn ? hex : "0");
+        }
+    }
     if (w == -4) {  // Lucia herself: the look is switched off (ini: enabled=0), the game puts her own look back
         logf("become: Lucia's own look (chosen in the menu)");
         g_pick = {};

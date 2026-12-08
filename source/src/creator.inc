@@ -63,13 +63,17 @@ float cc_size_now()
     return cc_frame(base);
 }
 std::string cc_look_name();
+std::string cc_head_name();
 void cc_save_to(const std::filesystem::path& file, bool slot)
 {
     const auto tmp = g_dir / L"modmee_character.tmp";
     if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
         fprintf(f, "# Modmee character creator: what you chose on F5. Delete this file to go back to the base look.\n");
-        if (slot)
+        if (slot) {
             fprintf(f, "look %s\n", cc_look_name().c_str());  // a saved character: the person it sits on
+            if (!cc_head_name().empty())
+                fprintf(f, "headfrom %s\n", cc_head_name().c_str());  // and the person its head comes from
+        }
         fprintf(f, "size %.4f\n", g_cc_size);
         if (g_cc_head)
             fprintf(f, "head %08x\n", g_cc_head);
@@ -115,7 +119,10 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
             char key[40] = {};
             if (!strncmp(line, "look ", 5)) {
                 if (look)
-                    *look = trim(line + 5);
+                    *look = trim(line + 5) + look->substr(std::min(look->size(), look->find('\t')));
+            } else if (!strncmp(line, "headfrom ", 9)) {
+                if (look)
+                    *look = look->substr(0, look->find('\t')) + "\t" + trim(line + 9);
             } else if (sscanf(line, "face %39s %f", key, &v) == 2) {
                 if (const int c = fs_find(key); c >= 0 && std::isfinite(v))
                     g_fs_v[c] = std::clamp(v, FS_CTLS[c].lo, FS_CTLS[c].hi);
@@ -1175,7 +1182,7 @@ void cc_meas_end(const char*) {}
 enum CcPage { P_BODY = -1, P_PEOPLE = -2, P_FACE = -3, P_EXTRA = -4, P_SAVED = -5 };
 enum CcAct {
     A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE,  // sliders
-    A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_FS_RESET, A_PERSON, A_OWN, A_MANDY, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
+    A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_MANDY, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH
 };
 struct CcState {
@@ -1568,6 +1575,101 @@ std::string cc_look_name()
     const int k = cc_look_now();
     return k >= 0 ? g_people[k].first : k == -2 ? "*mandy" : k == -3 ? "?" : "";
 }
+// ---- experimental: "Head from" - the head side of a second person on the body of the first (Lucia only) ----
+// Both people are read with person_load in plugin.cpp, so both go through the adults-only check every time.
+extern uint64_t g_bc_head_next;
+bool g_cc_head_pick = false;           // the next person clicked gives the head
+int g_cc_hp_sex = 0, g_cc_hp_skin = 0;  // the filters as they were before head picking narrowed them
+int cc_head_now()  // index of the head person, -1 none, -3 not on the list
+{
+    if (!head_on() || !g_cfg.enabled || cc_other())
+        return -1;
+    const auto& hashes = cc_people_hashes();
+    for (size_t i = 0; i < hashes.size(); ++i)
+        if (hashes[i] == g_cfg.head_model)
+            return static_cast<int>(i);
+    return -3;
+}
+std::string cc_head_name()
+{
+    const int k = cc_head_now();
+    return k >= 0 ? g_people[k].first : "";
+}
+// sex and skin type of the body person worn now (0 0: not known)
+void cc_body_tags(int& sex, int& skin)
+{
+    sex = skin = 0;
+    const int k = cc_look_now();
+    if (k == -2) {
+        sex = 1, skin = 1;  // Mandy
+        return;
+    }
+    if (k < 0)
+        return;
+    const PTag* t = cc_tag(g_people[k].first);
+    sex = cc_sex(g_people[k].first, t);
+    skin = t ? t->skin : 0;
+}
+void cc_head_pick_end()
+{
+    if (!g_cc_head_pick)
+        return;
+    g_cc_head_pick = false;
+    g_cc.f_sex = g_cc_hp_sex;
+    g_cc.f_skin = g_cc_hp_skin;
+}
+void cc_head_pick_begin()
+{
+    if (cc_other() || cc_look_now() == -1 || cc_look_now() == -3) {
+        g_cc_note = "Put a person's look (or Mandy's) on Lucia first: the head goes onto that body.";
+        return;
+    }
+    g_cc_head_pick = true;
+    g_cc_hp_sex = g_cc.f_sex;
+    g_cc_hp_skin = g_cc.f_skin;
+    int sex = 0, skin = 0;
+    cc_body_tags(sex, skin);
+    if (sex)
+        g_cc.f_sex = sex;
+    g_cc.f_skin = skin;  // people of the body's skin type first, so that head and neck match
+    g_cc_note = skin ? std::string("Now pick the person whose head goes on. The list shows people of the same skin type (") + CC_SKIN[skin] +
+                           "), so that head and neck match."
+                     : "Now pick the person whose head goes on. This body's skin type is not known: pick someone of a similar skin tone.";
+}
+void cc_pick_head(int k)
+{
+    if (k < 0 || k >= static_cast<int>(g_people.size()) || cc_other())
+        return;
+    const int body = cc_look_now();
+    int bsex = 0, bskin = 0;
+    cc_body_tags(bsex, bskin);
+    cc_head_pick_end();
+    if (body == -1 || body == -3) {
+        g_cc_note = "Put a person's look (or Mandy's) on Lucia first: the head goes onto that body.";
+        return;
+    }
+    const uint64_t m = vise::game::model_hash64(g_people[k].first.c_str());
+    if (!m || m == g_cfg.mandy_model) {
+        g_cc_note = "That is the person whose body is on already.";
+        return;
+    }
+    char b[24];
+    snprintf(b, sizeof b, "%016llx", (unsigned long long)m);
+    ini_set("head_model", b);
+    const PTag* t = cc_tag(g_people[k].first);
+    g_cc_note = "Experimental: putting the head of " + g_people[k].second + " on this body...";
+    if (bskin && (!t || t->skin != bskin))
+        g_cc_note += " Their skin type differs from the body's, so the neck may show a line.";
+    logf("creator: head from '%s' asked for (model %s)", g_people[k].first.c_str(), b);
+}
+void cc_head_off()
+{
+    cc_head_pick_end();
+    if (g_cfg.head_model) {
+        ini_set("head_model", "0");
+        g_cc_note = "The other person's head is off: this body has its own head again.";
+    }
+}
 // a look is asked for: -1 the character's own, -2 Mandy (Lucia only), else a person on the list
 void cc_pick_person(int k)
 {
@@ -1577,6 +1679,7 @@ void cc_pick_person(int k)
     }
     if (k >= static_cast<int>(g_people.size()))
         return;
+    cc_head_pick_end();
     if (cc_other()) {  // Jason: the person's head, skin and body parts go onto him, his clothes stay (other_look.inc)
         if (k < 0)
             ol_ask(0, 0, "");
@@ -1601,7 +1704,7 @@ void cc_pick_person(int k)
 // ---- saved characters: the sliders and the person they sit on, one file each, per story character ----
 struct CcSlot {
     int n = 0;
-    std::string look, label;
+    std::string look, head, label;
     int changes = 0;
 };
 std::vector<CcSlot> g_cc_slots;
@@ -1626,6 +1729,8 @@ void cc_slots_scan()
         while (fgets(line, sizeof line, f)) {
             if (!strncmp(line, "look ", 5))
                 s.look = trim(line + 5);
+            else if (!strncmp(line, "headfrom ", 9))
+                s.head = trim(line + 9);
             else if (line[0] != '#' && strncmp(line, "size 0.0000", 11) && trim(line).size() > 2)
                 ++s.changes;
         }
@@ -1634,6 +1739,9 @@ void cc_slots_scan()
         for (const auto& p : g_people)
             if (p.first == s.look)
                 s.label = p.second;
+        for (const auto& p : g_people)
+            if (!s.head.empty() && p.first == s.head)
+                s.label += " with the head of " + p.second;
         g_cc_slots.push_back(s);
     }
 }
@@ -1667,6 +1775,12 @@ void cc_slot_load(int n)
     cc_touch();
     g_cc_note = "Character " + std::to_string(n) + " is on.";
     // the person the character sits on: asked for when it is not the one worn now
+    std::string head;
+    if (const auto tab = look.find('\t'); tab != std::string::npos) {
+        head = look.substr(tab + 1);
+        look.resize(tab);
+    }
+    cc_head_pick_end();
     const int now = cc_look_now();
     int want = -3;
     if (look.empty())
@@ -1677,8 +1791,20 @@ void cc_slot_load(int n)
         for (size_t i = 0; i < g_people.size(); ++i)
             if (g_people[i].first == look)
                 want = static_cast<int>(i);
-    if (want != -3 && want != now && !(cc_other() && g_cc_who != PERSCHAR_JASON))
+    uint64_t hm = 0;  // the person its head comes from (Lucia only; a name that is not on the list: no mixed head)
+    if (!cc_other() && want != -1 && want != -3)
+        for (const auto& p : g_people)
+            if (!head.empty() && p.first == head)
+                hm = vise::game::model_hash64(head.c_str());
+    if (want != -3 && want != now && !(cc_other() && g_cc_who != PERSCHAR_JASON)) {
+        if (!cc_other())
+            g_bc_head_next = hm;
         cc_pick_person(want);
+    } else if (!cc_other() && want == now && want != -1 && hm != g_cfg.head_model) {
+        char b[24];
+        snprintf(b, sizeof b, "%016llx", (unsigned long long)hm);
+        ini_set("head_model", hm ? b : "0");
+    }
     logf("creator: character %d put on (look '%s')", n, look.c_str());
 }
 void cc_slot_del(int n)
@@ -1791,15 +1917,24 @@ void cc_build(CcView& v)
         cc_row(v, 6, who + "'s own look", A_OWN, 0, look == -1 ? "on now" : "", look == -1);
         if (!cc_other())
             cc_row(v, 6, "Mandy", A_MANDY, 0, look == -2 ? "on now" : "woman, young adult, white", look == -2);
-        if (!cc_other() && (look == -2 || (g_cfg.enabled && contains(g_mandy, MANDY_GLASSES))))
+        if (!cc_other() && !head_on() && (look == -2 || (g_cfg.enabled && contains(g_mandy, MANDY_GLASSES))))
             cc_row(v, 0, g_cfg.glasses ? "Mandy's sunglasses: on (click to take them off)" : "Mandy's sunglasses: off (click to put them on)", A_GLASSES, 0, "", g_cfg.glasses);
+        if (!cc_other() && (look >= 0 || look == -2)) {  // experimental: another person's head on this body
+            const int hk = cc_head_now();
+            if (g_cc_head_pick)
+                cc_row(v, 0, "Experimental - head from: now click a person below (click here to cancel)", A_HEADFROM, 0, "", true);
+            else if (hk != -1)
+                cc_row(v, 0, "Experimental - head from: " + (hk >= 0 ? g_people[hk].second : std::string("someone")) + " (click to take it off)", A_HEADFROM, 0, "", true);
+            else
+                cc_row(v, 0, "Experimental - head from another person", A_HEADFROM, 0, "click, then pick a person");
+        }
         cc_row(v, 6, "The nearest person", A_NEAREST, 0, "stand within 4 m of them");
         if (ppl.size() > 1)
             cc_row(v, 6, "Surprise me", A_RANDOM_PERSON, 0, "a random one of the " + std::to_string(ppl.size()) + " below");
         snprintf(b, sizeof b, "%zu %s%s", ppl.size(), ppl.size() == 1 ? "person" : "people", hv_on() ? ("   -   " + hv_status()).c_str() : "");
         cc_row(v, 2, b);
         for (int i : ppl)
-            cc_row(v, 6, g_people[i].second, A_PERSON, i, look == i ? "on now" : cc_person_tags(i), look == i);
+            cc_row(v, 6, g_people[i].second, A_PERSON, i, look == i ? "on now" : cc_head_now() == i ? "head on now" : cc_person_tags(i), look == i || cc_head_now() == i);
         if (ppl.empty())
             cc_row(v, 4, "Nobody fits. Clear the search box or choose 'Everyone', 'Any age' and 'Any skin'.");
     } else if (g_cc.page == P_BODY) {
@@ -2091,14 +2226,31 @@ void cc_press(const CcRow& r, int chip)
         }
         break;
     case A_PERSON:
-        cc_pick_person(r.arg);
+        if (g_cc_head_pick)
+            cc_pick_head(r.arg);
+        else
+            cc_pick_person(r.arg);
         break;
     case A_RANDOM_PERSON: {
         const auto ppl = cc_face_people();
-        if (!ppl.empty())
-            cc_pick_person(ppl[static_cast<size_t>(cc_rand(0, 0.9999f) * ppl.size()) % ppl.size()]);
+        if (!ppl.empty()) {
+            const int k = ppl[static_cast<size_t>(cc_rand(0, 0.9999f) * ppl.size()) % ppl.size()];
+            if (g_cc_head_pick)
+                cc_pick_head(k);
+            else
+                cc_pick_person(k);
+        }
         break;
     }
+    case A_HEADFROM:
+        if (g_cc_head_pick) {
+            cc_head_pick_end();
+            g_cc_note = "Head picking cancelled.";
+        } else if (cc_head_now() != -1)
+            cc_head_off();
+        else
+            cc_head_pick_begin();
+        break;
     case A_RANDOM_FACE:
         cc_random_face();
         break;
