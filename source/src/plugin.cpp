@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.18.0"
+#define CORE_VERSION "0.18.1"
 
 namespace {
 
@@ -2220,15 +2220,26 @@ void lk_write(const char* key, bool on) { ini_set(key, on ? "1" : "0"); }
 // data's list of adult heads, who wears nothing from a child's wardrobe, and whose body length is at least the
 // adult minimum. Anything unreadable is a no. Fixed in code on purpose: not an ini setting.
 // ------------------------------------------------------------------------------------------------
-constexpr float SRC_MIN_STATURE = 1.34f;
+// Body length floor: the game gives its adult people sizes in steps (measured: 1.310 1.352 1.393 1.435 1.476 1.514);
+// the old floor 1.34 refused the smallest step of the same adult models. 1.29 is under every size seen on an adult.
+constexpr float SRC_MIN_STATURE = 1.29f;
 float src_stature(uintptr_t p);  // from the model's size factor
-bool src_adult(const std::vector<Item>& worn, uintptr_t p, std::string& why)
+#include "people_adult.inc"
+// A named person whose OWN head part carries the game's adult age letter (y young adult, m middle-aged, o older) in
+// its name: the head belongs to that one model. People with a kid / infant head or a child's name are on CHILD_MODELS.
+bool model_adult(uint64_t m) { return m && std::binary_search(std::begin(ADULT_MODELS), std::end(ADULT_MODELS), m); }
+bool model_child(uint64_t m) { return m && std::binary_search(std::begin(CHILD_MODELS), std::end(CHILD_MODELS), m); }
+bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::string& why)
 {
     if (worn.empty()) {
         why = "what they wear could not be read";
         return false;
     }
-    bool head = false, child = false;
+    if (model_child(model)) {
+        why = "the game's data names this person a child";
+        return false;
+    }
+    bool head = model_adult(model), child = false;
     for (const auto& it : worn) {
         head = head || std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), it.h);
         child = child || std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), it.h);
@@ -2238,7 +2249,7 @@ bool src_adult(const std::vector<Item>& worn, uintptr_t p, std::string& why)
         return false;
     }
     if (!head) {
-        why = "head is not on the game's list of adult heads";
+        why = "no adult head: neither a head on the game's list of adult heads nor a person with an adult head of their own";
         return false;
     }
     const float st = p ? src_stature(p) : 0.f;
@@ -2546,7 +2557,7 @@ void become_tick()
         }
         std::string why;
         const auto worn = capture(g);
-        if (m != DEFAULT_SOURCE_MODEL && !src_adult(worn, p, why)) {
+        if (m != DEFAULT_SOURCE_MODEL && !src_adult(worn, p, m, why)) {
             logf("become: the person %.1f m away (model %016llx) is refused - %s", d, (unsigned long long)m, why.c_str());
             return;
         }
@@ -3008,7 +3019,7 @@ void VISE_CALL on_tick(void*, double dt)
             if (!src_default()) {
                 // Another person's look: adults only, checked on what was just read. Fail closed.
                 std::string why;
-                if (!src_adult(items, mp, why)) {
+                if (!src_adult(items, mp, g_cfg.mandy_model, why)) {
                     logf("become: model %016llx is refused - %s", (unsigned long long)g_cfg.mandy_model, why.c_str());
                     if (g_mped_ours)
                         delete_ped(g_mped);

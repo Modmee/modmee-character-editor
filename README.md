@@ -119,9 +119,10 @@ Switching character loads the right ones. Delete a character's file to go back t
 keeps his own clothes; "Jason's own look" on the same page puts him back. The list starts on women
 for Lucia and on men for Jason. The menu page "Modmee: Become someone" is for Lucia only.
 
-Some people of the game are refused with "adults only" even though they are adults: the mod only
-takes a look from a person whose head is on its list of the game's adult heads, and that list does
-not know every head yet.
+The mod takes a look only from a person the game's own data marks as an adult: the game names every
+head with an age letter, and a look is taken when the person's head carries one of the adult letters.
+Children are never offered. A few adults whose head has no known name are still refused with
+"adults only".
 
 </details>
 

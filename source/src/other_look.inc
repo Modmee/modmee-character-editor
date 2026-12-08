@@ -114,7 +114,7 @@ void ol_load(uint32_t who)
     }
     fclose(f);
     // what was saved is checked again: only pieces with an adult head among them, nothing of a child's
-    bool head = false, child = false;
+    bool head = model_adult(g_ol.model), child = model_child(g_ol.model);
     for (const auto& i : g_ol.items) {
         head = head || std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), i.h);
         child = child || std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), i.h);
@@ -187,7 +187,7 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
             return;
         }
         std::string why;
-        if (!src_adult(capture(g), p, why)) {
+        if (!src_adult(capture(g), p, m, why)) {
             logf("whole look: the person %.1f m away (model %016llx) is refused - %s", d, (unsigned long long)m, why.c_str());
             g_cc_note = "Refused: adults only.";
             return;
@@ -413,7 +413,7 @@ void ol_tick()
             }
         const uintptr_t mp = ped_ptr_of(o.src, o.model);
         std::string why;
-        const bool adult = src_adult(all, mp, why);  // on what was just read; anything unreadable is a no
+        const bool adult = src_adult(all, mp, o.model, why);  // on what was just read; anything unreadable is a no
         std::vector<std::pair<uint32_t, float>> dofs;
         if (adult)
             dofs = read_body(mp);
@@ -602,11 +602,18 @@ void ol_tick()
                 ++o.tries, logf("whole look: the game keeps changing his pieces back - left as it is until the next choice");
             return;
         }
+        if (o.kill)
+            return;  // the last hidden copy is not deleted yet: wait for that first
         ++o.tries;
         logf("whole look: his pieces changed - putting the look of %s on again (%d)", o.label.c_str(), o.tries);
+        // From the start, with the person (or a hidden copy) there again: their pieces are refused by the game
+        // when nobody of that model exists (log 12-08 02:17, Abe Gonzales: 3 pieces refused on every retry).
         o.was_on = true;
-        o.st = OlState::Hold;
-        o.at = g_now;
+        o.st = OlState::Find;
+        o.t0 = o.at = g_now;
+        o.next = 0;
+        o.settle = 0;
+        o.last_cap.clear();
         return;
     }
     default:
