@@ -145,6 +145,7 @@ std::atomic<uint32_t> g_hl_hits{0};
 int g_hl_leg[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // thigh, calf, foot slots; written before g_hl_skel
 float g_hl_base[3] = {}, g_hl_last[3] = {};
 bool g_hl_seen = false;
+std::atomic<int> g_hl_up{-1};  // thousandths: how much "standing" the last pass saw (0 seated, 1000 standing)
 std::atomic<int> g_hl_dbg[4] = {};  // millimetres: lift asked, lift got, foot error left, foot error right
 inline float hl_len(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 inline void hl_qmul(const float* a, const float* b, float* o)
@@ -215,10 +216,13 @@ void hl_pose(uintptr_t skel)
     }
     if (!(legs > 0.05f))
         return;
-    const float up = std::clamp((hip / legs - 0.62f) / 0.14f, 0.f, 1.f);  // 0 seated ... 1 standing
+    // 0 seated ... 1 standing. Judged on the hips where the lift would put them: the game holds the hips at the rig's own
+    // height, so a larger body squats by exactly its size share and the plain ratio would call every tall body "seated".
+    const float up = std::clamp((hip * (1.f + off) / legs - 0.62f) / 0.14f, 0.f, 1.f);
     const float lift = std::min(off * hip * up * up * (3 - 2 * up), cap);
+    g_hl_up.store(static_cast<int>(up * 1000), std::memory_order_relaxed);
     g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
-    if (!std::isfinite(lift) || lift < 0.002f || lift > 0.4f) {
+    if (!std::isfinite(lift) || lift < 0.002f || lift > 0.5f) {
         g_hl_seen = false;
         return;
     }
@@ -302,6 +306,7 @@ void hl_fault()
     g_hl_skel.store(0);
 }
 // off: share of the hip height (0.15 = hips 15 % higher, legs straightened to keep the feet where they are); 0 = off
+constexpr float HL_MAX = 0.45f;  // above the largest size the sliders give over the smallest own size (1.25 / 0.942)
 std::string g_hl_bone = "skel_root";
 std::string hl_set(float off)
 {
@@ -337,7 +342,7 @@ std::string hl_set(float off)
         g_hl_slot.store(slot);
         g_hl_skel.store(s.obj, std::memory_order_release);
     }
-    g_hl_off.store(std::clamp(off, 0.f, 0.3f));
+    g_hl_off.store(std::clamp(off, 0.f, HL_MAX));
     if (const std::string why = st_hook_install(); !why.empty())
         return "cannot be applied - " + why;
     st_hook_attach();
@@ -369,6 +374,7 @@ void hl_tick()
         if (want < 0.01f)
             want = 0;
     }
+    want = std::clamp(want, 0.f, HL_MAX);
     StSkel s;
     if (want == g_hl_off.load() && (want == 0 || (st_open(pp, s) && s.obj == g_hl_skel.load())))
         return;
@@ -498,9 +504,9 @@ bool jg_cmd(const std::string& op)
         if (v == "auto")
             g_hl_manual = -1;
         else if (v != "show")
-            g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, 0.3f);
-        logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm (%u pose passes)", g_hl_manual < 0 ? "automatic" : "by hand",
-             g_hl_off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_hits.load());
+            g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, HL_MAX);
+        logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm, standing %d/1000 (%u pose passes)", g_hl_manual < 0 ? "automatic" : "by hand",
+             g_hl_off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_up.load(), g_hl_hits.load());
         return true;
     }
     std::vector<std::string> w;
