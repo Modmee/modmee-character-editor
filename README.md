@@ -78,13 +78,23 @@ gets no keys. Drag a slider with the mouse, or use the arrow keys. <kbd>Del</kbd
 
 | Page | What is on it |
 |---|---|
-| **Overall** | Body size, "Measure the body sliders", "Reset everything", the naked switch, bounce, clothes fit and build. |
-| **A person's whole look** | The look of another adult of the game, for Lucia. "Show:" narrows the list to women or men. |
+| **Overall** | Body size, "Reset everything", the naked switch, bounce, clothes fit and build. |
+| **A person's whole look** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). "Show:" narrows the list to women or men. |
 | **Chest · Belly and waist · Hips and butt · Legs · Arms and shoulders · Back · Neck and head** | The game's own body sliders, with the game's own names. |
-| **Unnamed (guessed)** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved during "Measure", so expect some wrong ones. |
+| **Unnamed (guessed)** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
 
-**First time on a character:** choose "Measure the body sliders" on the Overall page and stand
-still for about a minute. The mod tries every body control once and remembers what it found.
+**No set-up needed:** the slider lists for Lucia and Jason come with the mod, so the body pages work from the first start.
+
+### Drag on the body
+
+With the panel open, dots sit on the character's body: neck, shoulders, chest, belly, hips, butt,
+arms and legs. Hover a dot to see what it changes, then drag it:
+
+- Drag sideways or up and down: each direction is one body slider.
+- Hold <kbd>Shift</kbd> while you grab a dot for its second pair of sliders.
+- Right-click a dot to reset everything it controls.
+
+The button "Drag on the body" at the top of the panel turns the dots off and on. It starts on.
 
 <details>
 <summary><b>Body sliders in detail</b></summary>
@@ -105,8 +115,13 @@ What you set while playing Lucia stays hers (`modmee_character.txt`). Jason gets
 (`modmee_character_072b3ff4.txt`) and his own slider list (`modmee_controls_072b3ff4.txt`).
 Switching character loads the right ones. Delete a character's file to go back to their base look.
 
-"A person's whole look" and the menu page "Modmee: Become someone" work while you play Lucia.
-On another character they say so and do nothing.
+"A person's whole look" works for Lucia and Jason. Jason gets the person's head, skin and body and
+keeps his own clothes; "Jason's own look" on the same page puts him back. The list starts on women
+for Lucia and on men for Jason. The menu page "Modmee: Become someone" is for Lucia only.
+
+Some people of the game are refused with "adults only" even though they are adults: the mod only
+takes a look from a person whose head is on its list of the game's adult heads, and that list does
+not know every head yet.
 
 </details>
 

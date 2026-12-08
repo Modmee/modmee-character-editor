@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.17.0"
+#define CORE_VERSION "0.18.0"
 
 namespace {
 
@@ -2443,11 +2443,11 @@ void become_menu()
     }
     if (bc_other()) {  // another person's look only goes onto Lucia: say so instead of rows that cannot work
         lk_handle_t h = 0, row = 0;
-        if (e->register_submenu("modmee_become_00", "Modmee: Become someone", "Works while you play Lucia.", &h) != VISE_OK)
+        if (e->register_submenu("modmee_become_00", "Modmee: Become someone", "For this character: in the F5 panel.", &h) != VISE_OK)
             return;
         g_bc.ext = e;
         g_bc.pages.push_back(h);
-        e->register_action("modmee_become_00", "Only while you play Lucia", "Another person's look goes onto Lucia only. This character keeps their own look; F5 changes it.",
+        e->register_action("modmee_become_00", "Use the F5 panel", "For this character another person's look is chosen in the F5 panel, on the page 'A person's whole look'.",
                            &bc_on_action, reinterpret_cast<void*>(static_cast<intptr_t>(-1)), &row);
         g_bc.built = g_bc.other = true;
         logf("become: this character is not Lucia - the menu page says so and has no people rows");
@@ -2666,6 +2666,7 @@ void menu_shutdown()
 #include "posehook.inc"
 #include "jiggle.inc"
 #include "fit.inc"
+#include "other_look.inc"
 #include "creator.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
@@ -2739,6 +2740,7 @@ void VISE_CALL on_tick(void*, double dt)
 
     become_tick();
     cc_tick();
+    ol_tick();  // Jason: a person's whole look
 
     // Hold Mandy's body every frame: the game writes its own values back when clothes change.
     if (g_shape_hold && g_cfg.shape && g_shape_ok) {
@@ -3113,7 +3115,7 @@ void VISE_CALL on_tick(void*, double dt)
                 other_who = who;
                 logf("shape: character %08x - %zu of his own body-control values are the base for the sliders (%ls)", who, other.size(), fn);
             }
-            g_shape_base = &other;
+            g_shape_base = ol_shape(other);
             do_shape(op);
             g_shape_hold = op;
             if (g_cfg.frame && g_other_size > 0) {  // the creator's size: only upward from his own
@@ -3386,6 +3388,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
     probe_shutdown();
     menu_shutdown();
     become_menu_shutdown();
+    ol_shutdown();
     cc_shutdown();
     old_release();
     scene_shutdown();
