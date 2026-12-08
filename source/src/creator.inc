@@ -49,6 +49,12 @@ void cc_save()
         for (int c = 0; c < FS_N; ++c)
             if (g_fs_v[c] != 0)
                 fprintf(f, "face %s %.5f\n", FS_CTLS[c].key, g_fs_v[c]);
+        for (int c = 0; c < JG_N; ++c)
+            if (g_jg_v[c] != JG_CTLS[c].def)
+                fprintf(f, "jiggle %s %.3f\n", JG_CTLS[c].key, g_jg_v[c]);
+        for (int c = 0; c < CF_N; ++c)
+            if (g_cf_v[c] != 0)
+                fprintf(f, "fit %s %.1f\n", CF_CTLS[c].key, g_cf_v[c]);
         fclose(f);
         MoveFileExW(tmp.c_str(), cc_char_file().c_str(), MOVEFILE_REPLACE_EXISTING);
     }
@@ -62,6 +68,12 @@ void cc_load()
     for (int c = 0; c < FS_N; ++c)
         g_fs_v[c] = 0;
     g_fs_dirty = true;
+    for (int c = 0; c < JG_N; ++c)
+        g_jg_v[c] = JG_CTLS[c].def;
+    for (float& x : g_cf_v)
+        x = 0;
+    g_cf_dirty = true;
+    g_jg_dirty = true;
     if (FILE* f = _wfopen(cc_char_file().c_str(), L"rb")) {
         char line[160];
         while (fgets(line, sizeof line, f)) {
@@ -71,6 +83,13 @@ void cc_load()
             if (sscanf(line, "face %39s %f", key, &v) == 2) {
                 if (const int c = fs_find(key); c >= 0 && std::isfinite(v))
                     g_fs_v[c] = std::clamp(v, FS_CTLS[c].lo, FS_CTLS[c].hi);
+            } else if (sscanf(line, "jiggle %39s %f", key, &v) == 2) {
+                if (const int c = jg_find(key); c >= 0 && std::isfinite(v))
+                    g_jg_v[c] = std::clamp(v, JG_CTLS[c].lo, JG_CTLS[c].hi);
+            } else if (sscanf(line, "fit %39s %f", key, &v) == 2) {
+                for (int c = 0; c < CF_N; ++c)
+                    if (std::isfinite(v) && !strcmp(key, CF_CTLS[c].key))
+                        g_cf_v[c] = std::clamp(v, CF_CTLS[c].lo, FIT_HI);
             } else if (sscanf(line, "head %x", &id) == 1)
                 g_cc_head = std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), id) ? id : 0;  // adult heads only
             else if (sscanf(line, "size %f", &v) == 1)
@@ -675,6 +694,16 @@ const PTag* cc_tag(const std::string& model)
             return &t;
     return nullptr;
 }
+// 1 woman, 2 man, 0 not known: from the head part name, else from the list made by first name (people_tags.inc)
+int cc_sex(const std::string& model, const PTag* t)
+{
+    if (t)
+        return t->sex;
+    for (const auto& n : PEOPLE_SEX_BY_NAME)
+        if (model == n.name)
+            return n.sex;
+    return 0;
+}
 constexpr int CC_FACE_FIXED = 6;  // rows above the people on the Face and skin page
 // The people the Face and skin page lists (indexes into g_people). A filter on age or skin type shows only the
 // people whose head part name is known. Adults only either way: every pick goes through src_adult.
@@ -689,9 +718,7 @@ std::vector<int> cc_face_people()
             continue;
         if (g_cc.f_skin && (!t || t->skin != g_cc.f_skin))
             continue;
-        if (g_cc.f_sex && t && t->sex != g_cc.f_sex)
-            continue;
-        if (g_cc.f_sex && !t && (g_cc.f_age || g_cc.f_skin))
+        if (g_cc.f_sex && cc_sex(g_people[i].first, t) != g_cc.f_sex)  // only people known to be that; the rest are under "everyone"
             continue;
         v.push_back(static_cast<int>(i));
     }
@@ -709,7 +736,7 @@ void cc_build(CcView& v)
     v.tabs.clear();
     v.tab_changed.clear();
     v.tabs.emplace_back("Overall");
-    v.tab_changed.push_back(g_cc_size > 0);
+    v.tab_changed.push_back(g_cc_size > 0 || g_jg_v[0] > 0 || g_jg_v[1] > 0 || cf_any());
     if (CC_F) {
         v.tabs.emplace_back("Face shape");
         bool ch = false;
@@ -761,7 +788,7 @@ void cc_build(CcView& v)
         v.rows.push_back(r);
         r.text = "The nearest person (stand within 4 m)";
         v.rows.push_back(r);
-        r.text = std::string("Show: ") + CC_SEX[g_cc.f_sex] + "   (click to change)";
+        r.text = std::string("Show: ") + CC_SEX[g_cc.f_sex] + (g_cc.f_sex ? "   (people whose name does not say are under everyone)" : "") + "   (click to change)";
         v.rows.push_back(r);
         r.text = std::string("Age: ") + CC_AGE[g_cc.f_age] + "   (click to change)";
         v.rows.push_back(r);
@@ -771,6 +798,8 @@ void cc_build(CcView& v)
             r.text = g_people[i].second;
             if (const PTag* t = cc_tag(g_people[i].first))
                 r.text += std::string("   -   ") + (t->sex == 1 ? "woman" : "man") + ", " + CC_AGE[t->age] + ", " + CC_SKIN[t->skin];
+            else if (const int sx = cc_sex(g_people[i].first, nullptr))
+                r.text += std::string("   -   ") + (sx == 1 ? "woman" : "man");
             v.rows.push_back(r);
         }
     } else if (g_cc.page < 0) {
@@ -791,6 +820,37 @@ void cc_build(CcView& v)
         v.rows.push_back(r);
         r.text = "Reset everything to the base look";
         v.rows.push_back(r);
+        for (int c = 0; c < JG_N; ++c) {  // jiggle: 0 is the game's own motion
+            const JgCtl& k = JG_CTLS[c];
+            r = {};
+            r.kind = 1;
+            r.text = k.label;
+            if (c < 2 && g_jg_v[c] <= 0)
+                r.value = "off";
+            else {
+                snprintf(b, sizeof b, "%.0f %%", g_jg_v[c] * 100.f);
+                r.value = b;
+            }
+            r.frac = (g_jg_v[c] - k.lo) / (k.hi - k.lo);
+            r.base = (k.def - k.lo) / (k.hi - k.lo);
+            r.changed = g_jg_v[c] != k.def;
+            v.rows.push_back(r);
+        }
+        for (int c = 0; c < CF_N; ++c) {  // clothes fit: centimetres outward (+) or inward (-), 0 is the game's own fit
+            r = {};
+            r.kind = 1;
+            r.text = CF_CTLS[c].label;
+            if (g_cf_v[c] == 0)
+                r.value = "as made";
+            else {
+                snprintf(b, sizeof b, "%+.1f cm", g_cf_v[c]);
+                r.value = b;
+            }
+            r.frac = (g_cf_v[c] - CF_CTLS[c].lo) / (FIT_HI - CF_CTLS[c].lo);
+            r.base = (0 - CF_CTLS[c].lo) / (FIT_HI - CF_CTLS[c].lo);
+            r.changed = g_cf_v[c] != 0;
+            v.rows.push_back(r);
+        }
     } else {
         for (const CcCtl* c : cc_page_ctls()) {
             CcRow r;
@@ -848,6 +908,12 @@ void cc_reset_all()
     for (int c = 0; c < FS_N; ++c)
         g_fs_v[c] = 0;
     g_fs_dirty = true;
+    for (int c = 0; c < JG_N; ++c)
+        g_jg_v[c] = JG_CTLS[c].def;
+    g_jg_dirty = true;
+    for (float& x : g_cf_v)
+        x = 0;
+    g_cf_dirty = true;
     g_cc_retry_all = true;
     cc_touch();
     g_cc_note = "Everything is back at the base look.";
@@ -873,6 +939,23 @@ void cc_set_row(int row, bool have_frac, float frac, int step, bool reset)
         return;
     }
     if (g_cc.page < 0) {
+        if (row >= 3 && row < 3 + JG_N) {
+            const JgCtl& k = JG_CTLS[row - 3];
+            float nv = reset ? k.def : have_frac ? k.lo + frac * (k.hi - k.lo) : g_jg_v[row - 3] + step * 0.05f;
+            g_jg_v[row - 3] = std::clamp(std::round(nv * 20.f) / 20.f, k.lo, k.hi);
+            g_jg_dirty = true;
+            cc_touch();
+            return;
+        }
+        if (row >= 3 + JG_N && row < 3 + JG_N + CF_N) {
+            float& x = g_cf_v[row - 3 - JG_N];
+            const float lo = CF_CTLS[row - 3 - JG_N].lo;
+            const float nv = reset ? 0.f : have_frac ? lo + frac * (FIT_HI - lo) : x + step * 0.5f;
+            x = std::clamp(std::round(nv * 2.f) / 2.f, lo, FIT_HI);
+            g_cf_dirty = true;
+            cc_touch();
+            return;
+        }
         if (row != 0)
             return;
         if (reset)
@@ -914,6 +997,8 @@ void cc_tick()
     }
     cc_meas_tick();
     fs_tick();
+    jg_tick();
+    cf_tick();
     if (g_cc_dirty && g_now >= g_cc_save_at)
         cc_save();
     static CcKey kf5, kup, kdn, kl, kr, kent, kback, kdel, kesc, kpu, kpd;
@@ -1039,5 +1124,7 @@ void cc_shutdown()
     if (g_cc_dirty)
         cc_save();
     fs_shutdown();
+    cf_shutdown();
+    jg_shutdown();
     cc_ui_stop();
 }

@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.14.0"
+#define CORE_VERSION "0.16.0"
 
 namespace {
 
@@ -2271,6 +2271,15 @@ void become_back(const char* why)
     g_pick = {};
     ini_set("source_model", "0");
 }
+// A person's look could not be put on (refused, did not load, could not be read): Lucia's own look, not Mandy's.
+void become_fail(const char* why)
+{
+    logf("become: back to Lucia (%s)", why);
+    g_cc_note = std::string("Back to Lucia: ") + why + ".";
+    g_pick = {};
+    ini_set("source_model", "0");
+    ini_set("enabled", "0");
+}
 // The look's model changed (menu or ini): forget what was read and read the new one. Lucia keeps wearing the
 // old look, and the game keeps it in memory, until the new one is in place.
 void source_reset()
@@ -2613,6 +2622,9 @@ void menu_shutdown()
 }
 
 // ---- freeze and crash tracer ----------------------------------------------------------------------
+#include "posehook.inc"
+#include "jiggle.inc"
+#include "fit.inc"
 #include "creator.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
@@ -2627,7 +2639,7 @@ void VISE_CALL on_tick(void*, double dt)
     if (g_base && g_stage != Stage::Init) {
         // "Become someone": the model the look comes from changed, or that person could not be read
         if (g_stage == Stage::Broken && !src_default() && g_src_active == g_cfg.mandy_model)
-            become_back("that person's look could not be read");
+            become_fail("that person's look could not be read");
         else if ((g_cfg.mandy_model != g_src_active || g_src_force) && !in_load())
             source_reset();
     }
@@ -2772,7 +2784,7 @@ void VISE_CALL on_tick(void*, double dt)
             }
             g_stage = Stage::BuildMandy;
         } else if (!src_default() && g_now - g_src_since > 25) {
-            become_back("that person's model did not load in 25 s");
+            become_fail("that person's model did not load in 25 s");
         } else if (g_wear_word && g_now - g_wear_at0 > 60) {
             logf("Mandy's outfit still not in memory after 60s");
             g_wear_at0 = g_now;
@@ -2953,7 +2965,7 @@ void VISE_CALL on_tick(void*, double dt)
                     g_mped = {};
                     if (coll_valid(ca))
                         coll_release(ca);
-                    become_back("refused: adults only");
+                    become_fail("refused: adults only");
                     return;
                 }
             }

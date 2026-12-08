@@ -1,4 +1,4 @@
-# Modmee Character Editor 0.14.0
+# Modmee Character Editor 0.16.0
 
 A character editor for GTA VI 1.0.2.1 (Xbox build running under CNF-Larp), made as a VISE plugin.
 Press F5 in the game to change the character you play: body size, the game's own body sliders, or
@@ -49,7 +49,20 @@ F5 opens the Modmee panel on the right side of the screen; while it is open the 
 Drag a slider with the mouse, or use the arrow keys. Del resets a slider, F5 or Esc closes.
 
 - **Overall**: size, and "Reset everything".
+- **Overall** also has the jiggle sliders: "Breast bounce" and "Butt bounce" (off = the game's own
+  motion, up to 200 %), "Bounce softness" (how slowly it swings) and "Bounce settling" (how long it
+  keeps swinging). They put those bones on a spring that follows the body.
+  The bra and the chest and butt rings of the clothes swing along with it.
+- **Overall**, clothes fit, in centimetres: "Clothes at the chest", "at the waist", "at the hips",
+  "at the legs", "at the shoulders and neck" and "Bust of the clothes" move the clothes outward or
+  inward from the body (0 = the game's own fit). They move the bones a garment hangs on, so loose
+  cloth follows them and tight cloth mostly does not: it depends on what is worn.
+- **Overall**, build: "Shoulder width (each side)" and "Arm length", upward only. They move body
+  bones, so the body and what is worn on it move together. Meant for a man's look in Lucia's clothes.
 - **A person's whole look**: gives the played character the look of another adult of the game.
+  "Show:" narrows the list to women or men; people whose name does not say which are listed under
+  "everyone" only. If a person cannot be put on (refused, or the model does not load), the
+  character goes back to Lucia's own look.
 - **Chest, belly and waist, hips and butt, legs, arms and shoulders, back, neck and head**: the
   game's own body sliders.
 
