@@ -2883,10 +2883,199 @@ struct NpcEdit {
     std::vector<std::pair<uint32_t, float>> look_dofs;
     WearSet wear;  // the wardrobe pieces picked for them (wear.inc)
     uint32_t gen = 0;  // one more with every Save: the people of the world are dressed anew
+    std::vector<Item> look_id;  // the look's own pieces without its clothes (head, skin, hair, body): on them in every outfit
+    bool split_later = false;   // look_id could not be made yet (the game's item definitions not readable)
 };
 std::vector<NpcEdit> g_npc_edits;
 uint32_t g_npc_gen = 0;
 bool g_npc_loaded = false;
+// ---- A changed person in every outfit (owner 12-09: "it should be the character I chose but with her bikini on")
+// Before: the look went onto a person of the world once (up to 6 tries) and was never looked at again; when the game
+// dressed them anew (a cutscene's bikini, an activity, a mission) it put their own head and body back with its outfit, and
+// they stayed themselves. Now the chosen person's head, skin, hair and body go onto them with EVERY outfit the game
+// gives them - the dress gate does it before the outfit goes on (dressgate.inc), the world tick checks every second
+// and puts it right where the gate could not - and the clothes are the game's (their own, a cutscene's, a mission's),
+// with their wardrobe set from the editor laid over them.
+// Pieces as clothes or the body's own: the game's own split, read on a body with its appearance copy (head, skin, hair,
+// tattoos, piercings, nails ...: COPY_APPEARANCE_OF_PED_TO_COLL) - what it wears beyond that is clothing. Learnt per piece
+// and per place (each piece takes one place on a body; places are the same for everyone), on the mod's tick; a place
+// never seen on a body: its wardrobe kind (clothing and accessories, or hair, makeup, tattoos ...). The item tables and
+// the item definitions do not know a character's own pieces (cs_alicia: 40 of 44 in no table, her clothes no items).
+std::unordered_map<uint32_t, uint8_t> g_pg_cls;    // piece -> 1 clothing, 2 the body's own
+std::unordered_map<uint32_t, uint8_t> g_pg_place;  // place -> the same
+uint8_t pg_cls(uint32_t h)  // memory only (the gate uses it too): 0 not known yet
+{
+    if (const auto it = g_pg_cls.find(h); it != g_pg_cls.end())
+        return it->second;
+    const uint32_t sl = wd_slot(h);
+    if (!sl)
+        return 0;
+    if (const auto it = g_pg_place.find(sl); it != g_pg_place.end())
+        return it->second;
+    if (const auto it = g_wd_slot_kind.find(sl); it != g_wd_slot_kind.end() && it->second >= 0 && it->second < WD_N)
+        return wd::CATS[it->second].group == 0 ? 1 : 2;
+    return 0;
+}
+// Kept across game starts in modmee_pieces.txt ("place <hex> <1|2>", "piece <hex> <1|2>"): a changed person is split
+// right from the start of the next run, not only once their look has been on a body.
+bool g_pg_dirty = false;
+std::filesystem::path pg_file() { return g_dir / L"modmee_pieces.txt"; }
+void pg_load()
+{
+    FILE* f = _wfopen(pg_file().c_str(), L"rb");
+    if (!f)
+        return;
+    char line[96];
+    size_t n = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned h = 0, c = 0;
+        if (sscanf(line, "place %x %u", &h, &c) == 2 && h && (c == 1 || c == 2))
+            g_pg_place[h] = static_cast<uint8_t>(c), ++n;
+        else if (sscanf(line, "piece %x %u", &h, &c) == 2 && h && (c == 1 || c == 2) && g_pg_cls.size() < 50000)
+            g_pg_cls[h] = static_cast<uint8_t>(c), ++n;
+    }
+    fclose(f);
+    logf("person edit: %zu places and %zu pieces known as clothes or the body's own (modmee_pieces.txt)", g_pg_place.size(), g_pg_cls.size());
+}
+void pg_save()
+{
+    if (!g_pg_dirty)
+        return;
+    const auto tmp = g_dir / L"modmee_pieces.tmp";
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return;
+    fprintf(f, "# Modmee: what a body wears, split as the game splits it (its appearance, or clothing). Rebuilt by itself if deleted.\n");
+    for (const auto& [h, c] : g_pg_place)
+        fprintf(f, "place %08x %u\n", h, static_cast<unsigned>(c));
+    for (const auto& [h, c] : g_pg_cls)
+        fprintf(f, "piece %08x %u\n", h, static_cast<unsigned>(c));
+    if (fclose(f) == 0 && MoveFileExW(tmp.c_str(), pg_file().c_str(), MOVEFILE_REPLACE_EXISTING))
+        g_pg_dirty = false;
+}
+// What a body wears, split as the game splits it (the mod's tick only). false: its appearance could not be read.
+bool pg_learn(vise::NativeHandle h, const std::vector<Item>& worn)
+{
+    if (worn.size() < 3)
+        return false;
+    std::vector<Item> app;
+    if (const uint32_t c = coll_new(); coll_valid(c)) {
+        if (coll_capture_appearance(c, h))
+            app = coll_items(c);
+        coll_release(c);
+    }
+    int own = 0;
+    for (const auto& i : worn)
+        own += contains(app, i.h) ? 1 : 0;
+    if (own < 3)
+        return false;  // not a whole appearance: nothing learnt
+    for (const auto& i : worn) {
+        const uint8_t c = contains(app, i.h) ? 2 : 1;
+        if (g_pg_cls.size() < 50000) {
+            auto [it, fresh] = g_pg_cls.try_emplace(i.h, c);
+            if (fresh || it->second != c)
+                it->second = c, g_pg_dirty = true;
+        }
+        if (const uint32_t sl = wd_slot(i.h)) {
+            auto [it, fresh] = g_pg_place.try_emplace(sl, c);
+            if (fresh || it->second != c)
+                it->second = c, g_pg_dirty = true;
+        }
+    }
+    return true;
+}
+// The look's own pieces, without its clothes (fewer than 3: the whole look as before - never a head missing). A piece
+// not known yet: the whole look for now, split again by the world tick once it is (it learns from the people wearing it).
+void npc_look_split(NpcEdit& e)
+{
+    e.look_id.clear();
+    e.split_later = false;
+    for (const auto& i : e.look_items) {
+        const uint8_t c = pg_cls(i.h);
+        if (c == 0)
+            e.split_later = true;
+        else if (c == 2)
+            e.look_id.push_back(i);
+    }
+    if (e.split_later || e.look_id.size() < 3)
+        e.look_id.clear();
+}
+// What a changed person wears with an outfit: the chosen person's own pieces first, then the clothes of the outfit
+// (a later piece wins a place: clothes over the bare body), then their wardrobe set. Pieces not known yet as clothes or
+// not are counted in *unknown and left out (the gate then leaves that outfit to the tick, which learns them first).
+std::vector<Item> pg_want(const NpcEdit& e, const std::vector<Item>& game, int* unknown)
+{
+    std::vector<Item> w;
+    if (e.look_items.empty())
+        w = game;
+    else if (e.look_id.empty())
+        w = e.look_items;  // the look not told apart from its clothes yet: the whole look, as before
+    else {
+        w.reserve(e.look_id.size() + game.size());
+        w = e.look_id;
+        for (const auto& g : game) {
+            const uint8_t c = pg_cls(g.h);
+            if (c == 0 && unknown)
+                ++*unknown;
+            if (c == 1 && !contains(w, g.h))
+                w.push_back(g);
+        }
+    }
+    return e.wear.empty() ? w : wd_merge(w, e.wear, false);
+}
+// The people of the world with a change of a saved record, as the world tick knows them (also read by the dress gate,
+// under its lock: the tick holds it while it runs).
+struct PgSeen {
+    uint64_t lo = 0;
+    int ok = 0;  // 1 adult, -1 refused
+    float own = 0;
+    bool said = false;
+    uint32_t pending = 0xFFFFFFFF;  // the look's pieces, asked of the game
+    std::pair<uint64_t, uint64_t> id{};
+    double at = 0, next = 0;
+    int tries = 0;
+    uint64_t look = 0;      // the look last put on them
+    double dofs_until = 0;  // the look's body controls are written until then (after each time it goes on)
+    bool put = false;       // the look went on them (said once)
+    uint32_t gen = 0;       // the Save they were last dressed for
+    double gate_at = -100;  // the dress gate gave them ours then: the tick looks again a moment later
+    bool defer = false;     // the gate left an outfit of the game's to the tick (pieces not known yet, not checked yet)
+    std::vector<double> redo;  // when the tick dressed them anew (at most 4 a minute)
+    double quiet_until = 0;
+};
+std::unordered_map<uintptr_t, PgSeen> g_pg_seen;
+std::atomic<uintptr_t> g_pg_missed{0};  // a person the gate could not answer for (the tick ran): looked at at once
+// The models with a look or a wardrobe set, for the gate's quick test inside the game's call (no lock there)
+std::atomic<uint64_t> g_pg_models[32];
+std::atomic<uint32_t> g_pg_n{0};
+void pg_models_sync()
+{
+    static uint32_t gen = 0xFFFFFFFFu;
+    static size_t cnt = static_cast<size_t>(-1);
+    if (gen == g_npc_gen && cnt == g_npc_edits.size())
+        return;
+    gen = g_npc_gen, cnt = g_npc_edits.size();
+    uint32_t n = 0;
+    g_pg_n.store(0, std::memory_order_release);
+    for (const NpcEdit& e : g_npc_edits)
+        if (n < 32 && (!e.look_items.empty() || !e.wear.empty()) && !model_child(e.model))
+            g_pg_models[n++].store(e.model, std::memory_order_relaxed);
+    g_pg_n.store(n, std::memory_order_release);
+}
+bool pg_listed(uintptr_t ped)  // memory reads only
+{
+    const uint32_t n = g_pg_n.load(std::memory_order_acquire);
+    if (!n)
+        return false;
+    uintptr_t arch = 0;
+    uint64_t m = 0;
+    if (!rd(ped + 0x20, arch) || arch < 0x10000 || !rd(arch + 0x60, m) || !m)
+        return false;
+    for (uint32_t i = 0; i < n && i < 32; ++i)
+        if (g_pg_models[i].load(std::memory_order_relaxed) == m)
+            return true;
+    return false;
+}
 // A person's saved look taken back (their own look again, another look, or Save with nothing kept): the people of that
 // model in the world who still wear the old look get their own pieces back, as the editor's fresh copy of them wore
 // them (owner 12-08: a person kept another's look, headless, after being set back to their own). Each person once,
@@ -3045,6 +3234,10 @@ void npc_load_all()
 {
     g_npc_loaded = true;
     g_npc_edits.clear();
+    if (static bool pieces = false; !pieces) {
+        pieces = true;
+        pg_load();
+    }
     std::error_code ec;
     for (auto it = std::filesystem::directory_iterator(g_dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
         const std::wstring n = it->path().filename().wstring();
@@ -3060,8 +3253,13 @@ void npc_load_all()
                 logf("person edit: model %016llx - the look of model %016llx is not used (%s)", static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look),
                      why.empty() ? "their record is missing" : why.c_str());
                 e.look = 0;
-            } else
+            } else {
                 e.look_items = r.items, e.look_dofs = r.dofs;
+                npc_look_split(e);
+                if (!e.split_later)
+                    logf("person edit: model %016llx - the look of model %016llx: %zu of its %zu pieces go on in every outfit (the rest are its clothes)",
+                         static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), e.look_id.size(), e.look_items.size());
+            }
         }
         if (!e.ctl.empty() || e.size > 0 || e.look || !e.wear.empty()) {
             e.gen = ++g_npc_gen;
@@ -3150,8 +3348,10 @@ bool pe_save()
         if (pe_offered(id) && std::isfinite(v) && std::fabs(v - pe_base_val(id)) > 2e-3f)
             e.ctl.emplace_back(id, v);
     std::sort(e.ctl.begin(), e.ctl.end());
-    if (s.look && !s.look_items.empty())
+    if (s.look && !s.look_items.empty()) {
         e.look = s.look, e.look_items = s.look_items, e.look_dofs = s.look_dofs;
+        npc_look_split(e);
+    }
     e.wear = s.wear;
     {  // what the people of this model in the world wore of the old record comes off them again (their own pieces back)
         const NpcEdit* was = nullptr;
@@ -3630,32 +3830,25 @@ void npc_world_tick()
 {
     if (!g_npc_loaded)
         npc_load_all();
+    pg_models_sync();
     static double next = 0;
-    if ((g_npc_edits.empty() && g_npc_restore.empty() && g_holds.empty()) || g_now < next)
+    const uintptr_t missed = g_pg_missed.exchange(0);
+    bool poke = missed != 0;
+    for (auto& [sp, x] : g_pg_seen)
+        poke = poke || x.defer;
+    if ((g_npc_edits.empty() && g_npc_restore.empty() && g_holds.empty()) || (g_now < next && !poke))
         return;
     next = g_now + 0.25;
     holds_tick();
-    struct Seen {
-        uint64_t lo = 0;
-        int ok = 0;  // 1 adult, -1 refused
-        float own = 0;
-        bool said = false;
-        uint32_t pending = 0xFFFFFFFF;  // the look's pieces, asked of the game
-        std::pair<uint64_t, uint64_t> id{};
-        double at = 0, next = 0;
-        int tries = 0;
-        uint64_t look = 0;  // the look last put on them
-        double dofs_until = 0;  // the look's body controls are written until then (after each time it goes on)
-        bool put = false;   // the look went on them (said once)
-        uint32_t gen = 0;   // the Save they were last dressed for
-    };
-    static std::unordered_map<uintptr_t, Seen> seen;
-    if (seen.size() > 512) {
-        for (auto& [sp, x] : seen)
+    if (g_pg_seen.size() > 512) {
+        for (auto& [sp, x] : g_pg_seen)
             if (coll_valid(x.pending))
                 coll_release(x.pending);
-        seen.clear();
+        g_pg_seen.clear();
     }
+    if (missed)
+        if (const auto it = g_pg_seen.find(missed); it != g_pg_seen.end())
+            it->second.defer = true;
     const auto me = real_player_ped();
     if (!me.valid())
         return;
@@ -3669,6 +3862,23 @@ void npc_world_tick()
             g_doll_leaving = 0, leave_at = 0;
     }
     static std::unordered_map<uint64_t, double> keep;  // a look's person stays asked for while people wear their pieces
+    if (static double saved_at = 0; g_pg_dirty && g_now - saved_at > 20.0) {
+        saved_at = g_now;
+        pg_save();
+    }
+    if (static bool boot = false; !boot && g_wd_slots_done) {  // the played one's pieces, split as the game splits them: a start
+        const auto pw = capture(me);
+        boot = pg_learn(me, pw);
+        if (boot)
+            logf("person edit: %zu pieces and %zu places known as clothes or the body's own (from the played character)", g_pg_cls.size(), g_pg_place.size());
+    }
+    for (NpcEdit& x : g_npc_edits)
+        if (x.split_later) {
+            npc_look_split(x);
+            if (!x.split_later)
+                logf("person edit: model %016llx - the look of model %016llx: %zu of its %zu pieces go on in every outfit (the rest are its clothes)",
+                     static_cast<unsigned long long>(x.model), static_cast<unsigned long long>(x.look), x.look_id.size(), x.look_items.size());
+        }
     for (const NpcEdit& e : g_npc_edits) {
         if (model_child(e.model))
             continue;
@@ -3678,19 +3888,30 @@ void npc_world_tick()
             keep[e.look] = g_now;
         }
         const int hs = e.look && !peds.empty() ? hold_outfit(e.look) : 2;  // the look's person with their outfit, in memory while they are about
-        // what they are dressed in: the look's pieces with their wardrobe set laid over them
-        const std::vector<Item> tgt = e.look_items.empty() || e.wear.empty() ? e.look_items : wd_merge(e.look_items, e.wear, false);
+        const bool dress = !e.look_items.empty() || !e.wear.empty();
         for (const auto& [p, h] : peds) {
             if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr) || cc_doll_is(h))
                 continue;
-            Seen& sn = seen[p];
+            PgSeen& sn = g_pg_seen[p];
             if (sn.lo != h.lo) {
+                // a person not readable yet (still being made, a cutscene's new one): tried again 3 times, a second apart
+                static std::unordered_map<uint64_t, std::pair<int, double>> unread;
+                if (unread.size() > 2048)
+                    unread.clear();
+                auto& u = unread[h.lo];
+                if (g_now < u.second)
+                    continue;
                 if (coll_valid(sn.pending))
                     coll_release(sn.pending);
-                sn = Seen{};
+                sn = PgSeen{};
                 sn.lo = h.lo;
                 std::string why;
                 const auto worn = capture(h);
+                if (worn.empty() && u.first < 3) {
+                    ++u.first, u.second = g_now + 1.0;
+                    sn.lo = 0;
+                    continue;
+                }
                 sn.ok = !worn.empty() && (e.model == DEFAULT_SOURCE_MODEL || src_adult(worn, p, e.model, why)) ? 1 : -1;
                 if (sn.ok < 0)
                     logf("person edit: a person of model %016llx is left alone - %s", static_cast<unsigned long long>(e.model), worn.empty() ? "their pieces could not be read" : why.c_str());
@@ -3701,86 +3922,111 @@ void npc_world_tick()
             if (sn.ok <= 0)
                 continue;
             if (sn.look != e.look || sn.gen != e.gen) {  // a new Save (a look, their own again, the wardrobe): asked anew
-                sn.look = e.look, sn.gen = e.gen, sn.tries = 0, sn.next = 0, sn.put = false;
+                sn.look = e.look, sn.gen = e.gen, sn.tries = 0, sn.next = 0, sn.put = false, sn.redo.clear(), sn.quiet_until = 0;
                 if (coll_valid(sn.pending))
                     coll_release(sn.pending);
                 sn.pending = 0xFFFFFFFF;
             }
-            if (!e.look_items.empty()) {  // whose look they wear: put on, checked once a second, at most 6 times a person
-                if (coll_valid(sn.pending)) {
+            if (sn.defer) {  // the gate left an outfit of the game's to the tick: looked at now (anything of ours asked before is old)
+                sn.defer = false, sn.next = 0, sn.gate_at = -100;
+                if (coll_valid(sn.pending))
+                    coll_release(sn.pending);
+                sn.pending = 0xFFFFFFFF;
+            }
+            if (dress) {
+                // The look (and the wardrobe set) on them in whatever the game dresses them in: looked at every second,
+                // put on again whenever the game dressed them anew without the gate (at most 4 times a minute a person)
+                if (coll_valid(sn.pending) && sn.gate_at > sn.at) {  // the game dressed them since and the gate answered: ours is old
+                    coll_release(sn.pending);
+                    sn.pending = 0xFFFFFFFF;
+                } else if (coll_valid(sn.pending)) {
                     if (request_loaded(sn.id)) {
                         const bool ok = apply_request(h, sn.id);
                         coll_release(sn.pending);
                         sn.pending = 0xFFFFFFFF;
                         sn.dofs_until = g_now + 3.0;
-                        if (!sn.put) {
+                        sn.gate_at = g_now;  // looked at again only once the game has shown it
+                        if (!sn.put || !sn.redo.empty()) {
                             sn.put = true;
-                            logf("person edit: a person of model %016llx in the world wears the look of model %016llx=%d (try %d, its outfit %s)", static_cast<unsigned long long>(e.model),
-                                 static_cast<unsigned long long>(e.look), ok, sn.tries, hs == 2 ? "in memory" : "not known to be in memory");
+                            if (e.look_items.empty())
+                                logf("person edit: a person of model %016llx in the world wears their wardrobe set=%d (try %d)", static_cast<unsigned long long>(e.model), ok, sn.tries);
+                            else
+                                logf("person edit: a person of model %016llx in the world wears the look of model %016llx=%d (try %d, its outfit %s, %s)",
+                                     static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), ok, sn.tries,
+                                     hs == 2 ? "in memory" : "not known to be in memory", e.look_id.empty() ? "the whole look" : "in the clothes the game gave them");
                         }
                     } else if (g_now - sn.at > 15) {
                         coll_release(sn.pending);
                         sn.pending = 0xFFFFFFFF;
                     }
-                } else if (sn.tries < 6 && g_now >= sn.next && hs > 0) {
+                } else if (g_now >= sn.next && g_now >= sn.quiet_until && g_now - sn.gate_at > 1.5 && (e.look_items.empty() || hs > 0)) {
                     sn.next = g_now + 1.0;
                     const auto worn = capture(h);
-                    if (worn.empty() || (converged(worn, tgt) && wd_satisfied(worn, e.wear, false))) {
-                        if (!worn.empty())
-                            sn.tries = 6, sn.dofs_until = g_now + 3.0;  // wears it already: its body controls once more
-                    }
-                    else if (const uint32_t c = coll_new(); coll_valid(c)) {
-                        ++sn.tries;
-                        int bad = 0;
-                        insert_items(c, tgt, &bad, nullptr);
-                        if (bad > 0 && hs < 2) {  // never a half look: the look's person is not known to be in memory - again in 2 s
-                            coll_release(c);
-                            sn.next = g_now + 2.0;
-                            if (sn.tries >= 6)
-                                logf("person edit: a person of model %016llx in the world keeps what they wear - the game took %d of the %zu pieces of the look of model %016llx",
-                                     static_cast<unsigned long long>(e.model), static_cast<int>(tgt.size()) - bad, tgt.size(), static_cast<unsigned long long>(e.look));
-                        } else if (bad >= static_cast<int>(tgt.size()) || !internal_request(c))
-                            coll_release(c), sn.tries = 6;
-                        else
-                            sn.pending = c, sn.id = coll_request_id(c), sn.at = g_now;
-                    }
-                }
-            } else if (!e.wear.empty()) {  // their own look with their wardrobe set over it: checked once a second, at most 6 times a person
-                if (coll_valid(sn.pending)) {
-                    if (request_loaded(sn.id)) {
-                        const bool ok = apply_request(h, sn.id);
-                        coll_release(sn.pending);
-                        sn.pending = 0xFFFFFFFF;
-                        if (!sn.put) {
-                            sn.put = true;
-                            logf("person edit: a person of model %016llx in the world wears their wardrobe set=%d (try %d)", static_cast<unsigned long long>(e.model), ok, sn.tries);
-                        }
-                    } else if (g_now - sn.at > 15) {
-                        coll_release(sn.pending);
-                        sn.pending = 0xFFFFFFFF;
-                    }
-                } else if (sn.tries < 6 && g_now >= sn.next) {
-                    sn.next = g_now + 1.0;
-                    const auto worn = capture(h);
+                    // pieces not known yet as clothes or the body's own (the look still to be split, an outfit not seen
+                    // before): learnt from this body now, as the game splits it
+                    if (!worn.empty() && (e.split_later || std::any_of(worn.begin(), worn.end(), [](const Item& i) { return pg_cls(i.h) == 0; })) &&
+                        pg_learn(h, worn) && e.split_later)
+                        for (NpcEdit& x : g_npc_edits)
+                            if (x.model == e.model && x.split_later) {
+                                npc_look_split(x);
+                                if (!x.split_later)
+                                    logf("person edit: model %016llx - the look of model %016llx: %zu of its %zu pieces go on in every outfit (the rest are its clothes)",
+                                         static_cast<unsigned long long>(x.model), static_cast<unsigned long long>(x.look), x.look_id.size(), x.look_items.size());
+                            }
+                    bool off = false;
                     if (worn.empty()) {
-                    } else if (wd_satisfied(worn, e.wear, false))
-                        sn.tries = 6;
-                    else if (const uint32_t c = coll_new(); coll_valid(c)) {
-                        ++sn.tries;
-                        const auto want = wd_merge(worn, e.wear, false);
-                        int bad = 0;
-                        std::string ref;
-                        insert_items(c, want, &bad, &ref);
-                        if (bad > 0) {  // never a half look: again in 2 s
-                            coll_release(c);
-                            sn.next = g_now + 2.0;
-                            if (sn.tries >= 6)
-                                logf("person edit: a person of model %016llx in the world keeps what they wear - %d of %zu pieces refused (%s)", static_cast<unsigned long long>(e.model), bad,
-                                     want.size(), ref.c_str());
-                        } else if (!internal_request(c))
-                            coll_release(c), sn.tries = 6;
-                        else
-                            sn.pending = c, sn.id = coll_request_id(c), sn.at = g_now;
+                    } else if (!e.look_items.empty() && !e.look_id.empty()) {
+                        // the look is gone when most of its own pieces are, or pieces of a body's own that are not the
+                        // look's show (their own head, skin, hair)
+                        int have = 0, theirs = 0;
+                        for (const auto& l : e.look_id)
+                            have += contains(worn, l.h) ? 1 : 0;
+                        auto in_set = [&](uint32_t x) {
+                            for (const auto& [k, v] : e.wear.kinds)
+                                if (wd_item_in(v, x))
+                                    return true;
+                            return false;
+                        };
+                        for (const auto& w : worn)
+                            theirs += pg_cls(w.h) == 2 && !contains(e.look_id, w.h) && !g_stuck.count(w.h) && !in_set(w.h) ? 1 : 0;
+                        off = have * 2 < static_cast<int>(e.look_id.size()) || theirs >= 3;
+                        off = off || !wd_satisfied(worn, e.wear, false);
+                    } else if (!e.look_items.empty())
+                        off = !(converged(worn, pg_want(e, worn, nullptr)) && wd_satisfied(worn, e.wear, false)) && sn.tries < 6;  // whole look: as before
+                    else
+                        off = !wd_satisfied(worn, e.wear, false) && sn.tries < 6;
+                    if (!worn.empty() && !off) {
+                        if (!sn.put)
+                            sn.put = true, sn.dofs_until = g_now + 3.0;  // wears it already: its body controls once more
+                    } else if (off) {
+                        for (auto it = sn.redo.begin(); it != sn.redo.end();)
+                            it = g_now - *it > 60.0 ? sn.redo.erase(it) : std::next(it);
+                        if (sn.redo.size() >= 4) {
+                            sn.quiet_until = g_now + 60.0;
+                            sn.redo.clear();
+                            logf("person edit: a person of model %016llx was dressed anew 4 times in a minute - left as the game has them for a minute", static_cast<unsigned long long>(e.model));
+                        } else if (int unk = 0; (void)pg_want(e, worn, &unk), unk > 0 && !pg_learn(h, worn)) {
+                            sn.next = g_now + 1.0;  // not known yet which of their pieces are clothes, and not readable now: in a second
+                        } else if (const uint32_t c = coll_new(); coll_valid(c)) {
+                            const auto want = pg_want(e, worn, nullptr);
+                            ++sn.tries;
+                            int bad = 0;
+                            std::string ref;
+                            insert_items(c, want, &bad, &ref);
+                            if (bad > 0 && (!e.look_items.empty() ? hs < 2 : true)) {  // never a half look: again in 2 s
+                                coll_release(c);
+                                sn.next = g_now + 2.0;
+                                if (sn.tries == 6)
+                                    logf("person edit: a person of model %016llx in the world keeps what they wear for now - %d of %zu pieces refused (%s)",
+                                         static_cast<unsigned long long>(e.model), bad, want.size(), ref.c_str());
+                            } else if (bad >= static_cast<int>(want.size()) || !internal_request(c))
+                                coll_release(c), sn.next = g_now + 5.0;
+                            else {
+                                sn.pending = c, sn.id = coll_request_id(c), sn.at = g_now;
+                                if (sn.put)
+                                    sn.redo.push_back(g_now);  // put on again: the game had dressed them anew
+                            }
+                        }
                     }
                 }
             }

@@ -26,7 +26,12 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
-> **Test build 0.24.0-test1 (branch `testing`), not a release.** New: when the game dresses your character itself
+> **Test build 0.24.1-test1 (branch `testing`), not a release.** New in this one: a person of the world you changed
+> keeps the new look in every outfit the game gives them (a cutscene's, a mission's, a change of clothes): the
+> chosen person's face, hair, skin and body, in the game's clothes, with your wardrobe picks on top. Before, the
+> game's next outfit brought their own head back. Not seen in a story cutscene yet.
+>
+> From 0.24.0-test1: when the game dresses your character itself
 > (a shop's preview or purchase, the wardrobe, the bed, a cutscene), your look and your wardrobe picks go into the
 > game's outfit before it shows, so the character no longer flashes back to their own head and a piece you buy
 > stays on. The jaw, chin, cheek, nose and lip sliders now reshape the face itself, there is a wet skin slider, and
@@ -250,6 +255,11 @@ the five wardrobe pages, the body sliders and the skin tone. **Save** puts it on
 the world, whenever they are there; their own look again takes it back. Only adults are offered, and
 everyone is checked before anything is changed.
 
+When the game dresses them anew (a cutscene, a mission, a change of clothes), they keep the chosen person's
+face, hair, skin and body in the clothes the game gave them, with your wardrobe picks on top. The mod tells a
+look's clothes from its body the way the game does, by reading a body wearing it, and keeps what it learnt in
+`modmee_pieces.txt` (deleted, it is learnt again). Until then a look can go on whole, with its own clothes.
+
 </details>
 
 <details>
@@ -349,6 +359,9 @@ always agree.
 - New in 0.24.0 (test build): the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on
   the face itself, wet skin and the controller. Not tested yet: story cutscenes, playing as Lucia, wet skin
   and the controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
+- New in 0.24.1 (test build): changed people of the world keep their look in every outfit the game gives them.
+  Not yet seen in a story cutscene. `dress_gate=0` switches the outfit hook off; the mod's once-a-second check
+  stays and puts the look back (at most 4 times a minute a person).
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

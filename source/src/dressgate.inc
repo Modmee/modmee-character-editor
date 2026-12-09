@@ -476,6 +476,37 @@ struct GtCopy {
 };
 std::vector<GtCopy> g_gt_copies;
 std::atomic<uintptr_t> g_gt_copy_missed{0};  // a copy the game dressed while the mod's tick ran (the gate could not answer)
+// Changed people of the world (a look or a wardrobe set saved in the editor, creator.inc): every outfit the game gives
+// them gets the chosen person's head, skin, hair and body and their set before it goes on - a cutscene's, an activity's, a
+// mission's, a change of clothes. Their clothes stay the game's. Only people the mod's tick has checked as adults (fail
+// closed): anyone it has not checked yet, or an outfit with pieces it has not read yet, is left to the tick.
+struct GtPerson {
+    uintptr_t ptr = 0;
+    uint64_t lo = 0, model = 0;
+    int cur = -1, pend = -1;  // ours on them now; ours waiting for its files
+    double pend_at = 0, seen = 0;
+    uint32_t done = 0;
+};
+std::vector<GtPerson> g_gt_people;
+GtPerson* gt_person_of(uintptr_t ped, uint64_t lo, uint64_t model, bool add)
+{
+    for (auto& x : g_gt_people)
+        if (x.ptr == ped) {
+            if (x.lo != lo && lo) {  // the slot holds someone else now
+                if (!add)
+                    return nullptr;
+                x = GtPerson{};
+                x.ptr = ped, x.lo = lo, x.model = model, x.seen = g_now;
+            }
+            return &x;
+        }
+    if (!add || g_gt_people.size() >= 16)
+        return nullptr;
+    g_gt_people.push_back(GtPerson{});
+    auto& x = g_gt_people.back();
+    x.ptr = ped, x.lo = lo, x.model = model, x.seen = g_now;
+    return &x;
+}
 GtCopy* gt_copy_of(uintptr_t ped, bool add)
 {
     for (auto& c : g_gt_copies)
@@ -494,6 +525,9 @@ bool gt_out_busy(int i)
     if (i == g_gt_cur || i == g_gt_pend)
         return true;
     for (const auto& c : g_gt_copies)
+        if (i == c.cur || i == c.pend)
+            return true;
+    for (const auto& c : g_gt_people)
         if (i == c.cur || i == c.pend)
             return true;
     return false;
@@ -726,6 +760,8 @@ void gt_out_drop(size_t i)  // given back (on one of the game's threads only)
     fix(g_gt_cur);
     fix(g_gt_pend);
     for (auto& c : g_gt_copies)
+        fix(c.cur), fix(c.pend);
+    for (auto& c : g_gt_people)
         fix(c.cur), fix(c.pend);
 }
 // Put together and asked for: its index, or -1 (why in *why). At most 6 are kept: the least used goes first, never the
@@ -1082,6 +1118,166 @@ void gt_copy_body_safe(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_
     }
     g_gt_inside = false;
 }
+// May the gate dress changed people now? "" yes, else why not.
+const char* gt_person_why_not()
+{
+    if (!g_cfg.dress_gate)
+        return "off in the ini";
+    if (g_load_screen)
+        return "a loading screen";
+    if (g_cc.open || g_subj.on)
+        return "the editor is open";
+    return "";
+}
+// One request of the game's to dress a changed person of the world (the mod's tick not running: its lock is held).
+void gt_person_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token, uintptr_t ped)
+{
+    if (*gt_person_why_not() || !gt_ped_live(ped) || gt_copy_skip(ped))
+        return;  // (the editor: its copy of the person is never touched; the tick looks at everyone afterwards)
+    uintptr_t arch = 0;
+    uint64_t m = 0;
+    if (!rd(ped + 0x20, arch) || arch < 0x10000 || !rd(arch + 0x60, m) || !m || model_child(m))
+        return;
+    const NpcEdit* e = nullptr;
+    for (const auto& x : g_npc_edits)
+        if (x.model == m)
+            e = &x;
+    if (!e || (e->look_items.empty() && e->wear.empty()))
+        return;
+    const vise::NativeHandle g = entity_guid(ped);  // a person in a used slot of the pool: safe to ask
+    const auto it = g_pg_seen.find(ped);
+    PgSeen* sn = it != g_pg_seen.end() ? &it->second : nullptr;
+    if (!g.valid() || !sn || sn->lo != g.lo || sn->ok == 0 || sn->look != e->look || sn->gen != e->gen) {
+        g_pg_missed.store(ped);  // not checked yet (someone new, a cutscene's new one): the tick checks them and dresses them
+        ++g_gt_left;
+        gt_say("the game dresses a changed person (model %016llx, ped %p, asked from game+%llx) - not checked yet: left to the mod's tick", static_cast<unsigned long long>(m),
+               reinterpret_cast<void*>(ped), static_cast<unsigned long long>(caller));
+        return;
+    }
+    if (sn->ok < 0)
+        return;  // refused by the adults-only check: never dressed
+    Item raw[GT_MAX];
+    uint32_t n = 0;
+    if (!gt_read_raw(reinterpret_cast<const uint8_t*>(r->rdx), raw, &n) || n == 0) {
+        ++g_gt_failed;
+        sn->defer = true;
+        gt_say("a changed person (model %016llx, ped %p): the game's outfit (asked from game+%llx) could not be read - left to the mod's tick", static_cast<unsigned long long>(m),
+               reinterpret_cast<void*>(ped), static_cast<unsigned long long>(caller));
+        return;
+    }
+    std::vector<Item> game(raw, raw + n);
+    int unknown = 0;
+    const auto want = pg_want(*e, game, &unknown);
+    if (unknown > 0) {  // pieces the tick has not read yet (clothing or not): the tick reads them and dresses them
+        sn->defer = true;
+        ++g_gt_left;
+        gt_say("the game dresses a changed person (model %016llx, ped %p) in its outfit %08x:%08x (%u pieces) - %d of its pieces not known yet: left to the mod's tick",
+               static_cast<unsigned long long>(m), reinterpret_cast<void*>(ped), *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, unknown);
+        return;
+    }
+    if (want.empty() || want.size() > GT_MAX || wd_same(want, game)) {
+        ++g_gt_left;
+        return;
+    }
+    // the same outfit asked for again and again within seconds: left to the game for a minute (as for the played one)
+    for (auto it2 = g_gt_rep.begin(); it2 != g_gt_rep.end();)
+        it2 = g_now - it2->first > 10.0 && g_now > it2->quiet_until ? g_gt_rep.erase(it2) : std::next(it2);
+    GtRepeat* rep = nullptr;
+    for (auto& x : g_gt_rep)
+        if (!memcmp(x.look, look, 12))
+            rep = &x;
+    if (!rep && g_gt_rep.size() < 64) {
+        g_gt_rep.push_back(GtRepeat{{}, 0, g_now, 0});
+        memcpy(g_gt_rep.back().look, look, 12);
+        rep = &g_gt_rep.back();
+    }
+    if (rep) {
+        if (g_now < rep->quiet_until) {
+            ++g_gt_left;
+            return;
+        }
+        if (++rep->n > 8 && g_now - rep->first < 10.0) {
+            rep->quiet_until = g_now + 60.0;
+            ++g_gt_left;
+            gt_say("the game asked for the same outfit of its own for a changed person (model %016llx) %d times in %.1f s - left to it for a minute", static_cast<unsigned long long>(m),
+                   rep->n, g_now - rep->first);
+            return;
+        }
+    }
+    GtPerson* gp = gt_person_of(ped, g.lo, m, true);
+    if (!gp) {
+        ++g_gt_left;
+        sn->defer = true;
+        return;
+    }
+    gp->seen = g_now;
+    int hit = gt_out_find(want);
+    const bool fresh = hit < 0;
+    std::string why;
+    if (hit < 0)
+        hit = gt_out_make(want, &why);  // never touches g_gt_people: gp stays good
+    if (hit < 0) {
+        ++g_gt_failed;
+        gp->cur = -1;
+        sn->defer = true;
+        gt_say("the game dresses a changed person (model %016llx, ped %p, %u pieces, asked from game+%llx): our outfit - %s - left to the mod's tick", static_cast<unsigned long long>(m),
+               reinterpret_cast<void*>(ped), n, static_cast<unsigned long long>(caller), why.c_str());
+        return;
+    }
+    GtOut& o = g_gt_outs[static_cast<size_t>(hit)];
+    o.used = g_now;
+    uint64_t rec_token = 0;
+    const int fits = gt_fits_raw(o.look, token, &rec_token);
+    if (fits == 1) {  // ours is in: handed over in place of the game's
+        gt_hand(r, o.look);
+        gp->cur = hit;
+        if (gp->pend == hit)
+            gp->pend = -1;
+        ++g_gt_done;
+        ++gp->done;
+        sn->gate_at = g_now, sn->dofs_until = g_now + 3.0;
+        gt_say("the game dresses a changed person (model %016llx, ped %p) in its outfit %08x:%08x (%u pieces, asked from game+%llx) - given the look in its clothes instead (%zu pieces%s):%s",
+               static_cast<unsigned long long>(m), reinterpret_cast<void*>(ped), *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n,
+               static_cast<unsigned long long>(caller), want.size(), fresh ? ", new" : ", kept ready", gt_diff(game, want).c_str());
+        return;
+    }
+    if (fits == -2 || fits == 0 || fits == -3) {
+        ++g_gt_failed;
+        gp->cur = -1;
+        sn->defer = true;
+        gt_say("a changed person (model %016llx, ped %p): our outfit %s does not pass the dress routine's checks (%s) - left to the mod's tick", static_cast<unsigned long long>(m),
+               reinterpret_cast<void*>(ped), gt_hex(o.look, 12).c_str(), fits == 0 ? "no record" : fits == -2 ? "token" : "fault");
+        return;
+    }
+    // ours is still loading: on from the tick as soon as its files are in; till then they keep what they show (ours from
+    // before) when that still fits - never their own head for a moment where it can be helped
+    gp->pend = hit;
+    gp->pend_at = g_now;
+    sn->gate_at = g_now;
+    if (gp->cur >= 0 && gp->cur != hit && gt_fits_raw(g_gt_outs[static_cast<size_t>(gp->cur)].look, token, &rec_token) == 1) {
+        gt_hand(r, g_gt_outs[static_cast<size_t>(gp->cur)].look);
+        ++g_gt_done;
+        gt_say("the game dresses a changed person (model %016llx, ped %p) in its outfit %08x:%08x - kept in ours on them now while the new one (%zu pieces) loads",
+               static_cast<unsigned long long>(m), reinterpret_cast<void*>(ped), *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), want.size());
+        return;
+    }
+    gp->cur = -1;
+    ++g_gt_left;
+    gt_say("the game dresses a changed person (model %016llx, ped %p) in its outfit %08x:%08x (%u pieces) - ours (%zu pieces) follows when its files are in",
+           static_cast<unsigned long long>(m), reinterpret_cast<void*>(ped), *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, want.size());
+}
+void gt_person_body_safe(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token, uintptr_t ped)
+{
+    if (g_gt_inside)
+        return;
+    g_gt_inside = true;
+    try {
+        gt_person_body(r, look, caller, token, ped);
+    } catch (...) {
+        g_gt_faults.fetch_add(1);
+    }
+    g_gt_inside = false;
+}
 void gt_cb(GtRegs* r)
 {
     volatile bool locked = false;
@@ -1093,12 +1289,15 @@ void gt_cb(GtRegs* r)
         const uintptr_t me = real_player_ptr();
         if (!me)
             return;
-        bool copy = false;
+        bool copy = false, person = false;
         if (ped != me) {  // a copy of the played character (a shop's stand-in, a cutscene's copy): it is of the played one's model
             const uint32_t w = gt_who_of(ped);
-            if (!w || w != gt_who_of(me))
+            if (w && w == gt_who_of(me))
+                copy = true;
+            else if (pg_listed(ped))  // a changed person of the world (creator.inc)
+                person = true;
+            else
                 return;
-            copy = true;
         }
         uint8_t look[12];
         if (r->rdx < 0x10000 || !safe_read(r->rdx, look, 12))
@@ -1115,15 +1314,21 @@ void gt_cb(GtRegs* r)
                 if (copy) {
                     if (GtCopy* c = gt_copy_of(ped, false))
                         c->cur = gt_out_of_look(look);
+                } else if (person) {
+                    for (auto& x : g_gt_people)
+                        if (x.ptr == ped)
+                            x.cur = gt_out_of_look(look);
                 } else {
                     g_gt_cur = gt_out_of_look(look);
                     g_gt_own_at = g_now;
                 }
             } else {
-                if (g_gt_own.load() > 0 && !copy)
+                if (g_gt_own.load() > 0 && !copy && !person)
                     g_gt_own_far.store(true);  // the mod's own, from another thread: the tick forgets which outfit is on
                 if (copy && g_gt_own.load() == 0)
                     g_gt_copy_missed.store(ped);  // the game's, on a copy, unseen: the tick looks at that copy
+                if (person && g_gt_own.load() == 0)
+                    g_pg_missed.store(ped);  // the game's, on a changed person, unseen: the tick looks at them at once
                 g_gt_busy.fetch_add(1);  // the mod's tick runs now: its state may be half changed
             }
             return;
@@ -1133,6 +1338,10 @@ void gt_cb(GtRegs* r)
             if (copy) {
                 if (GtCopy* c = gt_copy_of(ped, false))
                     c->cur = gt_out_of_look(look);
+            } else if (person) {
+                for (auto& x : g_gt_people)
+                    if (x.ptr == ped)
+                        x.cur = gt_out_of_look(look);
             } else {
                 g_gt_cur = gt_out_of_look(look);
                 g_gt_own_at = g_now;
@@ -1145,6 +1354,8 @@ void gt_cb(GtRegs* r)
             g_gt_inside_tid.store(tid);
             if (copy)
                 gt_copy_body_safe(r, look, caller >= g_base ? caller - g_base : caller, token, ped);
+            else if (person)
+                gt_person_body_safe(r, look, caller >= g_base ? caller - g_base : caller, token, ped);
             else
                 gt_body_safe(r, look, caller >= g_base ? caller - g_base : caller, token);
             g_gt_inside_tid.store(0);
@@ -1373,6 +1584,54 @@ void gt_tick()
             ++i;
         }
     }
+    // changed people of the world: gone ones forgotten, ours put on them once its files are in
+    for (size_t i = 0; i < g_gt_people.size();) {
+        GtPerson& gp = g_gt_people[i];
+        bool keep = gt_ped_live(gp.ptr) && g_now - gp.seen < 900.0;
+        vise::NativeHandle g{};
+        if (keep) {
+            g = entity_guid(gp.ptr);  // a person in a used slot of the pool: safe to ask
+            keep = g.valid() && g.lo == gp.lo && exists(g);
+        }
+        if (!keep) {
+            g_gt_people.erase(g_gt_people.begin() + static_cast<long>(i));
+            continue;
+        }
+        if (gp.pend >= 0) {
+            const int pend = gp.pend;
+            const GtOut& o = g_gt_outs[static_cast<size_t>(pend)];
+            uint64_t tok = 0;
+            const int f = gt_fits_raw(o.look, 0, &tok);
+            const double waited = g_now - gp.pend_at;
+            const char* why_not = gt_person_why_not();
+            if (f == 1 && *why_not) {
+                if (waited > 5.0)
+                    gp.pend = -1;
+            } else if (f == 1) {
+                std::pair<uint64_t, uint64_t> req{};
+                memcpy(&req.first, o.look, 8);
+                uint32_t k = 0;
+                memcpy(&k, o.look + 8, 4);
+                req.second = k;
+                const size_t pieces = o.want.size();
+                gp.pend = -1;
+                const bool ok = apply_request(g, req);  // the gate sees it as the mod's own
+                if (ok) {
+                    gp.cur = pend;
+                    ++gp.done;
+                }
+                if (const auto it = g_pg_seen.find(gp.ptr); it != g_pg_seen.end())
+                    it->second.gate_at = g_now, it->second.dofs_until = g_now + 3.0;
+                gt_say("a changed person (model %016llx, ped %p): the look in its clothes (%zu pieces) was in after %.2f s - on them=%d", static_cast<unsigned long long>(gp.model),
+                       reinterpret_cast<void*>(gp.ptr), pieces, waited, ok);
+            } else if (f != -1 || waited > 5.0) {
+                gp.pend = -1;
+                if (const auto it = g_pg_seen.find(gp.ptr); it != g_pg_seen.end())
+                    it->second.defer = true;  // the tick dresses them
+            }
+        }
+        ++i;
+    }
     // Jason with a whole look: the person's model stays in memory, else the game refuses their pieces in our outfit
     if (g_who_played == PERSCHAR_JASON && ol_on() && g_ol.who == g_who_played)
         wd_hold_look(g_who_played);
@@ -1443,6 +1702,8 @@ void gt_shutdown()
     g_gt_outs.clear();
     g_gt_cur = g_gt_pend = -1;
     g_gt_copies.clear();
+    g_gt_people.clear();
+    g_pg_n.store(0);  // the gate's quick test finds nobody from here on
 }
 // panel/console: "gate" status; "gate test own" (Jason: his own look back as the game would - the gate must keep the
 // look); "gate test top" (a shop's top as the game would); "gate test back" (the game's outfit from before the test)
@@ -1456,22 +1717,34 @@ std::string gt_cmd(const std::vector<std::string>& w)
     char b[512];
     if (w.size() < 2) {
         const auto it = g_gt_game.find(g_who_played);
-        snprintf(b, sizeof b, "dress gate %s; %u given the look, %u left, %u failed, %u while the tick ran, %u faults, %u own, %u calls; game outfit known: %s (%zu pieces, %s); copies of the played one known: %zu",
+        snprintf(b, sizeof b, "dress gate %s; %u given the look, %u left, %u failed, %u while the tick ran, %u faults, %u own, %u calls; game outfit known: %s (%zu pieces, %s); copies of the played one known: %zu; changed people dressed: %zu",
                  g_gt_on ? "on" : "off", g_gt_done, g_gt_left, g_gt_failed, g_gt_busy.load(), g_gt_faults.load(), g_gt_own_seen.load(), g_gt_calls.load(),
                  it == g_gt_game.end() ? "no" : "yes", it == g_gt_game.end() ? size_t(0) : it->second.pieces.size(),
-                 it == g_gt_game.end() ? "-" : it->second.from_game ? "from the game" : "read off the body", g_gt_copies.size());
+                 it == g_gt_game.end() ? "-" : it->second.from_game ? "from the game" : "read off the body", g_gt_copies.size(), g_gt_people.size());
         return b;
     }
     if (w[1] == "test" && w.size() > 2) {
-        g_gt_test_want = w[2] == "own" ? 1 : w[2] == "top" ? 2 : w[2] == "back" ? 3 : w[2] == "pants" ? 4 : 0;
-        return g_gt_test_want ? "gate test: next tick" : "gate test own|top|pants|back";
+        g_gt_test_want = w[2] == "own" ? 1 : w[2] == "top" ? 2 : w[2] == "back" ? 3 : w[2] == "pants" ? 4 : w[2] == "person" ? 5 : 0;
+        return g_gt_test_want ? "gate test: next tick" : "gate test own|top|pants|back|person";
     }
-    return "gate | gate test own|top|back";
+    return "gate | gate test own|top|back|person";
 }
 // The test put-ons, inside the tick but counted as the game's own (the gate works on them as on a shop's).
+// "gate test person": a changed person of the world dressed by the game in their own outfit, as a cutscene does - the
+// gate must give them the chosen look in those clothes (their own head and body never go on)
+WdPut g_gt_put_p;
+vise::NativeHandle g_gt_test_ph{};
 void gt_test_tick()
 {
     const auto me = real_player_ped();
+    if (g_gt_put_p.st == 1) {
+        g_gt_test = true;
+        const int r = g_gt_put_p.poll(g_gt_test_ph);
+        g_gt_test = false;
+        if (r)
+            logf("gate test person: put on as the game=%d", r > 0);
+        return;
+    }
     if (g_gt_put.st == 1) {
         g_gt_test = true;
         const int r = g_gt_put.poll(me);
@@ -1486,6 +1759,42 @@ void gt_test_tick()
     g_gt_test_want = 0;
     if (!me.valid() || g_cc.open)
         return;
+    if (t == 5) {
+        // the nearest changed person with a look whom the tick has checked: their own outfit as read before (their record)
+        const vise::Vec3 pc = coords_of(me);
+        float best = 1e9f;
+        uintptr_t bp = 0;
+        vise::NativeHandle bh{};
+        uint64_t bm = 0;
+        for (const auto& [p, sn] : g_pg_seen) {
+            if (sn.ok <= 0 || !sn.look || !gt_ped_live(p))
+                continue;
+            const vise::NativeHandle h = entity_guid(p);
+            if (!h.valid() || h.lo != sn.lo || !exists(h))
+                continue;
+            const vise::Vec3 c = coords_of(h);
+            const float d = std::sqrt((c.x - pc.x) * (c.x - pc.x) + (c.y - pc.y) * (c.y - pc.y) + (c.z - pc.z) * (c.z - pc.z));
+            uintptr_t arch = 0;
+            uint64_t m = 0;
+            if (d < best && rd(p + 0x20, arch) && rd(arch + 0x60, m))
+                best = d, bp = p, bh = h, bm = m;
+        }
+        PersonRead pr;
+        std::string why;
+        if (!bp || !person_load(bm, pr, &why) || pr.items.size() < 3) {
+            logf("gate test person: %s", !bp ? "no changed person with a look in the world" : ("their own outfit is not on record: " + why).c_str());
+            return;
+        }
+        std::string refused;
+        g_gt_test_last = pr.items;
+        g_gt_test = true;
+        const bool ok = g_gt_put_p.ask(pr.items, &refused);
+        g_gt_test = false;
+        g_gt_test_ph = bh;
+        logf("gate test person: model %016llx (ped %p, %.1f m away) - their own %zu pieces asked as the game would=%d %s", static_cast<unsigned long long>(bm),
+             reinterpret_cast<void*>(bp), best, pr.items.size(), ok, refused.c_str());
+        return;
+    }
     const auto cur = capture(me);
     std::vector<Item> v;
     const auto it = g_gt_game.find(g_who_played);
