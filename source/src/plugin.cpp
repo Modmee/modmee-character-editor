@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.24.1-test1"
+#define CORE_VERSION "0.25.0-test1"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -302,6 +302,7 @@ bool g_load_now = false;
 double g_load_asked = -1, g_load_since = 0;
 uint32_t g_load_over_gen = 0;  // one more each time a loading or black screen ends (sleep, a cut, a save loaded)
 bool g_load_screen = false;    // the loading screen itself is up (not only a fade): dressgate.inc leaves the game's outfits then
+bool g_load_black = false;     // the screen is black or the loading screen is up (more than a fade beginning)
 bool in_load()
 {
     if (g_load_asked == g_now)
@@ -316,6 +317,7 @@ bool in_load()
     const bool fading = ask(0x184772FFFD0C6410ULL); // IS_SCREEN_FADING_OUT
     const bool v = scr || out || fading;
     g_load_screen = scr;
+    g_load_black = scr || out;
     if (v != g_load_now) {
         if (v)
             g_load_since = g_now, logf("load: the game is loading or the screen is black (loading screen %d, faded out %d, fading out %d) - the mod touches nothing", scr, out, fading);
@@ -1221,6 +1223,7 @@ struct Config {
     bool pad = true;              // the editor works with a pad (creator.inc cc_pad_*)
     std::string pad_open = "RB+RIGHT";  // the pad buttons that open and close the editor together ("off": none)
     bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
+    bool body_swap = true;        // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it)
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
@@ -1355,6 +1358,7 @@ void load_cfg(bool force)
         else if (k == "pad") c.pad = on;
         else if (k == "pad_open") c.pad_open = v;
         else if (k == "dress_gate") c.dress_gate = on;
+        else if (k == "body_swap") c.body_swap = on;
         else if (k == "stock") {
             c.stock.clear();
             each_token(v, [&](const std::string& t) { c.stock.insert(static_cast<uint32_t>(parse_hex(t))); });
@@ -1993,6 +1997,7 @@ float g_other_size = 0;      // the own size of a story character other than Luc
 uintptr_t g_other_frame_ped = 0;  // his ped while the creator's size is held on it
 float g_other_want = 0;
 uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
+bool g_bs_on = false;  // bodyswap.inc: the played one is on the body of their look's person now (the parts that work on the played character hold still)
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
 double g_frame_check_at = 0;
 bool wr_float(uintptr_t a, float v)
@@ -3331,6 +3336,7 @@ void menu_shutdown()
 #include "creator.inc"
 #include "skin.inc"
 #include "dressgate.inc"
+#include "bodyswap.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
     // dressgate.inc: the tick holds the dress gate's lock while it runs - the gate never reads the mod's state while a
@@ -3412,6 +3418,9 @@ void VISE_CALL on_tick(void*, double dt)
         return;
     }
 
+    // bodyswap.inc: the other body for a look of the other sex. It runs before the loading check below: the controls go
+    // back to the story body as a fade begins (nothing is touched once the screen is black or the loading screen is up).
+    const bool bs_hold = bs_tick(!in_load() ? 0 : g_load_black ? 2 : 1);
     // While the game loads (black screen, loading screen) it takes the world and Lucia apart: touch nothing then.
     // 12-07/08: two of three loads that never ended had a body-shape write as the mod's last act.
     if (in_load()) {
@@ -3425,6 +3434,10 @@ void VISE_CALL on_tick(void*, double dt)
 
     gt_tick();       // the dress gate: the game's own outfits for the played one get the look and the set first
     gt_test_tick();  // its test put-ons ("gate test ...")
+    if (bs_hold) {
+        cc_tick();  // the editor's keys (the story body takes the controls back first) and the people of the world; its parts for the played one hold still
+        return;
+    }
     become_tick();
     cc_tick();
     ol_tick();  // Jason: a person's whole look

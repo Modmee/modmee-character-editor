@@ -3528,8 +3528,12 @@ void pe_look_pick(int i)
 uintptr_t cc_doll_ptr();
 vise::NativeHandle cc_doll_handle();
 vise::NativeHandle cc_doll_any();
+bool bs_editor_wait();                          // bodyswap.inc
+bool bs_is_body(const vise::NativeHandle& h);  // bodyswap.inc: the other body of the played one (never a person of the world)
 bool cc_doll_is(const vise::NativeHandle& h)  // the editor's copy, also in the moment before it is set up
 {
+    if (bs_is_body(h))
+        return true;
     const vise::NativeHandle d = cc_doll_any();
     return d.valid() && h.lo == d.lo && h.hi == d.hi;
 }
@@ -5882,6 +5886,8 @@ void cc_publish()
 }
 void cc_toggle()
 {
+    if (!g_cc.open && bs_editor_wait())
+        return;  // bodyswap.inc: the story character's own body takes the controls back first; the editor opens then
     if (g_cc.open) {
         cc_cmp(false);
         cc_cam_close();
@@ -6470,6 +6476,8 @@ void cc_gone_tick()
 // second because the game dries it off; back to dry once when the slider goes to 0.
 void cc_wet_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
     static double next = 0;
     static int was = 0;
     if (g_now < next || in_load())

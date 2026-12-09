@@ -513,6 +513,8 @@ void fs_bind(bool say)
 }
 void fs_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
     fs_mesh_tick();
     static uintptr_t last_skel = 0;
     static double next_look = 0;

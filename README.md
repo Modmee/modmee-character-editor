@@ -26,7 +26,15 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
-> **Test build 0.24.1-test1 (branch `testing`), not a release.** New in this one: a person of the world you changed
+> **Test build 0.25.0-test1 (branch `testing`), not a release.** New in this one: a whole look of the other sex (a
+> woman's look on Jason, a man's on Lucia) plays on that person's own body, so hair, nails and clothes fit instead of
+> floating off the wrong skeleton. Your character's own body waits hidden where you stood and takes over again for
+> cutscenes, loading screens, the editor and the weapon wheel (the weapons stay with it). Tested on one save as Jason
+> in a woman's look: walking, the phone, getting in and out of a car, the pause menu, the weapon wheel and saves.
+> Not tested yet: driving, fights, shops, missions and story cutscenes on the other body, and Lucia with a man's
+> look. `body_swap=0` in `modmee.ini` switches it off.
+>
+> From 0.24.1-test1: a person of the world you changed
 > keeps the new look in every outfit the game gives them (a cutscene's, a mission's, a change of clothes): the
 > chosen person's face, hair, skin and body, in the game's clothes, with your wardrobe picks on top. Before, the
 > game's next outfit brought their own head back. Not seen in a story cutscene yet.
@@ -56,6 +64,7 @@
 | **Skin tone and wet skin** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. A second slider makes the skin wet. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. Jaw, chin, cheeks, nose and lips reshape the face itself (up close: at a distance the game draws a simpler head without the change). |
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
+| **The other sex on their own body** | A woman's whole look on Jason, or a man's on Lucia, plays on that person's own body: hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
 | **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
@@ -236,6 +245,13 @@ restart the character is dressed. It works on the played adult character only.
   changes. Clothes stay Lucia's own: wardrobe, shops and saves work as for any played character. The menu switch "Wear their clothes too" (off by default) holds the person's clothes on her instead; the wardrobe cannot change them while it is on.
 - If a person cannot be put on (refused, or the model does not load), the character goes back to
   Lucia's own look.
+- **A look of the other sex** (a woman's on Jason, a man's on Lucia) plays on that person's own body: once you
+  stand still on foot for 2 seconds, the game hands you a body of that person in their look, and your
+  character's own body waits hidden where you stood. Your own body takes over again, where you are, for
+  cutscenes, loading screens, the editor (F5), the game's own character switch and an arrest, and when you
+  reach for a weapon (the weapon wheel or aiming): the weapons stay with it. The other body comes back once you
+  stand still for 2 seconds again with no weapon in hand. Health goes over and back; if the other body dies,
+  your character takes the death. `body_swap=0` keeps every look on your character's own body.
 - **With a person's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
   stay.** Lucia's stock hair means "no choice made" and shows the person's hair; any other hair style
   you pick replaces it, and a piece of the person's steps aside only for a piece of the same kind.
@@ -324,6 +340,7 @@ always agree.
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
+| `body_swap` | 1 (the default): a whole look of the other sex plays on that person's own body (see Whole looks). 0 keeps it on your character's own body, as before 0.25.0. |
 | `pad` | 1 (the default): the editor works with a controller. 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
@@ -362,6 +379,13 @@ always agree.
 - New in 0.24.1 (test build): changed people of the world keep their look in every outfit the game gives them.
   Not yet seen in a story cutscene. `dress_gate=0` switches the outfit hook off; the mod's once-a-second check
   stays and puts the look back (at most 4 times a minute a person).
+- New in 0.25.0 (test build): the other body for a look of the other sex. Tested on one save as Jason in a woman's
+  look: walking, running, the phone, getting in and out of a car, the pause menu, the weapon wheel, the editor
+  and saves (a save made on the other body loads as Jason, with his own body, clothes, weapons and health). Not
+  tested yet: driving, fights, shops and the game's wardrobe, missions and story cutscenes on the other body,
+  and Lucia with a man's look. While your own body has the controls (a few seconds after the weapon wheel or the
+  editor, or in a vehicle until you get out), it shows the look on your own body. Shops and the game's wardrobe
+  may dress the other body in your character's clothes. `body_swap=0` switches it off.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

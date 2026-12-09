@@ -939,8 +939,11 @@ bool gt_ped_live(uintptr_t ped)
     return rd(raw.slots + (ped - raw.storage) / raw.stride * 4, st) && (st & raw.mask) == raw.mask;
 }
 // One of the mod's own copies (the editor's, one it let go of, the stand-in it edits): never dressed by the gate.
+bool bs_is_body_ptr(uintptr_t ped);  // bodyswap.inc
 bool gt_copy_skip(uintptr_t ped)
 {
+    if (bs_is_body_ptr(ped))
+        return true;  // the played one's other body (bodyswap.inc): its own person's look, never the gate's
     if (g_editor_peds.count(ped) || g_wself_peds.count(ped) || (g_subj.on && ped == g_subj.ptr) || ped == g_doll_leaving)
         return true;
     if (!gt_ped_live(ped))
@@ -1644,7 +1647,7 @@ void gt_tick()
         load_seen = g_load_over_gen;
         const auto it = g_gt_game.find(who);
         const bool none = it == g_gt_game.end();
-        if (who && !g_cc.open && !g_subj.on && (none || (fresh_load && it->second.at < g_load_since))) {
+        if (who && !g_cc.open && !g_subj.on && (none || (fresh_load && it->second.at < g_load_since)) && gt_who_of(real_player_ptr()) == who) {
             const auto me = player_ped();
             if (me.valid()) {
                 auto cur = capture(me);

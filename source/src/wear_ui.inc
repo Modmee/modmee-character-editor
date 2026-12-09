@@ -498,6 +498,8 @@ void wd_copy_tick(CcDoll& d)
 WdPut g_wd_keep;
 void wd_keep_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
     static double next = 0, fail_at = 0;
     static int fails = 0;  // put on (or asked) without the set showing afterwards
     static std::map<uint32_t, double> fresh_since;  // a new piece of a picked kind: since when it is worn

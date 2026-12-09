@@ -363,6 +363,8 @@ void cf_bind(bool say)
 }
 void cf_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
     static uintptr_t last_skel = 0;
     static int last_slots = 0;
     static double next_look = 0;

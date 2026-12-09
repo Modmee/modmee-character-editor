@@ -1004,6 +1004,8 @@ void jg_bind(bool say)
 }
 void jg_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
     hl_tick();
     hl_ev_tick();
     static uintptr_t last_skel = 0;
