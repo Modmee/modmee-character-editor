@@ -19,6 +19,10 @@ The names of the game's body controls (the labels of the body sliders) come from
 holdmysocks (`crates/sixng-core/src/bodyshape.rs`, GPL-3.0), the library behind **OpenVI** by
 TheoBIET (GPL-3.0).
 
+The skin tone slider rests on **SixNG** too: its reading of the game's skin overlay data
+(`crates/sixng-core/src/skinoverlay.rs` and its tool for the game's data files, GPL-3.0) showed how the
+game's overlay presets, layers and materials are laid out and how the skin shader uses them.
+
 Licence of this mod: GPL-3.0-or-later (see `LICENSE`). The full source is in `source/`.
 
 This package contains no game files, no game audio and no game animations.

@@ -13,25 +13,9 @@
 <p align="center">
   <b>An in-game character editor for GTA VI.</b><br>
   Press <kbd>F5</kbd> and reshape the character you play: body sliders with the game's own names,<br>
-  size, bounce, clothes fit, the game's own hair, makeup, tattoos, clothes and jewellery,<br>
+  size, bounce, clothes fit, skin tone, the game's own hair, makeup, tattoos, clothes and jewellery,<br>
   or the whole look of another adult of the game. People of the world too.
 </p>
-
-> [!WARNING]
-> **Test build 0.23.0-test3 (branch `testing`), not a release.** New: the wardrobe (over 6,000 of the
-> game's own hair styles, beards, makeup, tattoos, clothes and jewellery), editing the people of the world,
-> and the full-screen editor view. Fixed since test1: the character stays in focus in the editor view (the
-> game's idle camera no longer changes the focus), typing in the wardrobe search boxes works, the
-> panel's scroll bar can be dragged, wardrobe changes are on the character in the world as soon as the
-> editor closes (it could take half a minute), a whole look the game takes off goes back on within a
-> couple of seconds (tested after a restart of the game; in bed and at the game's wardrobe not tested
-> yet), picking the same look again puts it on anew, the editor lamps no longer flicker (they now go into
-> every frame the game draws, also when it draws faster than the mod is called), and the editor's copy is
-> dressed once per change instead of three times. It may still have bugs. To try it: download
-> [this branch as a zip](https://github.com/Modmee/modmee-character-editor/archive/refs/heads/testing.zip),
-> unpack it, and copy everything in its `plugins` folder into VISE's `plugins` folder, as under
-> [Install](#install). Attach `modmee.log` to any report. The stable version is the
-> [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest).
 
 <p align="center">
   <a href="#install">Install</a> ·
@@ -55,6 +39,7 @@
 | **It sticks** | What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
 | **Full-screen view** | <kbd>F5</kbd> turns the camera onto the character, with Face, Upper body and Whole body views and its own lamps. |
+| **Skin tone** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
 | **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. Undo, redo and a before/after button on every page. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
@@ -132,7 +117,7 @@ the wardrobe, the body, fit, saving.
 | **5 Tattoos** | Tattoos (they stack). |
 | **6 Clothes** | Tops, shirts, hoodies, jackets, dresses, trousers, shorts, skirts, swimwear, shoes, socks, gloves, bags and more. |
 | **7 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
-| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
+| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **9 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
 | **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
@@ -242,9 +227,22 @@ restart the character is dressed. It works on the played adult character only.
 
 Click **Any person** at the top of the panel, then pick someone from the list (or the adult standing
 nearest to you). They are edited on a copy of them: **Their look** (another adult's whole look),
-the five wardrobe pages and the body sliders. **Save** puts it on every one of that person standing in
+the five wardrobe pages, the body sliders and the skin tone. **Save** puts it on every one of that person standing in
 the world, whenever they are there; their own look again takes it back. Only adults are offered, and
 everyone is checked before anything is changed.
+
+</details>
+
+<details>
+<summary><b>Skin tone: how it works</b></summary>
+
+- The game shades skin with its own overlay layers (the ones it uses for blush and tan). The slider adds
+  one such layer without a mask over the face, the body, the arms and the hands, at the strength you set:
+  right is darker, left is lighter, the middle is the character as the game made them.
+- It is kept as a `skin` line in the character's file (and in a saved person's `modmee_npc_` file), put
+  on as soon as the game is loaded, and put back whenever the game builds the character's look anew
+  (clothes, a whole look, a reload).
+- Hair, beards and eyebrows are not changed.
 
 </details>
 
@@ -319,9 +317,10 @@ always agree.
   Both people go through the adults-only check; if either is refused, or the game does not take the mix,
   Lucia's own look comes back. Saved characters remember the head.
 - Some body controls are still unnamed (see the page "More sliders").
-- Test build: the wardrobe, people of the world and the full-screen view are new. A mission outfit that
-  stays on for a few seconds while you have control can be taken for a shop pick; pick the kind again
-  to fix it.
+- New in 0.23.0: the wardrobe, people of the world, the full-screen view and the skin tone. A mission
+  outfit that stays on for a few seconds while you have control can be taken for a shop pick; pick the
+  kind again to fix it.
+- Known issue in 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces the person's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.

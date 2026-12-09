@@ -49,6 +49,7 @@ double g_cc_save_at = 0;
 
 constexpr uint32_t PERSCHAR_JASON = 0x072B3FF4u;  // joaat32("player_jason")
 uint32_t g_cc_who = 0;  // whose choices are loaded: every story character has their own file
+int g_cc_skin = 0;      // skin tone: -100 lighter .. 100 darker, 0 as the game made them (skin.inc puts it on)
 std::filesystem::path cc_char_file()
 {
     if (!g_cc_who || g_cc_who == PERSCHAR_LUCIA)
@@ -101,6 +102,8 @@ void cc_save_to(const std::filesystem::path& file, bool slot)
                 fprintf(f, "headfrom %s\n", cc_head_name().c_str());  // and the person its head comes from
         }
         fprintf(f, "size %.4f\n", g_cc_size);
+        if (g_cc_skin)
+            fprintf(f, "skin %d\n", g_cc_skin);
         if (g_cc_head)
             fprintf(f, "head %08x\n", g_cc_head);
         for (auto& [id, v] : g_cc_over)
@@ -129,6 +132,7 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
     g_wear = {};
     g_cc_over.clear();
     g_cc_size = 0;
+    g_cc_skin = 0;
     g_cc_head = 0;
     for (int c = 0; c < FS_N; ++c)
         g_fs_v[c] = 0;
@@ -162,6 +166,8 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
                 for (int c = 0; c < CF_N; ++c)
                     if (std::isfinite(v) && !strcmp(key, CF_CTLS[c].key))
                         g_cf_v[c] = std::clamp(v, CF_CTLS[c].lo, FIT_HI);
+            } else if (int sv = 0; sscanf(line, "skin %d", &sv) == 1) {
+                g_cc_skin = std::clamp(sv, -100, 100);
             } else if (sscanf(line, "head %x", &id) == 1)
                 g_cc_head = std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), id) ? id : 0;  // adult heads only
             else if (sscanf(line, "size %f", &v) == 1)
@@ -170,7 +176,8 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
                 g_cc_over[id] = std::clamp(v, CC_MIN_CTL, CC_MAX_CTL);
         }
         fclose(f);
-        logf("creator: %zu body sliders, size %.3f and %zu wardrobe kinds read from %ls", g_cc_over.size(), g_cc_size, g_wear.kinds.size(), file.filename().c_str());
+        logf("creator: %zu body sliders, size %.3f, skin tone %d %% and %zu wardrobe kinds read from %ls", g_cc_over.size(), g_cc_size, g_cc_skin, g_wear.kinds.size(),
+             file.filename().c_str());
     } else
         logf("creator: no %ls yet - this character starts with the game's own look", file.filename().c_str());
 }
@@ -1470,10 +1477,10 @@ enum CcPage { P_BODY = -1, P_PEOPLE = -2, P_FACE = -3, P_EXTRA = -4, P_SAVED = -
 bool cc_is_wd(int pg) { return pg <= P_WD && pg > P_WD - WD_NPAGES; }
 int cc_wd_index(int pg) { return P_WD - pg; }
 enum CcAct {
-    A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE,  // sliders
+    A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE, A_SKIN,  // sliders
     A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH, A_NPC, A_NPC_NEAR,
-    A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK,  // a person of the world in the editor: sliders, Save, Reset, their look
+    A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK, A_PE_SKIN,  // a person of the world in the editor: sliders, Save, Reset, their look
     A_WD_KIND, A_WD_PIECE, A_WD_NONE, A_WD_OWN, A_WD_RESET  // the wardrobe pages (wear_ui.inc)
 };
 struct CcState {
@@ -1644,6 +1651,7 @@ std::vector<const CcCtl*> cc_page_ctls()
 // ---- undo, redo and "before": everything the sliders hold, as one value --------------------------
 struct CcSnap {
     float size = 0;
+    int skin = 0;
     std::unordered_map<uint32_t, float> over;
     std::vector<float> fs, jg, cf, gn;
 };
@@ -1651,6 +1659,7 @@ CcSnap cc_snap_take()
 {
     CcSnap s;
     s.size = g_cc_size;
+    s.skin = g_cc_skin;
     s.over = g_cc_over;
     s.fs.assign(g_fs_v, g_fs_v + FS_N);
     s.jg.assign(g_jg_v, g_jg_v + JG_N);
@@ -1670,6 +1679,7 @@ void cc_snap_put(const CcSnap& s, bool save)
 {
     g_cc_over = s.over;
     g_cc_size = s.size;
+    g_cc_skin = s.skin;
     for (int c = 0; c < FS_N && c < static_cast<int>(s.fs.size()); ++c)
         g_fs_v[c] = s.fs[c];
     g_fs_dirty = true;
@@ -1750,6 +1760,7 @@ struct PeSession {
     std::unordered_map<uint32_t, float> base_of;
     float own = 0;                            // their own size
     float size = 0;                           // the size chosen (0: their own)
+    int skin = 0;                             // skin tone chosen: -100 lighter .. 100 darker (0: their own)
     std::unordered_map<uint32_t, float> over;  // the sliders moved: control -> value
     std::unordered_set<uint32_t> back;         // sliders put back: their own value is written once more
     std::unordered_map<uint32_t, std::pair<int, double>> fights;
@@ -2569,6 +2580,7 @@ bool g_npc_browse = false;  // the list of everyone is open to pick a person of 
 struct NpcEdit {
     uint64_t model = 0;
     float size = 0;
+    int skin = 0;  // skin tone (skin.inc puts it on everyone of this model)
     std::vector<std::pair<uint32_t, float>> ctl;
     uint64_t look = 0;  // whose look they wear in the world (0: their own); taken from that person's record when loaded
     std::vector<Item> look_items;
@@ -2725,6 +2737,8 @@ bool npc_read(const std::filesystem::path& f, NpcEdit& e)
             e.look = m;
         else if (sscanf(line, "size %f", &v) == 1)
             e.size = v > 0 ? std::clamp(v, CC_MIN_SIZE, CC_MAX_SIZE) : 0;
+        else if (int sv = 0; sscanf(line, "skin %d", &sv) == 1)
+            e.skin = std::clamp(sv, -100, 100);
         else if (sscanf(line, "ctl %x %f", &id, &v) == 2 && std::isfinite(v) && e.ctl.size() < 2000)
             e.ctl.emplace_back(id, v);
     }
@@ -2797,6 +2811,7 @@ void pe_begin()
             for (const auto& [id, v] : e.ctl)
                 g_pe.over[id] = v;
             g_pe.size = e.size;
+            g_pe.skin = e.skin;
             g_pe.wear = e.wear;
             g_pe.saved = true;
             if (e.look && !e.look_items.empty()) {
@@ -2834,6 +2849,7 @@ bool pe_save()
     NpcEdit e;
     e.model = s.model;
     e.size = s.size > s.own + 0.002f ? std::clamp(s.size, std::max(s.own, CC_MIN_SIZE), CC_MAX_SIZE) : 0.f;
+    e.skin = std::clamp(s.skin, -100, 100);
     for (const auto& [id, v] : s.over)
         if (pe_offered(id) && std::isfinite(v) && std::fabs(v - pe_base_val(id)) > 2e-3f)
             e.ctl.emplace_back(id, v);
@@ -2876,7 +2892,7 @@ bool pe_save()
     }
     g_npc_edits.erase(std::remove_if(g_npc_edits.begin(), g_npc_edits.end(), [&](const NpcEdit& x) { return x.model == e.model; }), g_npc_edits.end());
     s.dirty = false;
-    if (e.ctl.empty() && e.size <= 0 && !e.look && e.wear.empty()) {
+    if (e.ctl.empty() && e.size <= 0 && !e.skin && !e.look && e.wear.empty()) {
         DeleteFileW(npc_file(e.model).c_str());
         s.saved = false;
         g_cc_note = "Saved: " + s.label + " is as the game made them again.";
@@ -2888,6 +2904,8 @@ bool pe_save()
         fprintf(f, "model %016llx\nlabel %s\nsize %.4f\n", static_cast<unsigned long long>(e.model), s.label.c_str(), e.size);
         if (e.look)
             fprintf(f, "look %016llx\n", static_cast<unsigned long long>(e.look));
+        if (e.skin)
+            fprintf(f, "skin %d\n", e.skin);
         for (const auto& [id, v] : e.ctl)
             fprintf(f, "ctl %08x %.6f\n", id, v);
         wd_write(f, e.wear);
@@ -2903,8 +2921,9 @@ bool pe_save()
     g_npc_edits.push_back(e);
     s.saved = true;
     g_cc_note = "Saved: every " + s.label + " in the world gets this" + (e.look ? " - the look of " + s.look_label + " and the body." : " body.");
-    logf("person edit: %s saved (model %016llx) - look %016llx, %zu body controls, size %.3f and %zu wardrobe kinds for everyone of this model in the world", s.label.c_str(),
-         static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), e.ctl.size(), e.size, e.wear.kinds.size());
+    logf("person edit: %s saved (model %016llx) - look %016llx, %zu body controls, size %.3f, skin tone %d %% and %zu wardrobe kinds for everyone of this model in"
+         " the world", s.label.c_str(), static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), e.ctl.size(), e.size, e.skin,
+         e.wear.kinds.size());
     return true;
 }
 void pe_reset()
@@ -2916,6 +2935,7 @@ void pe_reset()
         s.back.insert(id);
     s.over.clear();
     s.size = 0;
+    s.skin = 0;
     if (s.look) {
         for (const auto& [id, v] : s.look_dofs)
             s.back.insert(id);
@@ -2937,6 +2957,9 @@ void pe_set_row(int act, int c, bool have_frac, float frac, int step, bool reset
         float nv = reset ? 0.f : have_frac ? lo + frac * (hi - lo) : cur + step * 0.005f;
         nv = std::round(nv * 1000.f) / 1000.f;
         s.size = nv <= s.own + 0.0015f ? 0.f : std::clamp(nv, lo, hi);
+    } else if (act == A_PE_SKIN) {
+        const int nv = reset ? 0 : have_frac ? static_cast<int>(std::lround(-100.f + frac * 200.f)) : s.skin + step * 5;
+        s.skin = std::clamp(nv, -100, 100);
     } else if (act == A_PE_CTL) {
         if (c < 0 || c >= static_cast<int>(g_cc_ctls.size()))
             return;
@@ -4964,6 +4987,14 @@ void cc_row_slider(CcView& v, const std::string& text, const std::string& value,
     r.act = act, r.arg = arg;
     v.rows.push_back(r);
 }
+// the skin tone slider: -100 lighter .. 100 darker, 0 in the middle (as the game made them)
+void cc_row_skin(CcView& v, int val, int act, const char* own)
+{
+    char b[40];
+    if (val)
+        snprintf(b, sizeof b, "%s %d %%", val > 0 ? "darker" : "lighter", std::abs(val));
+    cc_row_slider(v, "Skin tone", val ? b : own, static_cast<float>(val), -100.f, 100.f, 0.f, val != 0, act, 0);
+}
 void cc_row(CcView& v, int kind, const std::string& text, int act = A_NONE, int arg = 0, const std::string& value = {}, bool on = false)
 {
     CcRow r;
@@ -5024,10 +5055,10 @@ void cc_build(CcView& v)
             ch = g_pe.look != 0;
         } else if (pg == P_BODY && g_pe.on) {
             name = std::to_string(++step) + "  Body";
-            ch = g_pe.size > 0 || !g_pe.over.empty();
+            ch = g_pe.size > 0 || g_pe.skin != 0 || !g_pe.over.empty();
         } else if (pg == P_BODY) {
             name = std::to_string(++step) + "  Body";
-            ch = g_cc_size > 0;
+            ch = g_cc_size > 0 || g_cc_skin != 0;
         } else if (cc_is_wd(pg)) {
             const WdPage& P = WD_PAGES[cc_wd_index(pg)];
             name = std::to_string(++step) + "  " + P.tab;
@@ -5170,6 +5201,7 @@ void cc_build(CcView& v)
             const float lo = std::max(g_pe.own, CC_MIN_SIZE), now = g_pe.size > 0 ? g_pe.size : g_pe.own;
             snprintf(b, sizeof b, "%.3f", now);
             cc_row_slider(v, "Height and build", g_pe.size > 0 ? b : "their own", std::max(now, lo), lo, CC_MAX_SIZE, lo, g_pe.size > 0, A_PE_SIZE, 0);
+            cc_row_skin(v, g_pe.skin, A_PE_SKIN, "their own");
             cc_row(v, 4, "Part by part: the pages after 'Body' at the top.");
             cc_row(v, 0, "Put " + g_pe.label + " back as the game made them", A_PE_RESET);
         }
@@ -5185,6 +5217,7 @@ void cc_build(CcView& v)
                 cc_row_slider(v, a == A_FAT ? "Body fat (all parts together)" : "Muscle (all parts together)", std::fabs(m) < 0.005f ? "as is" : b, std::clamp(m, lo, hi), lo, hi, 0,
                               std::fabs(m) >= 0.005f, a, 0);
             }
+        cc_row_skin(v, g_cc_skin, A_SKIN, "as the game made them");
         if (g_cc_ctls.empty())
             cc_row(v, 4, "No slider list found: the modmee_controls_default files belong next to the mod.");
         else {
@@ -5352,6 +5385,7 @@ void cc_reset_body()
         if (c.group != CC_UNNAMED && g_cc_over.erase(c.id))
             g_cc_retry.insert(c.id);
     g_cc_size = 0;
+    g_cc_skin = 0;
     cc_touch();
     g_cc_note = "The body is back at the base look (Undo brings it back).";
 }
@@ -5375,7 +5409,7 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
 {
     if (r.kind != 1 || g_cc.cmp)
         return;
-    if (r.act == A_PE_SIZE || r.act == A_PE_CTL) {  // a person of the world: their own record, not the played character's
+    if (r.act == A_PE_SIZE || r.act == A_PE_CTL || r.act == A_PE_SKIN) {  // a person of the world: their own record, not the played character's
         pe_set_row(r.act, r.arg, have_frac, frac, step, reset);
         return;
     }
@@ -5421,6 +5455,11 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
             g_cc_size = std::clamp(std::round(nv * 1000.f) / 1000.f, cc_other() ? std::max(cc_size_base(), CC_MIN_SIZE) : CC_MIN_SIZE, CC_MAX_SIZE);  // never below Lucia's own size, and never below the character's own
         }
         break;
+    case A_SKIN: {
+        const int nv = reset ? 0 : have_frac ? static_cast<int>(std::lround(-100.f + frac * 200.f)) : g_cc_skin + step * 5;
+        g_cc_skin = std::clamp(nv, -100, 100);
+        break;
+    }
     case A_FAT:
     case A_MUSCLE: {
         const float lo = CC_MACRO_LO[r.act - A_FAT], hi = CC_MACRO_HI[r.act - A_FAT];

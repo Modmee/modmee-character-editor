@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.23.0-test3"
+#define CORE_VERSION "0.23.0"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -3224,6 +3224,7 @@ void menu_shutdown()
 #include "fit.inc"
 #include "other_look.inc"
 #include "creator.inc"
+#include "skin.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
     if (dt > 0 && dt < 5)
@@ -3311,6 +3312,7 @@ void VISE_CALL on_tick(void*, double dt)
     become_tick();
     cc_tick();
     ol_tick();  // Jason: a person's whole look
+    sk_tick();  // skin tone: the played character's and the saved people's
 
     // Hold the person's body every frame: the game writes its own values back when clothes change.
     if (g_shape_hold && g_cfg.shape && g_shape_ok) {
@@ -4145,6 +4147,7 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 
 extern "C" __declspec(dllexport) void core_shutdown()
 {
+    sk_shutdown();  // first: no game thread may be in our sorter callback when this DLL goes
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();
     menu_shutdown();
