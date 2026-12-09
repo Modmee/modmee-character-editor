@@ -13,7 +13,8 @@
 <p align="center">
   <b>An in-game character editor for GTA VI.</b><br>
   Press <kbd>F5</kbd> and reshape the character you play: body sliders with the game's own names,<br>
-  size, bounce, clothes fit, or the whole look of another adult of the game.
+  size, bounce, clothes fit, skin tone, the game's own hair, makeup, tattoos, clothes and jewellery,<br>
+  or the whole look of another adult of the game. People of the world too.
 </p>
 
 <p align="center">
@@ -25,22 +26,37 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+<p align="center">
+  <img src="assets/editor.jpg" alt="The F5 editor: the pages on the left, the character in the middle, the choices of the page on the right" width="920">
+  <br><sub>Press <kbd>F5</kbd>: the pages on the left, your character in the middle, the choices on the right. Every change shows on the character at once.</sub>
+</p>
+
 ---
 
 ## What it does
 
 | | |
 |---|---|
+| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game: the camera turns onto the character (Face, Upper body and Whole body views, its own lamps), the pages are on the left and the choices on the right. Undo, redo and a before/after button on every page. |
+| **Wardrobe** | Over 6,000 of the game's own pieces on five pages: hair, beards, eyebrows and chest hair; makeup and nails; tattoos; clothes; jewellery, hats, glasses and accessories. Search by name, narrow by kind, "None" for a kind, and the character's own pieces back with one click. Tattoos, makeup, nails, jewellery and piercings stack: click a piece again to take it off. |
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
-| **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
-| **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
+| **Skin tone** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
-| **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. Undo, redo and a before/after button on every page. |
+| **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
+| **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
+| **It sticks** | What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
+| **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
+| **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
 | **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. Other game versions are refused before anything is touched. |
 | **No restart needed** | Settings are read again whenever you save them, and what you set on F5 comes back after loading a save. |
+
+<p align="center">
+  <img src="assets/skin-tone.jpg" alt="Skin tone: lighter 60 %, as the game made him, darker 40 %, darker 100 %" width="920">
+  <br><sub>Skin tone, from left: lighter 60 %, as the game made him, darker 40 %, darker 100 %.</sub>
+</p>
 
 ## Needs
 
@@ -98,17 +114,27 @@ and save again.
 ## The F5 panel
 
 <kbd>F5</kbd> opens the Modmee panel on the right side of the screen. While it is open the game
-gets no keys. The pages on the left go in the order you build a character: a person, the face,
-the body, clothes, saving.
+gets no keys. At the top you choose who you edit: **Lucia**, **Jason** or **Any person** (an adult of
+the world, see below). The pages on the left go in the order you build a character: a person, the face,
+the wardrobe, the body, fit, saving.
 
 | Page | What is on it |
 |---|---|
 | **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
-| **3 Body** | "Body fat" and "Muscle" for the whole body at once, body size, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
-| **4 Clothes and motion** | The naked switch, bounce, clothes fit and build. |
-| **5 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
+| **3 Hair and beard** | Hair styles, hair colour, beards, beard colour, eyebrows and chest hair. |
+| **4 Makeup and nails** | Makeup and nails (they stack). |
+| **5 Tattoos** | Tattoos (they stack). |
+| **6 Clothes** | Tops, shirts, hoodies, jackets, dresses, trousers, shorts, skirts, swimwear, shoes, socks, gloves, bags and more. |
+| **7 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
+| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
+| **9 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
+| **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
+
+On every wardrobe page: the buttons at the top pick a kind, the search box finds a piece by name,
+"<name>'s own" puts back what the character wore in that kind before you picked anything, and "None"
+takes that kind off. A piece goes onto the character at once; the panel marks what is worn.
 
 Keys and mouse: drag a slider or use <kbd>Left</kbd>/<kbd>Right</kbd>; <kbd>Del</kbd> puts a slider
 back to its start (the small mark on the bar); <kbd>Ctrl</kbd>+<kbd>Z</kbd> and
@@ -165,7 +191,7 @@ Children are never offered. A few adults whose head has no known name are still 
 <details>
 <summary><b>Naked switch</b></summary>
 
-"Naked" on the page "Clothes and motion" (also in the menu, "Modmee: Look") takes your character's clothes off
+"Naked" on the page "Fit, naked and motion" (also in the menu, "Modmee: Look") takes your character's clothes off
 so you can see the body while adjusting it. Click again to dress. It is never saved: after a
 restart the character is dressed. It works on the played adult character only.
 
@@ -203,6 +229,41 @@ restart the character is dressed. It works on the played adult character only.
   own barber styles, jewellery) are learned the moment a shop swaps one in for a piece of the person's,
   and remembered in `modmee_own.txt`. Switch: `custom_looks` in `modmee.ini` (0: always
   the person's own look).
+
+</details>
+
+<details>
+<summary><b>People of the world</b></summary>
+
+Click **Any person** at the top of the panel, then pick someone from the list (or the adult standing
+nearest to you). They are edited on a copy of them: **Their look** (another adult's whole look),
+the five wardrobe pages, the body sliders and the skin tone. **Save** puts it on every one of that person standing in
+the world, whenever they are there; their own look again takes it back. Only adults are offered, and
+everyone is checked before anything is changed.
+
+</details>
+
+<details>
+<summary><b>Skin tone: how it works</b></summary>
+
+- The game shades skin with its own overlay layers (the ones it uses for blush and tan). The slider adds
+  one such layer without a mask over the face, the body, the arms and the hands, at the strength you set:
+  right is darker, left is lighter, the middle is the character as the game made them.
+- It is kept as a `skin` line in the character's file (and in a saved person's `modmee_npc_` file), put
+  on as soon as the game is loaded, and put back whenever the game builds the character's look anew
+  (clothes, a whole look, a reload).
+- Hair, beards and eyebrows are not changed.
+
+</details>
+
+<details>
+<summary><b>Wardrobe: how it stays on</b></summary>
+
+- What you pick is kept per kind in the character's file (`wear` lines in `modmee_character.txt`, and in
+  Jason's file for him) and laid over whatever the character wears: their own look or another person's.
+- After a cutscene, a mission outfit or a reload, the picked pieces go back on.
+- Buy or get a piece in a shop or at the barber's in a kind you picked, and after a few seconds it
+  becomes your pick for that kind. Kinds you never picked are left to the game.
 
 </details>
 
@@ -266,6 +327,10 @@ always agree.
   Both people go through the adults-only check; if either is refused, or the game does not take the mix,
   Lucia's own look comes back. Saved characters remember the head.
 - Some body controls are still unnamed (see the page "More sliders").
+- New in 0.23.0: the wardrobe, people of the world, the full-screen view and the skin tone. A mission
+  outfit that stays on for a few seconds while you have control can be taken for a shop pick; pick the
+  kind again to fix it.
+- Known issue in 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces the person's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.
@@ -295,6 +360,8 @@ GPL-3.0-or-later, source in [`source/`](source). Made by **Modmee**.
 - **SixNG** by holdmysocks and **OpenVI** by TheoBIET (GPL-3.0): the names of the game's body
   controls.
 - **VISE** by letilav0: the script extender this runs on.
+- **VISE** by letilav0 and **Kerosene** by ACDevkit and the Kerosene contributors (MIT): the wardrobe
+  catalog (see [`NOTICE-wardrobe.md`](NOTICE-wardrobe.md)).
 
 Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. This package contains no
 game files, no game audio and no game animations.

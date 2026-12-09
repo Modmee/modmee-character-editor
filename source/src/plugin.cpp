@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.22.8"
+#define CORE_VERSION "0.23.0"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -218,6 +218,7 @@ bool call(uint64_t hash, vise::NativeCall& nc)
 // True while the screen is black or the loading screen is up. Asked once per tick; changes are logged.
 bool g_load_now = false;
 double g_load_asked = -1, g_load_since = 0;
+uint32_t g_load_over_gen = 0;  // one more each time a loading or black screen ends (sleep, a cut, a save loaded)
 bool in_load()
 {
     if (g_load_asked == g_now)
@@ -235,12 +236,34 @@ bool in_load()
         if (v)
             g_load_since = g_now, logf("load: the game is loading or the screen is black (loading screen %d, faded out %d, fading out %d) - the mod touches nothing", scr, out, fading);
         else
-            logf("load: over after %.1f s - the mod works again", g_now - g_load_since);
+            ++g_load_over_gen, logf("load: over after %.1f s - the mod works again", g_now - g_load_since);
         g_load_now = v;
     }
     return v;
 }
+// The editor's stand-in as the subject: while it is on, the whole look part works on the mod's own copy instead of the
+// played character, as the character in `who`. Natives on a ped the mod made only work in ticks of the script that made
+// it, so the mod's tick is skipped in every other script while the subject is on.
+void cc_cam_lamp();
+struct Subj {
+    bool on = false, tick = false;
+    uintptr_t ptr = 0, owner = 0;
+    vise::NativeHandle h{};
+    uint32_t who = 0;       // the character the stand-in is
+    uint32_t real_who = 0;  // who the game really plays (kept while the subject is on)
+    double seen = 0;        // last tick inside the owner script
+} g_subj;
+vise::NativeHandle real_player_ped();
 vise::NativeHandle player_ped()
+{
+    if (g_subj.on && g_subj.tick)
+        return g_subj.h;
+    vise::NativeCall nc{};
+    if (!call(nat::PLAYER_PED_ID, nc))
+        return {};
+    return nc.return_handle();
+}
+vise::NativeHandle real_player_ped()
 {
     vise::NativeCall nc{};
     if (!call(nat::PLAYER_PED_ID, nc))
@@ -552,11 +575,17 @@ void set_param(uintptr_t s, uint32_t id, float v)
     auto f = reinterpret_cast<void (*)(uintptr_t, uint32_t, float)>(g_base + S_SET_FLOAT_PARAM.rva);
     f(s, id, v);
 }
-uintptr_t player_ptr()
+uintptr_t real_player_ptr()
 {
     uintptr_t p = 0;
     rd(g_base + RVA_PLAYER_PED, p);
     return p;
+}
+uintptr_t player_ptr()
+{
+    if (g_subj.on && g_subj.ptr)
+        return g_subj.ptr;
+    return real_player_ptr();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -844,6 +873,30 @@ uintptr_t ped_ptr_of(vise::NativeHandle h, uint64_t model)
             return p;
     return 0;
 }
+// Any ped by its handle (a walk through the ped pool: not for every tick).
+uintptr_t ped_ptr_by_handle(vise::NativeHandle h)
+{
+    uintptr_t pp = 0;
+    RawPool raw{};
+    if (!h.valid() || !rd(g_base + RVA_PED_POOL, pp) || pp < 0x10000 || !rd(pp, raw) || raw.storage < 0x10000 || raw.slots < 0x10000 ||
+        raw.stride < 0x40 || raw.stride > 0x4000 || !raw.capacity || raw.capacity > 16384 || !raw.mask)
+        return 0;
+    std::vector<uint32_t> st(raw.capacity);
+    if (!readable(raw.slots, st.size() * 4) || !safe_read(raw.slots, st.data(), st.size() * 4))
+        return 0;
+    for (size_t i = 0; i < st.size(); ++i) {
+        if ((st[i] & raw.mask) != raw.mask)
+            continue;
+        const uintptr_t p = raw.storage + i * raw.stride;
+        uintptr_t arch = 0;
+        if (!rd(p + 0x20, arch) || arch < 0x10000)
+            continue;
+        const auto g = entity_guid(p);
+        if (g.lo == h.lo && g.hi == h.hi)
+            return p;
+    }
+    return 0;
+}
 vise::Vec3 coords_of(vise::NativeHandle h)
 {
     vise::NativeCall nc{};
@@ -876,6 +929,48 @@ bool in_owner_script(uintptr_t owner)
 {
     int slot = -1;
     return owner && current_program(slot) == owner;
+}
+// The id the game files a person's hide under. ENTITY::SET_ENTITY_VISIBLE on a person (game code 0x3C259A0) keeps
+// hides as a list of requests, one per asking script (0x1A33B30 adds, 0x1171240 takes back), keyed by the running
+// script thread's id as 0x4F61E80 reads it: [[game TLS block + 0x1478] + 8] + 0x348, or 0 outside any script. A show
+// only takes back the hide filed under its own script's id (log 12-08 22:36: Jason unseen 70 s after F5).
+const Site S_SCRIPT_KEY{0x04F61E80, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x7C, 0x24, 0x2C, 0x48, 0x89, 0xCE, 0x48}};
+int g_script_key_fn = -1;  // the game's own routine is used when it is what this build expects
+uint32_t script_key_game()
+{
+    uint32_t k = 0;
+    __try {
+        reinterpret_cast<void (*)(uint32_t*)>(g_base + S_SCRIPT_KEY.rva)(&k);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_script_key_fn = 0;
+        return 0;
+    }
+    return k;
+}
+uint32_t cur_script_key(uintptr_t* thr_out = nullptr)
+{
+    if (thr_out)
+        *thr_out = 0;
+    if (g_script_key_fn < 0)
+        g_script_key_fn = site_ok(S_SCRIPT_KEY) ? 1 : 0;
+    if (g_script_key_fn == 1) {  // the very routine the game files a hide with (its id after the game's own checks)
+        const uint32_t k = script_key_game();
+        if (g_script_key_fn == 1)
+            return k;
+    }
+    int slot = -1;
+    if (!current_program(slot) || slot < 0)  // the game's script block sits in another slot under the emulator (24 on
+        return 0;                            // 12-08); the slot the program was found in is the game's own
+    const uintptr_t b = tls_block(slot);
+    uintptr_t ctx = 0, thr = 0;
+    uint32_t id = 0;
+    if (!b || !rd(b + 0x1478, ctx) || ctx < 0x10000)
+        return 0;
+    if (!rd(ctx + 8, thr) || thr < 0x10000 || !rd(thr + 0x348, id))
+        return 0;
+    if (thr_out)
+        *thr_out = thr;
+    return id;
 }
 // How often each game script hosts our tick. A hidden copy can only be touched from the script that made it,
 // so it is made from a script that runs often: one that runs rarely kept a swap waiting up to 7 s (log 12-08).
@@ -1576,7 +1671,11 @@ bool is_old(uint32_t h) { return g_old.count(h) && !contains(g_src_items, h); }
 std::string g_custom_text;  // what the last want_from kept as the player's own choices (for the log)
 
 // What Lucia should wear: her wearables + the person's head/body/skin + the look pieces chosen in the game's shops.
-std::vector<Item> want_from(const std::vector<Item>& lucia)
+// The wardrobe set of the one in the editor's file laid over a main character's list (creator.inc / wear_ui.inc).
+std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare);
+bool wd_main_set_piece(uint32_t h, uint32_t who);  // wear_ui.inc: a piece of the wardrobe set wd_on_main lays over the look
+bool un_manual_on();  // naked.inc: Naked is on for the played one
+std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
 {
     std::vector<Item> w;
     uint64_t custom_subs = 0;  // sub-pages in which the player made a choice: the person's piece steps aside
@@ -1679,6 +1778,8 @@ std::vector<Item> want_from(const std::vector<Item>& lucia)
     g_custom_text = text;
     return w;
 }
+// What Lucia wears with the person's look: the look (want_from_plain) with her wardrobe set laid over it.
+std::vector<Item> want_from(const std::vector<Item>& lucia) { return wd_on_main(want_from_plain(lucia), PERSCHAR_LUCIA, un_manual_on()); }
 
 // The game changed her look itself (a shop): one piece of a kind went (the person's, or a learned one) and one
 // unknown piece came in the same moment, while she kept the person's head. The new piece is of that kind.
@@ -1789,7 +1890,6 @@ uintptr_t g_other_frame_ped = 0;  // his ped while the creator's size is held on
 float g_other_want = 0;
 uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
-uintptr_t g_frame_arch = 0;
 double g_frame_check_at = 0;
 bool wr_float(uintptr_t a, float v)
 {
@@ -2111,6 +2211,31 @@ void do_shape(uintptr_t ped, bool copy = false)
             ++n;
         }
     }
+    if (!copy) {  // the truth about the body it is written on, every 10 s: what the editor has against what the body has
+        static double chk = 0;
+        if (g_now >= chk) {
+            chk = g_now + 10.0;
+            const auto now2 = dofs_of(s);
+            int diff = 0, miss = 0;
+            std::string ex;
+            for (auto& [id, v] : eff) {
+                auto it = std::find_if(now2.begin(), now2.end(), [&](const Dof& d) { return d.id == id; });
+                if (it == now2.end()) {
+                    ++miss;
+                    continue;
+                }
+                if (std::fabs((it->has ? it->value : 0.f) - v) > 2e-3f) {
+                    if (++diff <= 6) {
+                        char b[64];
+                        snprintf(b, sizeof b, "%08x has %.3f wants %.3f%s; ", id, it->has ? it->value : 0.f, v, let_go.count(id) ? " (left to the game)" : "");
+                        ex += b;
+                    }
+                }
+            }
+            logf("shape check: body %p (%s) - %zu values from the editor (%zu sliders), %d differ, %d not on this body, %zu left to the game; just wrote %d. %s", reinterpret_cast<void*>(ped),
+                 g_subj.on ? "the editor's copy" : "the real one", eff.size(), over.size(), diff, miss, let_go.size(), n, ex.c_str());
+        }
+    }
     static int last_n = -1;
     static std::unordered_map<std::string, int> said;
     if (n && !said.count(what) && said.size() < 200) {
@@ -2169,6 +2294,10 @@ struct CopyState {
     bool has_look = false;  // already wears the look's head: the game's own changes to it are left alone
 };
 std::unordered_map<uintptr_t, CopyState> g_copies;
+std::unordered_set<uintptr_t> g_wself_peds;  // the unplayed main character in the world: dressed by the editor's record, not here
+std::unordered_map<uintptr_t, double> g_editor_peds;  // the editor's copies: never one of Lucia's copies in the world (0 while
+                                                       // they stand; after they go, their place is skipped until then)
+vise::NativeHandle cc_doll_any();  // creator.inc: the editor's copy from the moment it is made (before it is set up)
 std::vector<uint64_t> g_copy_models;
 std::vector<Item> g_lucia_ident = {{0x07d27af3, 0x44e21c90}, {0x492eee75, 0x44e21c90}, {0x1058a252, 0x44e21c90},
                                    {0x02b84ee7, 0x44e21c90}, {0xafa8b4c2, 0x44e21c90}};
@@ -2244,7 +2373,15 @@ void dress_copies(vise::NativeHandle player)
                 ++it;
         }
     }
+    const vise::NativeHandle dany = cc_doll_any();
     for (auto& [p, g] : found) {
+        if (g_wself_peds.count(p) || (g_subj.on && p == g_subj.ptr) || (dany.valid() && g.lo == dany.lo && g.hi == dany.hi))
+            continue;
+        if (auto it = g_editor_peds.find(p); it != g_editor_peds.end()) {
+            if (it->second <= 0 || g_now < it->second)
+                continue;
+            g_editor_peds.erase(it);
+        }
         auto& cs = g_copies[p];
         if (coll_valid(cs.pending)) {
             if (request_loaded(cs.id)) {
@@ -2734,7 +2871,9 @@ void source_reset()
 }
 
 // The person nearest to the player, within 4 m.
-bool nearest_person(vise::NativeHandle player, uintptr_t& p_out, vise::NativeHandle& g_out, uint64_t& m_out, float& d_out)
+std::vector<uintptr_t> g_near_skip;  // the editor's pick: never the stand-in, and not the ones already refused
+uint64_t g_near_skip_model = 0;  // ... and never the other main character
+bool nearest_person(vise::NativeHandle player, uintptr_t& p_out, vise::NativeHandle& g_out, uint64_t& m_out, float& d_out, float reach = 4.0f)
 {
     uintptr_t pp = 0;
     RawPool raw{};
@@ -2745,7 +2884,7 @@ bool nearest_person(vise::NativeHandle player, uintptr_t& p_out, vise::NativeHan
     if (!readable(raw.slots, st.size() * 4) || !safe_read(raw.slots, st.data(), st.size() * 4))
         return false;
     const auto me = coords_of(player);
-    float best = 4.0f;
+    float best = reach;
     bool any = false;
     for (size_t i = 0; i < st.size(); ++i) {
         if ((st[i] & raw.mask) != raw.mask)
@@ -2757,6 +2896,8 @@ bool nearest_person(vise::NativeHandle player, uintptr_t& p_out, vise::NativeHan
             continue;
         if (std::find(g_copy_models.begin(), g_copy_models.end(), m) != g_copy_models.end())
             continue;  // Lucia, or a copy of her
+        if ((g_near_skip_model && m == g_near_skip_model) || std::find(g_near_skip.begin(), g_near_skip.end(), p) != g_near_skip.end())
+            continue;
         const auto g = entity_guid(p);
         if (!g.valid() || (g.lo == player.lo && g.hi == player.hi) || !exists(g))
             continue;
@@ -2995,7 +3136,7 @@ float src_stature(uintptr_t p)
 }
 std::string pn_frame(uintptr_t) { return "-"; }
 std::string pn_addr(uintptr_t) { return "-"; }
-void scene_shutdown() {}
+void extra_shutdown() {}
 void probe_shutdown() {}
 #include "naked.inc"
 
@@ -3083,11 +3224,24 @@ void menu_shutdown()
 #include "fit.inc"
 #include "other_look.inc"
 #include "creator.inc"
+#include "skin.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
     if (dt > 0 && dt < 5)
         g_now += dt;
     prog_note();
+    if (g_subj.on) {
+        g_subj.tick = in_owner_script(g_subj.owner);
+        if (g_subj.tick)
+            g_subj.seen = g_now;
+        else if (g_now - g_subj.seen > 10.0) {  // its script stopped: back to the played character; the copy cannot be deleted from here
+            logf("stand-in: its script has not run for 10 s - the editor is back on the played character");
+            g_subj = Subj{};
+        } else {
+            cc_cam_lamp();
+            return;
+        }
+    }
     if (g_now - g_cfg_check >= 1.0) {
         g_cfg_check = g_now;
         load_cfg(false);
@@ -3158,6 +3312,7 @@ void VISE_CALL on_tick(void*, double dt)
     become_tick();
     cc_tick();
     ol_tick();  // Jason: a person's whole look
+    sk_tick();  // skin tone: the played character's and the saved people's
 
     // Hold the person's body every frame: the game writes its own values back when clothes change.
     if (g_shape_hold && g_cfg.shape && g_shape_ok) {
@@ -3170,6 +3325,8 @@ void VISE_CALL on_tick(void*, double dt)
             nc.push_i32(0);
             if (call(nat::GET_PLAYER_CHARACTER_HASH, nc))
                 who_now = static_cast<uint32_t>(nc.return_u64());
+            if (g_subj.on)
+                who_now = g_subj.who;
             if (who_now == g_who_played)
                 do_shape(hp);
             else
@@ -3206,6 +3363,10 @@ void VISE_CALL on_tick(void*, double dt)
         if (call(nat::GET_PLAYER_CHARACTER_HASH, nc))
             who = static_cast<uint32_t>(nc.return_u64());
     }
+    if (g_subj.on)
+        who = g_subj.who;
+    else
+        g_subj.real_who = who;
     g_who_played = who;
     static uint32_t last_who = 1;
     if (who != last_who) {
@@ -3590,6 +3751,15 @@ void VISE_CALL on_tick(void*, double dt)
         static uint32_t other_who = 0;
         const uintptr_t op = player_ptr();
         if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok) {
+            if (other_who != who && g_subj.on && (who == PERSCHAR_LUCIA || who == 0x072B3FF4u)) {
+                // the editor's stand-in of a main character: only with their own base already on file (never measured from
+                // a copy). A person from the world is measured on their fresh copy: that is their base.
+                wchar_t fn[48];
+                swprintf(fn, 48, L"modmee_shape_%08x.txt", who);
+                std::error_code ec;
+                if (!std::filesystem::exists(g_dir / fn, ec))
+                    return;
+            }
             if (other_who != who) {
                 other.clear();
                 wchar_t fn[48];
@@ -3638,7 +3808,14 @@ void VISE_CALL on_tick(void*, double dt)
             g_shape_hold = op;
             if (g_cfg.frame && g_other_size > 0) {  // the creator's size: only upward from his own
                 const float want = (g_cc_size > 0 ? std::clamp(g_cc_size, std::max(g_other_size, CC_MIN_SIZE), CC_MAX_SIZE) : g_other_size) - 1.f;
-                if (g_cc_size > 0 || g_other_frame_ped == op) {
+                // Also when nothing of ours is held on him: a size left on this body earlier (set in the editor on its
+                // copy and then put back, or written before a reload) goes back to his own.
+                float pm0[16];
+                const bool off = g_cc_size <= 0 && safe_read(op + 0x40, pm0, sizeof pm0) && std::isfinite(pm0[7]) && std::fabs(pm0[7]) < 0.3f &&
+                                 std::fabs(pm0[7] - pm0[11]) < 1e-5f && std::fabs(pm0[7] - want) > 1e-4f;
+                if (off)
+                    logf("size: character %08x stands at %.3f, the editor has his own %.3f - put back", who, 1.f + pm0[7], g_other_size);
+                if (g_cc_size > 0 || g_other_frame_ped == op || off) {
                     static float said = -9;
                     if (frame_set(op, want) && said != want) {
                         said = want;
@@ -3788,7 +3965,7 @@ void VISE_CALL on_tick(void*, double dt)
                 return contains(g_src_items, i.h) && !is_wearable(i.h) && i.h == g_src_head;
             });
             if (fresh) {
-                const auto w = want_from(now);
+                const auto w = want_from_plain(now);  // her identity: never what the wardrobe changes
                 for (const auto& i : now)
                     if (!contains(w, i.h) && !is_wearable(i.h) && !contains(g_lucia_ident, i.h))
                         g_lucia_ident.push_back(i);
@@ -3797,7 +3974,7 @@ void VISE_CALL on_tick(void*, double dt)
         }
         if (g_lucia_dofs.empty()) {
             const bool own = std::none_of(now.begin(), now.end(), [](const Item& i) { return contains(g_src_items, i.h) && !is_wearable(i.h); });
-            if (own && g_cc_over.empty()) {
+            if (own && g_cc_over.empty() && !g_subj.on) {  // never from the editor's stand-in
                 g_lucia_dofs = read_body(pptr);
                 lucia_shape_save();
             } else if (!lucia_shape_load()) {
@@ -3820,6 +3997,16 @@ void VISE_CALL on_tick(void*, double dt)
                 logf("own look pieces kept (chosen in the game): %s", said.c_str());
         }
     }
+    static int head_rounds = 0;  // rounds of three tries in a row that did not put the head on: the wait grows (5 s .. 30 s)
+    {  // a loading or black screen is over (sleep, a cut, a save): what was given up on is tried again
+        static uint32_t load_seen = 0;
+        if (load_seen != g_load_over_gen) {
+            load_seen = g_load_over_gen;
+            if (!g_nostick.empty() || !g_stuck.empty())
+                logf("look: a loading or black screen is over - the pieces given up on (%zu) are tried again", g_nostick.size() + g_stuck.size());
+            g_nostick.clear(), g_stuck.clear(), g_fail_streak = 0, head_rounds = 0;
+        }
+    }
     std::vector<Item> missing, extra;
     if (!converged(now, want, &missing, &extra)) {
         const std::string d = dump(want);
@@ -3832,12 +4019,23 @@ void VISE_CALL on_tick(void*, double dt)
         if (g_fail_streak >= 3) {
             // Three tries and the game still shows the same difference: accept it instead of
             // re-dressing her forever, and say which items they were.
-            for (const auto& m : missing)
-                g_nostick.insert(m.h);
+            // Never on the head: a head that did not go on is tried again, at growing gaps (5, 10, 20, then every 30 s)
+            // for as long as it takes (12-09: headless after the game changed her for the bed).
+            bool head = false;
+            for (const auto& m : missing) {
+                if (in(zt::HEADS, m.h) || m.h == g_src_head)
+                    head = true;
+                else
+                    g_nostick.insert(m.h);
+            }
             for (const auto& e : extra)
                 g_stuck.insert(e.h);
-            logf("3 tries did not stick; giving up on: missing %s| stays on %s", dump(missing).c_str(), dump(extra).c_str());
-            g_fail_streak = 0;
+            const double gap = std::min(30.0, 5.0 * static_cast<double>(1 << std::min(head_rounds, 3)));
+            logf("3 tries did not stick; giving up on: missing %s| stays on %s%s", dump(missing).c_str(), dump(extra).c_str(),
+                 head ? (" - the head is not given up on: again in " + std::to_string(static_cast<int>(gap)) + " s").c_str() : "");
+            g_fail_streak = head ? 2 : 0;  // the head again: one try a round (three re-dressed her three times)
+            if (head)
+                g_next = g_now + gap, ++head_rounds;
             return;
         }
         dress(ped, want, "swap");
@@ -3849,6 +4047,7 @@ void VISE_CALL on_tick(void*, double dt)
         g_applied_once = true;
         g_next = g_now + 1.5;
     } else {
+        head_rounds = 0;
         if (g_fail_streak) {
             logf("look is in place: %s", dump(now).c_str());
             g_fail_streak = 0;
@@ -3948,6 +4147,7 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 
 extern "C" __declspec(dllexport) void core_shutdown()
 {
+    sk_shutdown();  // first: no game thread may be in our sorter callback when this DLL goes
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();
     menu_shutdown();
@@ -3955,7 +4155,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
     ol_shutdown();
     cc_shutdown();
     old_release();
-    scene_shutdown();
+    extra_shutdown();
     frame_restore();
     if (g_mped_ours && g_mped.valid() && g_base) {
         if (in_owner_script(g_mped_owner)) {

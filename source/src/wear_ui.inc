@@ -1,0 +1,657 @@
+// ------------------------------------------------------------------------------------------------
+// The wardrobe in the editor and in the world (wear.inc: the catalog, the sets, how a set is laid over a body).
+//   pages:   hair and beard, makeup and nails, tattoos, clothes, jewellery and accessories (wd_build, wd_press)
+//   copy:    what is picked goes onto the editor's copy at once, inside the copy's own script (wd_copy_tick)
+//   keeper:  the played Lucia or Jason wears their set in every look, through the story; what the game itself puts
+//            on in a shop or a barber's chair is taken into the set (wd_keep_tick)
+//   people:  a person's set goes onto every person of that model in the world (npc_world_tick)
+// ------------------------------------------------------------------------------------------------
+int g_wd_sel[WD_NPAGES] = {31, 36, 38, 0, 17};  // the kind shown on each page
+uint32_t g_wd_gen = 1;                           // one more with every change: the copy and the played one follow
+std::vector<Item> g_wd_seen;                     // what the one in the editor wears now (the "on now" marks)
+WearSet& wd_cur() { return g_pe.on ? g_pe.wear : g_wear; }
+std::string wd_who() { return g_pe.on ? g_pe.label : !cc_other() ? "Lucia" : g_cc_who == PERSCHAR_JASON ? "Jason" : "This character"; }
+std::string wd_lower(std::string s)
+{
+    for (auto& ch : s)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+}
+// the body in the editor: 1 a woman's, 2 a man's, 0 not known (everything is offered)
+int wd_body_sex()
+{
+    if (g_pe.on)
+        return g_pe.sex;  // a look on them is of the same sex (the look list keeps to it)
+    const int look = cc_look_now();
+    if (look >= 0)
+        return cc_sex(g_people[look].first, cc_tag(g_people[look].first));
+    return g_cc_who == PERSCHAR_JASON ? 2 : !cc_other() ? 1 : 0;
+}
+// a kind's pieces, by name (made once)
+const std::vector<uint16_t>& wd_kind_list(int k)
+{
+    static std::vector<std::vector<uint16_t>> by;
+    if (by.empty()) {
+        by.resize(WD_N);
+        for (size_t i = 0; i < std::size(wd::PIECES); ++i)
+            if (wd::PIECES[i].cat < WD_N)
+                by[wd::PIECES[i].cat].push_back(static_cast<uint16_t>(i));
+        for (auto& v : by)
+            std::stable_sort(v.begin(), v.end(), [](uint16_t a, uint16_t b) { return wd_label(wd::PIECES[a]) < wd_label(wd::PIECES[b]); });
+    }
+    static const std::vector<uint16_t> none;
+    return k >= 0 && k < WD_N ? by[k] : none;
+}
+const std::string& wd_label_lower(size_t i)
+{
+    static std::vector<std::string> low;
+    if (low.empty()) {
+        low.resize(std::size(wd::PIECES));
+        for (size_t j = 0; j < low.size(); ++j)
+            low[j] = wd_lower(wd_label(wd::PIECES[j]));
+    }
+    return low[i];
+}
+// the kinds of a page that have pieces for this body
+std::vector<int> wd_page_kinds(int page, int sex)
+{
+    std::vector<int> out;
+    if (page < 0 || page >= WD_NPAGES)
+        return out;
+    for (int k : WD_PAGES[page].kinds)
+        for (uint16_t i : wd_kind_list(k))
+            if (wd_fits(wd::PIECES[i], sex) && wd_usable(wd::PIECES[i])) {
+                out.push_back(k);
+                break;
+            }
+    return out;
+}
+// A main character's look machine (Jason's whole look, Lucia's look): its list with the wardrobe set laid over it, so
+// it never takes the set off again. The set is the one in the editor's file (g_cc_who): the played one's, except
+// while the editor works on the other one.
+std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare)
+{
+    const uint32_t mine = g_cc_who ? g_cc_who : PERSCHAR_LUCIA;
+    if (!who || who != mine || g_wear.empty())
+        return w;
+    return wd_merge(w, g_wear, bare);
+}
+
+// a piece of the wardrobe set laid over a main character's look (wd_on_main): his look machine leaves those to the
+// keeper (some never read back off a body, as tattoos: his look was put on again for them)
+bool wd_main_set_piece(uint32_t h, uint32_t who)
+{
+    const uint32_t mine = g_cc_who ? g_cc_who : PERSCHAR_LUCIA;
+    if (!who || who != mine || g_wear.empty())
+        return false;
+    for (const auto& [k, v] : g_wear.kinds)
+        if (wd_item_in(v, h))
+            return true;
+    for (const auto& [k, v] : g_wear.was)
+        if (wd_item_in(v, h))
+            return true;
+    return false;
+}
+
+void wd_build(CcView& v, int page)
+{
+    const WdPage& P = WD_PAGES[page];
+    const int sex = wd_body_sex();
+    const auto kinds = wd_page_kinds(page, sex);
+    const WearSet& w = wd_cur();
+    const std::string who = wd_who();
+    int& sel = g_wd_sel[page];
+    if (!kinds.empty() && std::find(kinds.begin(), kinds.end(), sel) == kinds.end())
+        sel = kinds.front();
+    {  // another page or kind: what was typed for the last one goes
+        static int last = -1;
+        const int key = page * 100 + sel;
+        if (last >= 0 && key != last)
+            g_cc.search.clear();
+        last = key;
+    }
+    v.keys = "Type to search   Up/Down choose   Enter: put it on (again: take it off, for tattoos, makeup and jewellery)   PgUp/PgDn page   Esc or F5 close";
+    cc_row(v, 2, cc_upper(P.tab) + " - " + cc_upper(who));
+    cc_row(v, 4, "Pick a kind, then a piece: it goes on at once and stays - in every look and through the story. What you choose in a shop or at a barber's is kept too.");
+    if (g_pe.on)
+        cc_row(v, 4, "Save puts it on every " + g_pe.label + " in the world.");
+    if (kinds.empty()) {
+        cc_row(v, 4, "The game has nothing of this for " + who + "'s body.");
+        return;
+    }
+    for (size_t r = 0; r < kinds.size(); r += 5) {  // the kinds, five to a row; a picked kind has a dot
+        std::string t, f;
+        for (size_t c = r; c < std::min(kinds.size(), r + 5); ++c) {
+            t += (c > r ? "|" : "") + std::string(WD_SHORT[kinds[c]]) + (w.has(kinds[c]) ? " \xE2\x80\xA2" : "");
+            f += kinds[c] == sel ? '1' : '0';
+        }
+        if (kinds.size() > 1)
+            cc_row(v, 5, t, A_WD_KIND, page * 100 + static_cast<int>(r), f);
+    }
+    const int k = sel;
+    const std::string kn = wd_lower(WD_SHORT[k]);
+    cc_row(v, 3, g_cc.search, A_SEARCH, 0, "Search " + kn + " - type a name or a colour");
+    const bool decided = w.has(k), none = decided && w.kinds.at(k).empty();
+    cc_row(v, 6, who + "'s own " + kn, A_WD_OWN, k, decided ? "" : "on now", !decided);
+    if (wd_can_none(k))
+        cc_row(v, 6, "None", A_WD_NONE, k, none ? "on now" : "", none);
+    const std::string q = wd_lower(g_cc.search);
+    constexpr size_t CAP = 400;
+    std::vector<uint16_t> rows;
+    size_t n = 0;
+    for (uint16_t i : wd_kind_list(k)) {
+        const wd::Piece& p = wd::PIECES[i];
+        if (!wd_fits(p, sex) || !wd_usable(p) || (!q.empty() && wd_label_lower(i).find(q) == std::string::npos))
+            continue;
+        ++n;
+        if (rows.size() < CAP)
+            rows.push_back(i);
+    }
+    char b[128];
+    snprintf(b, sizeof b, "%zu %s%s", n, n == 1 ? "piece" : "pieces", n > CAP ? " - the first 400 are shown: type to find the others" : "");
+    cc_row(v, 2, b);
+    for (uint16_t i : rows) {
+        const wd::Piece& p = wd::PIECES[i];
+        const bool on = decided ? wd_item_in(w.kinds.at(k), p.h) : contains(g_wd_seen, p.h);
+        cc_row(v, 6, wd_label(p), A_WD_PIECE, i, on ? "on now" : "", on);
+    }
+    if (n == 0)
+        cc_row(v, 4, "Nothing fits the search. Clear the search box to see them all.");
+    if (std::any_of(P.kinds.begin(), P.kinds.end(), [&](int x) { return w.has(x); }))
+        cc_row(v, 0, "Give everything on this page back (" + who + "'s own)", A_WD_RESET, page);
+}
+// a change: the copy follows at once, the played one when the editor closes; saved with the character or the person
+void wd_changed(const std::string& note)
+{
+    ++g_wd_gen;
+    if (g_pe.on)
+        g_pe.dirty = true;
+    else {
+        cc_touch();
+        g_wd_changed_in_subj = true;  // creator.inc: when the editor closes, the set goes on the played one at once
+    }
+    g_cc_note = note;
+}
+// Lucia and Jason: what they wore in a kind before it was first picked ("<who>'s own" puts it back)
+void wd_note_was(WearSet& w, int k)
+{
+    if (g_pe.on || w.was.count(k) || g_wd_seen.empty())
+        return;
+    w.was[k] = wd_worn_in(g_wd_seen, k);
+}
+void wd_press(int act, int arg, int chip)
+{
+    WearSet& w = wd_cur();
+    const std::string who = wd_who();
+    switch (act) {
+    case A_WD_KIND: {
+        const int page = arg / 100, c = arg % 100 + std::max(chip, 0);
+        const auto kinds = wd_page_kinds(page, wd_body_sex());
+        if (page >= 0 && page < WD_NPAGES && c >= 0 && c < static_cast<int>(kinds.size()))
+            g_wd_sel[page] = kinds[c], ++g_cc.top;
+        return;
+    }
+    case A_WD_PIECE: {
+        if (arg < 0 || arg >= static_cast<int>(std::size(wd::PIECES)))
+            return;
+        const wd::Piece& p = wd::PIECES[arg];
+        const int k = p.cat;
+        if (!w.has(k)) {
+            wd_note_was(w, k);
+            w.kinds[k] = wd_stack(k) ? wd_worn_in(g_wd_seen, k) : std::vector<Item>{};  // several at once: what they wear stays
+        }
+        auto& v = w.kinds[k];
+        const auto it = std::find_if(v.begin(), v.end(), [&](const Item& x) { return x.h == p.h; });
+        if (wd_stack(k)) {
+            if (it != v.end()) {
+                v.erase(it);
+                wd_changed(wd_label(p) + ": off");
+                return;
+            }
+            const auto pl = wd_places(p.h);  // the piece in its place comes off
+            if (!pl.empty())
+                v.erase(std::remove_if(v.begin(), v.end(), [&](const Item& x) { return wd_share_place(wd_places(x.h), pl); }), v.end());
+            v.push_back(Item{p.h, WD_BASE});
+        } else {
+            if (v.size() == 1 && v[0].h == p.h)
+                return;
+            v.assign(1, Item{p.h, WD_BASE});
+        }
+        wd_changed(wd_label(p) + ": on " + who);
+        return;
+    }
+    case A_WD_NONE:
+        if (arg < 0 || arg >= WD_N)
+            return;
+        wd_note_was(w, arg);
+        w.kinds[arg].clear();
+        wd_changed(std::string(WD_SHORT[arg]) + ": none");
+        return;
+    case A_WD_OWN:
+        if (arg < 0 || arg >= WD_N || !w.has(arg))
+            return;
+        w.kinds.erase(arg);
+        wd_changed(std::string(WD_SHORT[arg]) + ": " + who + "'s own again");
+        return;
+    case A_WD_RESET:
+        if (arg < 0 || arg >= WD_NPAGES)
+            return;
+        for (int k : WD_PAGES[arg].kinds)
+            w.kinds.erase(k);
+        wd_changed(std::string(WD_PAGES[arg].tab) + ": " + who + "'s own again");
+        return;
+    default:
+        return;
+    }
+}
+
+// ---- What a body wears without the question of the wardrobe. Reading a body that wears someone's look leaves some of
+// that person's pieces out (12-08: the head among them): for Lucia and Jason with a look on, it is what their look
+// keeps them in (their look machine's own list), else what they are read to wear.
+std::vector<Item> wd_main_base(uint32_t who, const std::vector<Item>& cur)
+{
+    if (who == PERSCHAR_JASON && ol_on() && g_ol.who == who && !g_ol.items.empty())
+        return ol_want(cur, g_ol.items);
+    if ((who == PERSCHAR_LUCIA || !who) && g_cfg.enabled && g_stage == Stage::Ready && !g_src_items.empty() && contains(cur, g_src_head))
+        return want_from(cur);  // the look is on her (the person's head is): what her look machine keeps her in
+    return cur;
+}
+bool wd_bare_for(uint32_t who) { return who == g_who_played && un_manual_on(); }
+// the sex of the people list's person of model m: 1 a woman, 2 a man, 0 not known
+int wd_sex_of_model(uint64_t m)
+{
+    if (!m)
+        return 0;
+    const auto& hs = cc_people_hashes();
+    for (size_t i = 0; i < hs.size() && i < g_people.size(); ++i)
+        if (hs[i] == m)
+            return cc_sex(g_people[i].first, cc_tag(g_people[i].first));
+    return 0;
+}
+// Jason with someone's look on: that person's model with their outfit stays in memory while his set is laid over the
+// look - the game refuses their pieces without it (12-09: 5 of Abe Gonzales' pieces refused once his hidden copy was
+// gone). 0: wait for it.
+int wd_hold_look(uint32_t who)
+{
+    if (who != PERSCHAR_JASON || !ol_on() || g_ol.who != who || !g_ol.model)
+        return 2;
+    return hold_outfit(g_ol.model);
+}
+// one outfit asked of the game for a body: the pieces, and when they are in
+struct WdPut {
+    int st = 0;  // 1 asked of the game
+    uint32_t coll = 0xFFFFFFFF;
+    std::pair<uint64_t, uint64_t> req{};
+    double at = 0;
+    void drop()
+    {
+        if (coll_valid(coll))
+            coll_release(coll);
+        coll = 0xFFFFFFFF, st = 0;
+    }
+    // the pieces asked of the game; false: refused (nothing is put on: never half of it)
+    bool ask(const std::vector<Item>& want, std::string* refused)
+    {
+        drop();
+        const uint32_t c = coll_new();
+        if (!coll_valid(c))
+            return false;
+        int bad = 0;
+        std::string ref;
+        insert_items(c, want, &bad, &ref);
+        if (bad > 0 || !internal_request(c)) {
+            coll_release(c);
+            if (refused)
+                *refused = std::to_string(bad) + " of " + std::to_string(want.size()) + " refused: " + ref;
+            return false;
+        }
+        coll = c, req = coll_request_id(c), at = g_now, st = 1;
+        return true;
+    }
+    // 1 on, -1 failed or timed out, 0 still waiting
+    int poll(vise::NativeHandle h)
+    {
+        if (st != 1)
+            return -1;
+        if (request_loaded(req)) {
+            const bool ok = apply_request(h, req);
+            drop();
+            return ok ? 1 : -1;
+        }
+        if (g_now - at > 10.0) {
+            drop();
+            return -1;
+        }
+        return 0;
+    }
+};
+
+// A piece of the set that is not on the body right after the game put the set on does not show on that body (or is
+// not read back from it). It no longer counts as missing: every new try re-dressed the whole body (12-09: "twitching
+// of body and clothes on and off"; the editor's copy was dressed three times on every change, and the played one again
+// and again every minute). The set itself stays as picked and is put on whole: a piece that shows but is not read back
+// stays on.
+struct WdSkip {
+    std::vector<uint32_t> skip;
+    void clear() { skip.clear(); }
+    bool has(uint32_t h) const { return std::find(skip.begin(), skip.end(), h) != skip.end(); }
+    // after a put-on that went through: the set's pieces of `asked` not on `cur` (the newly left out)
+    std::vector<uint32_t> note(const std::vector<Item>& asked, const std::vector<Item>& cur, const WearSet& w)
+    {
+        std::vector<uint32_t> out;
+        for (const auto& x : asked) {
+            if (contains(cur, x.h) || has(x.h) || std::find(out.begin(), out.end(), x.h) != out.end())
+                continue;
+            bool mine = false;  // a piece of the set (never the look's or the body's own: those are always wanted)
+            for (const auto& [k, v] : w.kinds)
+                mine = mine || wd_item_in(v, x.h);
+            for (const auto& [k, v] : w.was)
+                mine = mine || wd_item_in(v, x.h);
+            if (mine)
+                skip.push_back(x.h), out.push_back(x.h);
+        }
+        return out;
+    }
+};
+// the set without the pieces left out: a kind whose only pieces they were is as if not picked
+WearSet wd_without(const WearSet& w, const WdSkip& s)
+{
+    if (s.skip.empty())
+        return w;
+    WearSet o = w;
+    auto drop = [&](std::vector<Item>& v) {
+        const bool had = !v.empty();
+        v.erase(std::remove_if(v.begin(), v.end(), [&](const Item& x) { return s.has(x.h); }), v.end());
+        return had && v.empty();
+    };
+    for (auto it = o.kinds.begin(); it != o.kinds.end();)
+        if (drop(it->second))
+            o.was.erase(it->first), it = o.kinds.erase(it);
+        else
+            ++it;
+    for (auto it = o.was.begin(); it != o.was.end();)
+        if (drop(it->second))
+            it = o.was.erase(it);
+        else
+            ++it;
+    return o;
+}
+bool wd_satisfied_but(const std::vector<Item>& cur, const WearSet& w, bool bare, const WdSkip& s) { return wd_satisfied(cur, wd_without(w, s), bare); }
+std::string wd_names(const std::vector<uint32_t>& hs)
+{
+    std::string out;
+    for (uint32_t h : hs) {
+        if (!out.empty())
+            out += ", ";
+        if (const wd::Piece* p = wd_find(h))
+            out += wd_label(*p);
+        else {
+            char b[16];
+            snprintf(b, sizeof b, "%08x", h);
+            out += b;
+        }
+    }
+    return out;
+}
+
+// ---- The editor's copy: what is picked goes on at once (in the copy's own script)
+WdPut g_wd_copy;
+uint32_t g_wd_copy_gen = 0;
+double g_wd_copy_next = 0;
+std::vector<Item> g_wd_copy_last;  // a person's copy: what was last put on it
+int g_wd_copy_tries = 0;           // the same pieces put on again because the copy does not show them all
+WdSkip g_wd_copy_skip;             // pieces of the set the copy does not show: no longer missing, until the next change
+bool g_wd_copy_check = false;      // the last put-on went through: what is missing next does not show
+void wd_copy_reset()
+{
+    g_wd_copy.drop();
+    g_wd_copy_gen = 0, g_wd_copy_next = 0, g_wd_copy_tries = 0;
+    g_wd_copy_last.clear();
+    g_wd_copy_skip.clear(), g_wd_copy_check = false;
+    g_wd_seen.clear();
+}
+void wd_copy_tick(CcDoll& d)
+{
+    if (d.st != CcDoll::On || !d.ptr || d.mir != 0 || !exists(d.h))
+        return;
+    if (g_wd_copy.st == 1) {
+        const int r = g_wd_copy.poll(d.h);
+        if (r != 0) {
+            g_wd_copy_next = g_now + (r > 0 ? 0.6 : 2.0);
+            g_wd_copy_check = r > 0;
+            if (r < 0)
+                logf("wardrobe: the copy's pieces did not go on");
+        }
+        return;
+    }
+    if (g_pe.on && g_pe.look_apply != 0)
+        return;  // the person's look is still going on
+    if (!g_pe.on && ol_busy())
+        return;  // his look machine is at work on the copy
+    if (g_now < g_wd_copy_next && g_wd_copy_gen == g_wd_gen)
+        return;
+    g_wd_copy_next = g_now + 1.0;
+    const auto cur = capture(d.h);
+    if (cur.empty())
+        return;
+    const WearSet& w = wd_cur();
+    if (!g_pe.on && !w.empty() && wd_hold_look(d.who) == 0)
+        return;  // the look's person is still coming into memory
+    const bool changed = g_wd_copy_gen != g_wd_gen;
+    g_wd_copy_gen = g_wd_gen;
+    if (changed)
+        g_wd_copy_tries = 0, g_wd_copy_skip.clear(), g_wd_copy_check = false;
+    else if (g_wd_copy_check) {  // just put on: a piece of the set not on the copy now does not show on it
+        g_wd_copy_check = false;
+        const auto left = g_wd_copy_skip.note(g_wd_copy_last, cur, w);
+        if (!left.empty())
+            logf("wardrobe: the copy of %s does not show %s - not put on again for it until the next change", wd_who().c_str(), wd_names(left).c_str());
+    }
+    std::vector<Item> want;
+    if (g_pe.on) {
+        g_wd_seen = cur;
+        want = wd_merge(g_pe.look ? g_pe.look_items : npc_own(), w, false);
+        bool missing = false;  // the game dropped a piece of the set
+        for (const auto& [k, v] : w.kinds)
+            for (const auto& x : v)
+                missing = missing || (!contains(cur, x.h) && !g_wd_copy_skip.has(x.h));
+        if (wd_same(want, g_wd_copy_last) && !missing)
+            return;
+        if (w.empty() && g_wd_copy_last.empty())
+            return;  // nothing picked, nothing put on
+    } else {
+        const auto base = wd_main_base(d.who, cur);
+        g_wd_seen = base;
+        const bool bare = wd_bare_for(d.who);
+        if (wd_satisfied_but(cur, w, bare, g_wd_copy_skip))
+            return;
+        want = wd_merge(base, w, bare);
+    }
+    if (++g_wd_copy_tries > 3) {  // three tries and still not all on: left as it is until the next change
+        if (g_wd_copy_tries == 4)
+            logf("wardrobe: the copy of %s does not take all of the set after three tries - left as it is until the next change", wd_who().c_str());
+        return;
+    }
+    std::string why;
+    if (g_wd_copy.ask(want, &why)) {
+        g_wd_copy_last = want;
+        if (changed)
+            logf("wardrobe: %zu pieces asked for on the copy of %s", want.size(), wd_who().c_str());
+    } else {
+        g_wd_copy_next = g_now + 2.0;
+        logf("wardrobe: the copy's pieces were refused (%s)", why.c_str());
+    }
+}
+
+// ---- The played Lucia or Jason: their set stays on, in every look and through the story. The game's own changes in a
+// shop or at a barber's (a piece of a picked kind that is new, neither the set's nor what was worn before) go into the set.
+WdPut g_wd_keep;
+void wd_keep_tick()
+{
+    static double next = 0, fail_at = 0;
+    static int fails = 0;  // put on (or asked) without the set showing afterwards
+    static std::map<uint32_t, double> fresh_since;  // a new piece of a picked kind: since when it is worn
+    static WdSkip skip;                             // pieces of the set this body does not show
+    static std::vector<Item> asked;                 // the last put-on
+    static bool check = false;                      // it went through: what is missing next does not show
+    static uint32_t gen_seen = 0, who_seen = 0, load_seen = 0;
+    static uint64_t look_seen = 0;
+    static double kick_seen = 0;
+    static const char* held_said = nullptr;
+    if (g_cc.open)
+        return;
+    {  // the set, the played one or the look changed, or the editor closed with a changed set: afresh and at once
+        // (12-09: after three tries that did not show in full the keeper waited a minute - also for a new set)
+        // (the look put on again is the same look: what does not show stays known)
+        const uint64_t look = g_who_played == PERSCHAR_JASON && g_ol.st != OlState::Off && g_ol.who == g_who_played ? g_ol.model
+                              : g_who_played == PERSCHAR_LUCIA && g_cfg.enabled                                     ? g_cfg.src_model + 1
+                                                                                                                    : 0;
+        if (gen_seen != g_wd_gen || who_seen != g_who_played || look_seen != look || kick_seen != g_wd_keep_kick) {
+            if (kick_seen != g_wd_keep_kick)
+                next = 0, held_said = nullptr;
+            gen_seen = g_wd_gen, who_seen = g_who_played, look_seen = look, kick_seen = g_wd_keep_kick;
+            fails = 0, check = false, skip.clear();
+        }
+        if (load_seen != g_load_over_gen)  // a loading or black screen is over (sleep, a cut, a save): looked at afresh
+            load_seen = g_load_over_gen, fails = 0, check = false, skip.clear(), fresh_since.clear();  // (a piece from before it is no choice)
+    }
+    const bool rush = g_wd_keep_kick > 0 && g_now - g_wd_keep_kick < 20.0;  // the editor just closed with a changed set
+    if (g_now < next)
+        return;
+    next = g_now + (rush ? 0.25 : 1.0);
+    auto held = [&](const char* why) {  // why the new set is not on him yet: written once per reason
+        if (rush && held_said != why)
+            held_said = why, logf("wardrobe: %s's new set waits - %s", wd_who().c_str(), why);
+    };
+    if (!g_who_played || g_cc_who != g_who_played || g_wear.empty() || g_subj.on) {
+        held("the set is not the played character's");
+        return;
+    }
+    const auto me = player_ped();
+    if (!me.valid())
+        return;
+    if (g_wd_keep.st == 1) {
+        const int r = g_wd_keep.poll(me);
+        if (r != 0) {
+            check = r > 0;
+            logf("wardrobe: %s wears the set again=%d%s", wd_who().c_str(), r > 0, rush ? " (the set from the editor)" : "");
+        }
+        return;
+    }
+    {
+        vise::NativeCall nc{};
+        if (call(0x5729033625EDA6F2ULL, nc) && nc.return_bool()) {  // _IS_CUTSCENE_PLAYING: the game dresses for its cut
+            held("a cutscene plays");
+            return;
+        }
+    }
+    if (ol_busy() || (g_cfg.enabled && (g_who_played == PERSCHAR_LUCIA) && g_stage != Stage::Ready)) {
+        held("the look is going on (the set goes with it)");
+        return;
+    }
+    // No "the game has the player" gate (12-09): the native thought to say so (0xBF3072E0CFFAE89E) says 0 all the time
+    // in this game, so the keeper never put a set on - a new set reached him only when something else re-dressed him
+    // (~30 s). In a shop or at a barber's the game's new piece of a picked kind is left alone for its 4 s (below) and
+    // then kept; kinds not picked are the game's anyway.
+    if (wd_hold_look(g_who_played) == 0) {
+        held("the look's person is still coming into memory");
+        return;
+    }
+    const auto cur = capture(me);
+    if (cur.empty())
+        return;
+    const bool bare = un_manual_on();
+    if (g_who_played == PERSCHAR_JASON && ol_on() && g_ol.who == g_who_played) {
+        // his own pieces back on him (bed, a shop, the game's wardrobe): the look itself is gone - his look machine puts
+        // it back with the set laid over it (both at once re-dressed him twice)
+        const auto want = wd_merge(wd_main_base(g_who_played, cur), g_wear, bare);
+        for (const auto& i : g_ol.own)
+            if (!ol_clothing(i.h) && contains(cur, i.h) && !contains(g_ol.items, i.h) && !contains(want, i.h) &&
+                std::find(g_ol.stays.begin(), g_ol.stays.end(), i.h) == g_ol.stays.end()) {
+                held("his own look is back on him - his look machine puts the look on again, with the set");
+                return;
+            }
+    }
+    if (g_who_played == PERSCHAR_LUCIA && g_cfg.enabled && g_stage == Stage::Ready && !g_src_items.empty() && g_src_head && !contains(cur, g_src_head)) {
+        held("her own look is back on her - her look puts the person's look on again, with the set");
+        return;  // the same for Lucia: her look's own checks put it right
+    }
+    if (check) {  // just put on: a piece of the set not on him now does not show on this body
+        check = false;
+        const auto left = skip.note(asked, cur, g_wear);
+        if (!left.empty())
+            logf("wardrobe: %s's body does not show %s - the set is not put on again for it", wd_who().c_str(), wd_names(left).c_str());
+    }
+    // a shop or a barber's: a catalog piece of a picked kind that is new (not the set's, not worn before it was
+    // picked) and stays on for 4 s with the player in control is the player's choice: it goes into the set
+    bool took = false, waiting = false;
+    for (const auto& i : cur) {
+        const wd::Piece* p = wd_find(i.h);
+        if (!p || !g_wear.has(p->cat) || wd_item_in(g_wear.kinds.at(p->cat), i.h) || (g_wear.was.count(p->cat) && wd_item_in(g_wear.was.at(p->cat), i.h)))
+            continue;
+        auto& since = fresh_since[i.h];
+        if (since <= 0)
+            since = g_now;
+        if (g_now - since < 4.0) {
+            waiting = true;  // a new piece: not put back over it before it has had its 4 s
+            continue;
+        }
+        auto& v = g_wear.kinds[p->cat];
+        if (wd_stack(p->cat)) {
+            const auto pl = wd_places(i.h);
+            if (!pl.empty())
+                v.erase(std::remove_if(v.begin(), v.end(), [&](const Item& x) { return wd_share_place(wd_places(x.h), pl); }), v.end());
+            v.push_back(i);
+        } else
+            v.assign(1, i);
+        took = true;
+        logf("wardrobe: %s chose %s (%s) in the game - kept", wd_who().c_str(), wd_label(*p).c_str(), wd::CATS[p->cat].name);
+    }
+    for (auto it = fresh_since.begin(); it != fresh_since.end();)
+        it = contains(cur, it->first) ? std::next(it) : fresh_since.erase(it);
+    if (took) {
+        ++g_wd_gen;
+        cc_touch();
+        return;
+    }
+    if (waiting)
+        return;
+    // what was worn before is on again where the set gave a kind back: nothing more to keep for it
+    bool done = false;
+    for (auto it = g_wear.was.begin(); it != g_wear.was.end();) {
+        const int k = it->first;
+        const auto& was = it->second;
+        const bool back = !g_wear.has(k) && !(bare && wd_cloth(k)) && std::all_of(was.begin(), was.end(), [&](const Item& x) { return contains(cur, x.h); }) &&
+                          std::none_of(cur.begin(), cur.end(), [&](const Item& i) {
+                              const wd::Piece* q = wd_find(i.h);
+                              return q && q->cat == k && !wd_item_in(was, i.h);
+                          });
+        if (back)
+            it = g_wear.was.erase(it), done = true;
+        else
+            ++it;
+    }
+    if (done)
+        cc_touch();
+    if (wd_satisfied_but(cur, g_wear, bare, skip)) {
+        fails = 0;
+        return;
+    }
+    if (fails >= 3) {
+        if (g_now - fail_at < 60.0) {
+            held("three tries did not show it in full: again in a minute");
+            return;  // the game keeps changing it back: left for a minute
+        }
+        fails = 2;  // then one try a minute (three in a row re-dressed him three times)
+    }
+    const auto want = wd_merge(wd_main_base(g_who_played, cur), g_wear, bare);
+    std::string why;
+    ++fails, fail_at = g_now;  // counted until the set shows (wd_satisfied resets it)
+    if (!g_wd_keep.ask(want, &why))
+        logf("wardrobe: %s's set was refused by the game (%s)", wd_who().c_str(), why.c_str());
+    else {
+        asked = want;
+        if (fails == 3)
+            logf("wardrobe: %s's set does not show in full after three tries - asked again in a minute", wd_who().c_str());
+    }
+}

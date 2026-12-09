@@ -138,13 +138,60 @@ void jg_pose(uintptr_t skel)
 // Hip height. The game holds her hips at her own height whatever size the body has (measured 12-08: hips 1.05 m
 // at sizes 0.942, 1.000 and 1.110, feet planted), so a bigger body stands and walks on bent knees. The root bone
 // is lifted by what the longer legs need. Written after the game's own pose, like the springs above.
-std::atomic<uintptr_t> g_hl_skel{0};
-std::atomic<int> g_hl_slot{-1};
-std::atomic<float> g_hl_off{0};  // share of the hip-to-foot height the hips are raised by
+// One set per body that is raised: 0 the played body, 1 the main character you are not playing, standing in the world.
+struct HlBody {
+    std::atomic<uintptr_t> skel{0};
+    std::atomic<int> slot{-1};
+    std::atomic<float> off{0};  // share of the hip-to-foot height the hips are raised by
+    int leg[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // thigh, calf, foot slots; written before skel
+    float base[3] = {}, last[3] = {};
+    bool seen = false;
+    std::atomic<uintptr_t> owner{0}, map{0};
+    std::atomic<float> now{0};  // the lift of the last pass, metres; 0 = none
+    uintptr_t work[32] = {};
+    std::atomic<int> work_n{0};
+    std::atomic<uintptr_t> state{0};
+    struct Fr {
+        uintptr_t f;
+        float z, lift;
+    } fr[16] = {};
+    int fr_next = 0;
+    uintptr_t ped = 0;  // bodies 1..: whose it is (game thread)
+    float own = 0;
+    double want_at = 0;
+};
+constexpr int HL_N = 25;  // 0 the played body, then up to 24 other people standing taller than their own size
+HlBody g_hlb[HL_N];
+std::atomic<long long> g_hl_qpc{0};  // time spent in the lift of the other bodies
+std::atomic<uint32_t> g_hl_qn{0};
+inline HlBody* hl_by_skel(uintptr_t skel)
+{
+    for (HlBody& b : g_hlb)
+        if (b.off.load(std::memory_order_relaxed) != 0 && skel == b.skel.load(std::memory_order_acquire))
+            return &b;
+    return nullptr;
+}
+inline HlBody* hl_by_owner(uintptr_t owner)
+{
+    for (HlBody& b : g_hlb)
+        if (b.off.load(std::memory_order_relaxed) != 0 && owner == b.owner.load(std::memory_order_relaxed))
+            return &b;
+    return nullptr;
+}
+#define g_hl_skel B.skel
+#define g_hl_slot B.slot
+#define g_hl_off B.off
+#define g_hl_leg B.leg
+#define g_hl_base B.base
+#define g_hl_last B.last
+#define g_hl_seen B.seen
+#define g_hl_owner B.owner
+#define g_hl_map B.map
+#define g_hl_now B.now
+#define g_hl_work B.work
+#define g_hl_work_n B.work_n
+#define g_hl_state B.state
 std::atomic<uint32_t> g_hl_hits{0};
-int g_hl_leg[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // thigh, calf, foot slots; written before g_hl_skel
-float g_hl_base[3] = {}, g_hl_last[3] = {};
-bool g_hl_seen = false;
 std::atomic<int> g_hl_up{-1};  // thousandths: how much "standing" the last pass saw (0 seated, 1000 standing)
 std::atomic<int> g_hl_dbg[4] = {};  // millimetres: lift asked, lift got, foot error left, foot error right
 inline float hl_len(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
@@ -218,17 +265,12 @@ bool hl_job_frame(uintptr_t skel, uintptr_t& frame, uintptr_t& map)
 // works out the lift, so they get the lift of the pass before (it changes by a fraction of a millimetre per pass).
 // A small table remembers which frames hold a lift, so a copy of a raised frame is not raised twice, and the pose
 // routine knows when the frame it posed from was raised already.
-std::atomic<uintptr_t> g_hl_owner{0}, g_hl_map{0};
-std::atomic<float> g_hl_now{0};  // the lift of the last pass, metres; 0 = none
 std::atomic<int> g_hl_copy{2};   // "hip copy 0|1|2|3": off, the output copies, also the stored state, every copy
 // Which copy is which. Each pass the game copies its stored state into a working frame (the input of the character's
 // movement: raising that one made the body sink into the ground, 2026-12-08), works on it, copies it back to the stored
 // state and out to a further frame, and poses the skeleton from the working frame. Working frames are known from the
 // pose routine; the stored state is what a working frame was filled from.
-uintptr_t g_hl_work[32] = {};
-std::atomic<int> g_hl_work_n{0};
-std::atomic<uintptr_t> g_hl_state{0};
-inline bool hl_is_work(uintptr_t f)
+inline bool hl_is_work(HlBody& B, uintptr_t f)
 {
     const int n = std::min(g_hl_work_n.load(std::memory_order_acquire), 32);
     for (int i = 0; i < n; ++i)
@@ -236,9 +278,9 @@ inline bool hl_is_work(uintptr_t f)
             return true;
     return false;
 }
-inline void hl_note_work(uintptr_t f)  // pose routine only (one thread at a time per character)
+inline void hl_note_work(HlBody& B, uintptr_t f)  // pose routine only (one thread at a time per character)
 {
-    if (hl_is_work(f))
+    if (hl_is_work(B, f))
         return;
     const int n = g_hl_work_n.load(std::memory_order_relaxed);
     if (n < 32) {
@@ -253,8 +295,6 @@ struct HlFr {
     uintptr_t f;
     float z, lift;
 };
-HlFr g_hl_fr[16] = {};
-int g_hl_fr_next = 0;
 std::atomic_flag g_hl_lk = ATOMIC_FLAG_INIT;
 struct HlLock {
     HlLock()
@@ -284,22 +324,22 @@ inline void hl_ev(uint8_t kind, uint8_t act, uint8_t flag, uint32_t lim, uintptr
         g_hl_ev[i] = {kind, act, flag, 0, GetCurrentThreadId(), lim, a, b, za, zb};
 }
 // lock held. The lift a frame holds, 0 when it holds none (its height is no longer the one we wrote).
-inline float hl_fr_get(uintptr_t f, float z)
+inline float hl_fr_get(HlBody& B, uintptr_t f, float z)
 {
-    for (const HlFr& e : g_hl_fr)
+    for (const auto& e : B.fr)
         if (e.f == f)
             return memcmp(&e.z, &z, 4) == 0 ? e.lift : 0.f;
     return 0;
 }
-inline void hl_fr_set(uintptr_t f, float z, float lift)
+inline void hl_fr_set(HlBody& B, uintptr_t f, float z, float lift)
 {
-    for (HlFr& e : g_hl_fr)
+    for (auto& e : B.fr)
         if (e.f == f) {
             e.z = z, e.lift = lift;
             return;
         }
-    g_hl_fr[g_hl_fr_next] = {f, z, lift};
-    g_hl_fr_next = (g_hl_fr_next + 1) % 16;
+    B.fr[B.fr_next] = {f, z, lift};
+    B.fr_next = (B.fr_next + 1) % 16;
 }
 // The root's height in a frame, or null. lim: the frame's size in bytes when known (0 = not known, trusted).
 inline float* hl_frame_z(uintptr_t frame, uintptr_t map, size_t lim)
@@ -314,11 +354,11 @@ inline float* hl_frame_z(uintptr_t frame, uintptr_t map, size_t lim)
 // Called after the game's pose job: tells which character's jobs are the played character's.
 void hl_posejob(uintptr_t job)
 {
-    if (g_hl_off.load(std::memory_order_relaxed) == 0)
-        return;
     const uintptr_t skel = *reinterpret_cast<const uintptr_t*>(job + 0x30);
-    if (!skel || skel != g_hl_skel.load(std::memory_order_acquire))
+    HlBody* pb = skel ? hl_by_skel(skel) : nullptr;
+    if (!pb)
         return;
+    HlBody& B = *pb;
     g_hl_map.store(*reinterpret_cast<const uintptr_t*>(job + 0x38), std::memory_order_relaxed);
     g_hl_owner.store(*reinterpret_cast<const uintptr_t*>(job + 0x40), std::memory_order_relaxed);
     hl_ev(1, 0, 0, 0, *reinterpret_cast<const uintptr_t*>(job + 0x28), skel, 0, 0);
@@ -329,8 +369,10 @@ void hl_treejob(uintptr_t job)
     if (g_hl_ev_n.load(std::memory_order_relaxed) >= HL_EV_MAX)
         return;
     const uintptr_t owner = *reinterpret_cast<const uintptr_t*>(job + 0x48);
-    if (owner < 0x10000 || owner != g_hl_owner.load(std::memory_order_relaxed))
+    HlBody* pb = owner >= 0x10000 ? hl_by_owner(owner) : nullptr;
+    if (!pb)
         return;
+    HlBody& B = *pb;
     const uintptr_t f = *reinterpret_cast<const uintptr_t*>(job + 0x28);
     const float* z = hl_frame_z(f, g_hl_map.load(std::memory_order_relaxed), 0);
     hl_ev(3, 0, 0, 0, f, 0, z ? *z : 0.f, 0);
@@ -338,11 +380,13 @@ void hl_treejob(uintptr_t job)
 // Called after one of the game's frame copies.
 void hl_copyjob(uintptr_t job)
 {
-    if (g_hl_off.load(std::memory_order_relaxed) == 0 || !g_hl_copy.load(std::memory_order_relaxed))
+    if (!g_hl_copy.load(std::memory_order_relaxed))
         return;
     const uintptr_t owner = *reinterpret_cast<const uintptr_t*>(job + 0x58);
-    if (owner < 0x10000 || owner != g_hl_owner.load(std::memory_order_relaxed))
+    HlBody* pb = owner >= 0x10000 ? hl_by_owner(owner) : nullptr;
+    if (!pb)
         return;
+    HlBody& B = *pb;
     if (!*reinterpret_cast<const uint8_t*>(job + 0x40)) {  // another layout: not a plain copy
         hl_ev(2, 9, *reinterpret_cast<const uint8_t*>(job + 0x48), *reinterpret_cast<const uint32_t*>(job + 0x50), *reinterpret_cast<const uintptr_t*>(job + 0x28),
               *reinterpret_cast<const uintptr_t*>(job + 0x30), 0, 0);
@@ -362,7 +406,7 @@ void hl_copyjob(uintptr_t job)
     const uint8_t fl = *reinterpret_cast<const uint8_t*>(job + 0x48);
     const int mode = g_hl_copy.load(std::memory_order_relaxed);
     int role = 1;  // 1 output, 2 stored state, 3 input
-    if (hl_is_work(to)) {
+    if (hl_is_work(B, to)) {
         role = 3;
         g_hl_state.store(from, std::memory_order_relaxed);
     } else if (to == g_hl_state.load(std::memory_order_relaxed))
@@ -371,7 +415,7 @@ void hl_copyjob(uintptr_t job)
         float had = 0;
         if (memcmp(&vt, &vf, 4) == 0) {
             HlLock lk;
-            had = hl_fr_get(from, vf);
+            had = hl_fr_get(B, from, vf);
         }
         if (had > 0) {
             *zt = vt - had;
@@ -380,36 +424,59 @@ void hl_copyjob(uintptr_t job)
         hl_ev(2, static_cast<uint8_t>(had > 0 ? 8 : 7), fl, static_cast<uint32_t>(lim), to, from, vt, vf);
         return;
     }
-    if (role > mode || (!hl_is_work(from) && role != 3)) {
+    if (role > mode || (!hl_is_work(B, from) && role != 3)) {
         hl_ev(2, static_cast<uint8_t>(4 + role), fl, static_cast<uint32_t>(lim), to, from, vt, vf);
         return;
     }
     HlLock lk;
-    const float had = memcmp(&vt, &vf, 4) == 0 ? hl_fr_get(from, vf) : 0.f;
+    const float had = memcmp(&vt, &vf, 4) == 0 ? hl_fr_get(B, from, vf) : 0.f;
     if (had > 0) {  // a copy of a frame that is raised already
-        hl_fr_set(to, vt, had);
+        hl_fr_set(B, to, vt, had);
         g_hl_cp_inh.fetch_add(1, std::memory_order_relaxed);
         hl_ev(2, 2, fl, static_cast<uint32_t>(lim), to, from, vt, vf);
     } else if (lift >= 0.002f && lift <= 0.5f && std::isfinite(vt)) {
         *zt = vt + lift;
-        hl_fr_set(to, vt + lift, lift);
+        hl_fr_set(B, to, vt + lift, lift);
         g_hl_cp_put.fetch_add(1, std::memory_order_relaxed);
         hl_ev(2, 1, fl, static_cast<uint32_t>(lim), to, from, vt, vf);
     } else {
-        hl_fr_set(to, vt, 0);
+        hl_fr_set(B, to, vt, 0);
         hl_ev(2, 0, fl, static_cast<uint32_t>(lim), to, from, vt, vf);
     }
 }
 void hl_pose(uintptr_t skel)
 {
+    HlBody* pb = hl_by_skel(skel);
+    if (!pb)
+        return;
+    HlBody& B = *pb;
     const float off = g_hl_off.load(std::memory_order_relaxed);
     const int slot = g_hl_slot.load(std::memory_order_relaxed);
-    if (off == 0 || slot < 0 || skel != g_hl_skel.load(std::memory_order_acquire))
+    if (off == 0 || slot < 0)
         return;
+    struct Clock {
+        bool on;
+        LARGE_INTEGER t0;
+        explicit Clock(bool o) : on(o)
+        {
+            if (on)
+                QueryPerformanceCounter(&t0);
+        }
+        ~Clock()
+        {
+            if (!on)
+                return;
+            LARGE_INTEGER t1;
+            QueryPerformanceCounter(&t1);
+            g_hl_qpc.fetch_add(t1.QuadPart - t0.QuadPart, std::memory_order_relaxed);
+            g_hl_qn.fetch_add(1, std::memory_order_relaxed);
+        }
+    } clock(pb != &g_hlb[0]);
     struct Now {  // whatever way this pass ends, the copies of the next one get the lift it really gave
+        std::atomic<float>* to;
         float v = 0;
-        ~Now() { g_hl_now.store(v, std::memory_order_relaxed); }
-    } now_lift;
+        ~Now() { to->store(v, std::memory_order_relaxed); }
+    } now_lift{&B.now};
     const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
     if (!buf || slot >= n)
@@ -430,12 +497,12 @@ void hl_pose(uintptr_t skel)
     if (g_hl_frame.load(std::memory_order_relaxed) && hl_job_frame(skel, frame, fmap))
         fz = hl_frame_z(frame, fmap, 0);
     if (fz)
-        hl_note_work(frame);
+        hl_note_work(B, frame);
     if (fz) {
         const float v = *fz;
         {
             HlLock lk;
-            pre = hl_fr_get(frame, v);
+            pre = hl_fr_get(B, frame, v);
         }
         if (!(pre > 0 && std::fabs(d[6] - v) < 1e-4f))
             pre = 0;
@@ -498,7 +565,7 @@ void hl_pose(uintptr_t skel)
         if (std::fabs(*fz - (g_hl_base[2] + pre)) < 1e-4f) {
             *fz = d[6];
             HlLock lk;
-            hl_fr_set(frame, d[6], lift);
+            hl_fr_set(B, frame, d[6], lift);
             g_hl_fr_put.fetch_add(1, std::memory_order_relaxed);
         } else
             g_hl_fr_diff.fetch_add(1, std::memory_order_relaxed);
@@ -700,21 +767,24 @@ void hl_jh_detach()
 }
 void hl_fault()
 {
-    g_hl_off.store(0);
-    g_hl_skel.store(0);
-    g_hl_owner.store(0);
+    for (HlBody& B : g_hlb) {
+        g_hl_off.store(0);
+        g_hl_skel.store(0);
+        g_hl_owner.store(0);
+    }
 }
 // off: share of the hip height (0.15 = hips 15 % higher, legs straightened to keep the feet where they are); 0 = off
 constexpr float HL_MAX = 0.45f;  // above the largest size the sliders give over the smallest own size (1.25 / 0.942)
 std::string g_hl_bone = "skel_root";
-std::string hl_set(float off)
+std::string hl_set(float off, int body = 0, uintptr_t of = 0)
 {
+    HlBody& B = g_hlb[std::clamp(body, 0, HL_N - 1)];
     if (off == 0) {
         g_hl_off.store(0);
         return "hip lift off";
     }
     StSkel s;
-    const uintptr_t pp = player_ptr();
+    const uintptr_t pp = body ? of : player_ptr();
     if (!pp || !site_ok(S_BONE_ID_TO_IDX) || !st_open(pp, s))
         return "no player skeleton";
     const auto slot_of = [&](const char* nm) -> int {
@@ -760,8 +830,72 @@ bool cc_other();
 extern float g_other_size;
 float g_hl_manual = -1;  // test command: a fixed share; -1 = automatic
 bool g_hl_said = false;
+// Other people standing taller than their own size (the main character you are not playing, edited people of the
+// world): the same lift, on their bodies. hl_want is called for each of them on every scan; one that is no longer
+// asked for is let go. Game thread.
+void hl_want(uintptr_t ped, float own)
+{
+    if (!ped || own < 0.5f)
+        return;
+    HlBody* free_b = nullptr;
+    for (int i = 1; i < HL_N; ++i) {
+        HlBody& b = g_hlb[i];
+        if (b.ped == ped) {
+            b.own = own, b.want_at = g_now;
+            return;
+        }
+        if (!b.ped && !free_b)
+            free_b = &b;
+    }
+    if (free_b)
+        free_b->ped = ped, free_b->own = own, free_b->want_at = g_now;
+}
+void hl_others_tick()
+{
+    static double next = 0, say_at = 0;
+    if (g_now < next)
+        return;
+    next = g_now + 0.5;
+    int live = 0;
+    for (int i = 1; i < HL_N; ++i) {
+        HlBody& B = g_hlb[i];
+        if (!B.ped)
+            continue;
+        float want = 0, m[16];
+        if (g_now - B.want_at < 1.5 && g_cfg.stand && safe_read(B.ped + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
+            want = (1.f + m[7]) / B.own - 1.f;
+            if (want < 0.01f)
+                want = 0;
+        }
+        want = std::clamp(want, 0.f, HL_MAX);
+        if (want == 0) {
+            g_hl_off.store(0);
+            g_hl_skel.store(0);
+            g_hl_owner.store(0);
+            if (g_now - B.want_at >= 1.5)
+                B.ped = 0;
+            continue;
+        }
+        ++live;
+        StSkel s;
+        if (want == g_hl_off.load() && st_open(B.ped, s) && s.obj == g_hl_skel.load())
+            continue;
+        const std::string r = hl_set(want, i, B.ped);
+        logf("standing height (person %p in the world, body %d): %s", reinterpret_cast<void*>(B.ped), i, r.c_str());
+    }
+    if (live && g_now >= say_at) {
+        say_at = g_now + 20.0;
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        const long long t = g_hl_qpc.exchange(0);
+        const uint32_t n = g_hl_qn.exchange(0);
+        if (n)
+            logf("standing height: %d other bodies raised; %u passes since the last line, %.1f microseconds each", live, n, t * 1e6 / double(f.QuadPart) / n);
+    }
+}
 void hl_tick()
 {
+    HlBody& B = g_hlb[0];
     static double next = 0;
     if (g_now < next)
         return;
@@ -900,8 +1034,10 @@ void jg_tick()
 // Before this DLL is swapped: the springs stop; the game writes its own values on its next pose.
 void jg_shutdown()
 {
-    g_hl_off.store(0);
-    g_hl_skel.store(0);
+    for (HlBody& B : g_hlb) {
+        g_hl_off.store(0);
+        g_hl_skel.store(0);
+    }
     if (g_jg_live.load()) {
         g_jg_live.store(nullptr, std::memory_order_release);
         Sleep(40);
@@ -938,7 +1074,7 @@ bool jg_cmd(const std::string& op)
         else if (v != "show")
             g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, HL_MAX);
         logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm, standing %d/1000 (%u pose passes); frame %s: written %u, no frame %u, frame differs %u, came raised %u; copies %s: seen %u, raised %u, already raised %u, taken out of the input %u; largest lift change per pass %.2f mm", g_hl_manual < 0 ? "automatic" : "by hand",
-             g_hl_off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_up.load(), g_hl_hits.load(),
+             g_hlb[0].off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_up.load(), g_hl_hits.load(),
              g_hl_frame.load() ? "on" : "off", g_hl_fr_put.load(), g_hl_fr_miss.load(), g_hl_fr_diff.load(), g_hl_pre.load(),
              g_hl_copy.load() == 0 ? "off" : g_hl_copy.load() == 1 ? "output" : g_hl_copy.load() == 2 ? "output+state" : "all", g_hl_cp_seen.load(), g_hl_cp_put.load(), g_hl_cp_inh.load(), g_hl_cp_leak.load(), g_hl_step.exchange(0) / 100.f);
         return true;
