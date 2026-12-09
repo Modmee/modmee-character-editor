@@ -11,6 +11,10 @@ the VISE trainer menu.
 The files `zrox_tables.hpp` and `zrox_appear.hpp` in `source/src` are generated from
 Z-ROX trainer data.
 
+The wardrobe catalog `wardrobe.inc` in `source/src` is generated from the wardrobe catalog of **VISE**
+(letilav0, MIT), which comes from **Kerosene** (ACDevkit and the Kerosene contributors, MIT). Their notices
+are in `NOTICE-wardrobe.md`.
+
 The names of the game's body controls (the labels of the body sliders) come from **SixNG** by
 holdmysocks (`crates/sixng-core/src/bodyshape.rs`, GPL-3.0), the library behind **OpenVI** by
 TheoBIET (GPL-3.0).
