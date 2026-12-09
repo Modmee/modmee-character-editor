@@ -26,27 +26,37 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+<p align="center">
+  <img src="assets/editor.jpg" alt="The F5 editor: the pages on the left, the character in the middle, the choices of the page on the right" width="920">
+  <br><sub>Press <kbd>F5</kbd>: the pages on the left, your character in the middle, the choices on the right. Every change shows on the character at once.</sub>
+</p>
+
 ---
 
 ## What it does
 
 | | |
 |---|---|
-| **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
-| **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
-| **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
+| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game: the camera turns onto the character (Face, Upper body and Whole body views, its own lamps), the pages are on the left and the choices on the right. Undo, redo and a before/after button on every page. |
 | **Wardrobe** | Over 6,000 of the game's own pieces on five pages: hair, beards, eyebrows and chest hair; makeup and nails; tattoos; clothes; jewellery, hats, glasses and accessories. Search by name, narrow by kind, "None" for a kind, and the character's own pieces back with one click. Tattoos, makeup, nails, jewellery and piercings stack: click a piece again to take it off. |
-| **It sticks** | What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
-| **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
-| **Full-screen view** | <kbd>F5</kbd> turns the camera onto the character, with Face, Upper body and Whole body views and its own lamps. |
+| **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
 | **Skin tone** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
-| **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. Undo, redo and a before/after button on every page. |
+| **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
+| **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
+| **It sticks** | What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
+| **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
+| **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
 | **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. Other game versions are refused before anything is touched. |
 | **No restart needed** | Settings are read again whenever you save them, and what you set on F5 comes back after loading a save. |
+
+<p align="center">
+  <img src="assets/skin-tone.jpg" alt="Skin tone: lighter 60 %, as the game made him, darker 40 %, darker 100 %" width="920">
+  <br><sub>Skin tone, from left: lighter 60 %, as the game made him, darker 40 %, darker 100 %.</sub>
+</p>
 
 ## Needs
 
