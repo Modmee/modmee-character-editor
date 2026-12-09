@@ -50,6 +50,7 @@ double g_cc_save_at = 0;
 constexpr uint32_t PERSCHAR_JASON = 0x072B3FF4u;  // joaat32("player_jason")
 uint32_t g_cc_who = 0;  // whose choices are loaded: every story character has their own file
 int g_cc_skin = 0;      // skin tone: -100 lighter .. 100 darker, 0 as the game made them (skin.inc puts it on)
+int g_cc_wet = 0;       // wet skin: 0 as the game has it .. 100 soaked (cc_wet_tick keeps it on)
 std::filesystem::path cc_char_file()
 {
     if (!g_cc_who || g_cc_who == PERSCHAR_LUCIA)
@@ -104,6 +105,8 @@ void cc_save_to(const std::filesystem::path& file, bool slot)
         fprintf(f, "size %.4f\n", g_cc_size);
         if (g_cc_skin)
             fprintf(f, "skin %d\n", g_cc_skin);
+        if (g_cc_wet)
+            fprintf(f, "wet %d\n", g_cc_wet);
         if (g_cc_head)
             fprintf(f, "head %08x\n", g_cc_head);
         for (auto& [id, v] : g_cc_over)
@@ -133,6 +136,7 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
     g_cc_over.clear();
     g_cc_size = 0;
     g_cc_skin = 0;
+    g_cc_wet = 0;
     g_cc_head = 0;
     for (int c = 0; c < FS_N; ++c)
         g_fs_v[c] = 0;
@@ -168,6 +172,8 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
                         g_cf_v[c] = std::clamp(v, CF_CTLS[c].lo, FIT_HI);
             } else if (int sv = 0; sscanf(line, "skin %d", &sv) == 1) {
                 g_cc_skin = std::clamp(sv, -100, 100);
+            } else if (int wv = 0; sscanf(line, "wet %d", &wv) == 1) {
+                g_cc_wet = std::clamp(wv, 0, 100);
             } else if (sscanf(line, "head %x", &id) == 1)
                 g_cc_head = std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), id) ? id : 0;  // adult heads only
             else if (sscanf(line, "size %f", &v) == 1)
@@ -1477,7 +1483,7 @@ enum CcPage { P_BODY = -1, P_PEOPLE = -2, P_FACE = -3, P_EXTRA = -4, P_SAVED = -
 bool cc_is_wd(int pg) { return pg <= P_WD && pg > P_WD - WD_NPAGES; }
 int cc_wd_index(int pg) { return P_WD - pg; }
 enum CcAct {
-    A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE, A_SKIN,  // sliders
+    A_NONE, A_SIZE, A_JG, A_CF, A_GN, A_FS, A_CTL, A_PAIR, A_FAT, A_MUSCLE, A_SKIN, A_WET,  // sliders
     A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH, A_NPC, A_NPC_NEAR,
     A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK, A_PE_SKIN,  // a person of the world in the editor: sliders, Save, Reset, their look
@@ -1511,6 +1517,294 @@ bool cc_key(int vk, CcKey& k, bool repeat)
     }
     k.was = down;
     return hit;
+}
+// ---- the pad (owner 12-09: "Add controller support to the menu please") --------------------------
+// The buttons come from the trainer page when the game's input layer provides one (a page at 0x5A524F580000: Zettrox's
+// controller hold for the Z-ROX trainer, GPL-3.0): every pad the game reads (XInput pads, DualShock 4, DualSense). While
+// the editor is open we say so there, and the input layer keeps the D-pad, A, B, LB and RB from the game, so they only
+// work the editor. Without the page the buttons come from XInput, and the game gets them too.
+// The right stick always comes from XInput (the page has buttons only), read on a thread of its own: XInput can take 67 ms
+// to answer about a slot with no pad, and the game's thread must never wait for that.
+// The editor only uses what cannot hurt: the buttons the input layer holds back, the right stick (the game's camera turns behind
+// ours) and R3 (the game's look-behind). Never the triggers (aim, shoot), the left stick (walks), X (jumps), Y (gets into
+// cars), Start or View.
+namespace cpad {
+constexpr uint32_t START = 0x1, VIEW = 0x2, A = 0x4, B = 0x8, X = 0x10, Y = 0x20, UP = 0x40, DOWN = 0x80, LEFT = 0x100, RIGHT = 0x200,
+                   LB = 0x400, RB = 0x800, L3 = 0x1000, R3 = 0x2000;
+constexpr uint32_t HELD = UP | DOWN | LEFT | RIGHT | A | B | LB | RB;  // what the input layer keeps from the game while a menu is open
+constexpr uintptr_t PAGE = 0x5A524F580000ull;
+constexpr uint32_t MAGIC = 0x5A524F58u;
+}  // namespace cpad
+struct CcPadPage {  // the page's layout (version 1): five 32-bit fields
+    volatile LONG magic, version, buttons, menu_open, heartbeat;
+};
+struct CcPad {
+    CcPadPage* page = nullptr;
+    double page_next = 0;
+    bool told_none = false, seen = false;
+    bool held = false;            // we said on the page that a menu is open
+    uint32_t was = 0, mute = 0;   // mute: down when the editor opened or closed; such a button counts again once let go
+    double since[16] = {}, next[16] = {};
+    double a_at = -1;             // A went down on a slider at (held 0.5 s: the slider goes back to its start)
+    int a_sel = -1, a_page = -1;
+    uint32_t tab_btn = 0;         // the bumper that changed the page and is still down, the page it left
+    int tab_from = -1, tab_sel = 0;
+    double used = -1e9, kb = -1e9;  // the last time the pad / the keyboard worked the editor
+    double last = 0;
+    std::string combo_s = "\x01";
+    uint32_t combo = 0, combo_last = 0;  // combo_last: the button that must be pressed last
+    HANDLE th = nullptr;
+    std::atomic<bool> quit{false}, want{false};
+    std::atomic<uint32_t> xb{0};
+    std::atomic<int> rx{0}, ry{0}, xs{0};  // xs: 0 not asked yet, 1 a pad, 2 no pad, -1 no XInput
+} g_cpad;
+struct CcPadHit {
+    bool up = false, dn = false, lf = false, rt = false, a = false, a_down = false, b = false, lb = false, rb = false, r3 = false, toggle = false;
+    float turn = 0, zoom = 0;  // the right stick, already times the tick's length
+};
+// "RB+RIGHT", "rb + dpad_right", "L3+R3"...: the buttons that open and close the editor together; 0 = none ("off", unknown names)
+uint32_t cc_pad_combo(const std::string& s, uint32_t* last)
+{
+    struct N {
+        const char* n;
+        uint32_t b;
+    };
+    static const N names[] = {{"A", cpad::A},       {"B", cpad::B},         {"X", cpad::X},         {"Y", cpad::Y},         {"LB", cpad::LB},
+                              {"RB", cpad::RB},     {"L3", cpad::L3},       {"R3", cpad::R3},       {"UP", cpad::UP},       {"DOWN", cpad::DOWN},
+                              {"LEFT", cpad::LEFT}, {"RIGHT", cpad::RIGHT}, {"START", cpad::START}, {"MENU", cpad::START}, {"VIEW", cpad::VIEW},
+                              {"BACK", cpad::VIEW}};
+    uint32_t m = 0;
+    int parts = 0;
+    std::string t;
+    for (size_t i = 0; i <= s.size(); ++i) {
+        const char ch = i >= s.size() ? '+' : (s[i] >= 'a' && s[i] <= 'z') ? static_cast<char>(s[i] - 32) : s[i];
+        if (ch == '+' || ch == ',' || ch == ' ' || ch == '\t') {
+            if (t.rfind("DPAD", 0) == 0)
+                t.erase(0, 4);
+            if (!t.empty()) {
+                uint32_t b = 0;
+                for (const N& n : names)
+                    if (t == n.n)
+                        b = n.b;
+                if (!b)
+                    return 0;
+                m |= b;
+                ++parts;
+                if (last)
+                    *last = b;  // the one pressed last, while the others are held
+            }
+            t.clear();
+        } else if (ch != '_' && ch != '-')
+            t += ch;
+    }
+    int bits = 0;
+    for (uint32_t x = m; x; x &= x - 1)
+        ++bits;
+    return parts >= 2 && bits >= 2 ? m : 0;  // one button alone (also "RB+RB") would also be the game's
+}
+CcPadPage* cc_pad_page()
+{
+    if (g_cpad.page || g_now < g_cpad.page_next)
+        return g_cpad.page;
+    g_cpad.page_next = g_now + 5.0;
+    MEMORY_BASIC_INFORMATION mi{};
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(cpad::PAGE), &mi, sizeof mi) == sizeof mi && mi.State == MEM_COMMIT &&
+        !(mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && (mi.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE))) {
+        auto* p = reinterpret_cast<CcPadPage*>(cpad::PAGE);
+        if (static_cast<uint32_t>(p->magic) == cpad::MAGIC) {
+            g_cpad.page = p;
+            logf("pad: the trainer page is there (version %ld): every pad the game reads works the editor, and while it is open the D-pad, A, B, LB and RB are kept from the game",
+                 static_cast<long>(p->version));
+            return p;
+        }
+    }
+    if (!g_cpad.told_none && g_now > 60) {
+        g_cpad.told_none = true;
+        logf("pad: no trainer page (the game's input layer did not open one): the editor reads XInput pads, and the game gets their presses too");
+    }
+    return nullptr;
+}
+// XInput on its own thread (an empty slot can take 67 ms to answer): the first slot with a pad, every 8 ms; the empty ones once a second
+DWORD WINAPI cc_pad_thread(LPVOID)
+{
+    typedef DWORD(WINAPI * XGet)(DWORD, void*);
+    XGet get = nullptr;
+    HMODULE m = GetModuleHandleW(L"xinput1_4.dll");
+    if (!m)
+        m = LoadLibraryExW(L"xinput1_4.dll", nullptr, 0x00000800 /* LOAD_LIBRARY_SEARCH_SYSTEM32 */);
+    if (m)
+        get = reinterpret_cast<XGet>(GetProcAddress(m, "XInputGetState"));
+    if (!get) {
+        g_cpad.xs.store(-1);
+        return 0;
+    }
+    struct {
+        DWORD packet;
+        WORD buttons;
+        BYTE lt, rt;
+        SHORT lx, ly, rx, ry;
+    } st{};
+    struct Map {
+        WORD x;
+        uint32_t p;
+    };
+    static const Map map[] = {{0x0001, cpad::UP}, {0x0002, cpad::DOWN}, {0x0004, cpad::LEFT}, {0x0008, cpad::RIGHT}, {0x0010, cpad::START},
+                              {0x0020, cpad::VIEW}, {0x0040, cpad::L3}, {0x0080, cpad::R3}, {0x0100, cpad::LB}, {0x0200, cpad::RB},
+                              {0x1000, cpad::A}, {0x2000, cpad::B}, {0x4000, cpad::X}, {0x8000, cpad::Y}};
+    int slot = -1;
+    ULONGLONG scan = 0;
+    while (!g_cpad.quit.load()) {
+        if (!g_cpad.want.load()) {
+            g_cpad.xb.store(0);
+            g_cpad.rx.store(0);
+            g_cpad.ry.store(0);
+            Sleep(50);
+            continue;
+        }
+        if (slot < 0) {
+            if (GetTickCount64() >= scan) {
+                for (DWORD s = 0; s < 4 && slot < 0 && !g_cpad.quit.load(); ++s)
+                    if (get(s, &st) == ERROR_SUCCESS)
+                        slot = static_cast<int>(s);
+                scan = GetTickCount64() + 1000;
+            }
+            if (slot < 0) {
+                g_cpad.xs.store(2);
+                g_cpad.xb.store(0);
+                g_cpad.rx.store(0);
+                g_cpad.ry.store(0);
+                Sleep(20);
+                continue;
+            }
+        }
+        if (get(static_cast<DWORD>(slot), &st) != ERROR_SUCCESS) {
+            slot = -1;
+            continue;
+        }
+        uint32_t b = 0;
+        for (const Map& e : map)
+            if (st.buttons & e.x)
+                b |= e.p;
+        g_cpad.xb.store(b);
+        g_cpad.rx.store(st.rx);
+        g_cpad.ry.store(st.ry);
+        g_cpad.xs.store(1);
+        Sleep(8);
+    }
+    return 0;
+}
+void cc_pad_release()  // the input layer gives the buttons back to the game
+{
+    if (g_cpad.page && g_cpad.held)
+        InterlockedExchange(&g_cpad.page->menu_open, 0);
+    g_cpad.held = false;
+}
+void cc_pad_stop()  // before this DLL goes: the thread runs code of it
+{
+    cc_pad_release();
+    if (!g_cpad.th)
+        return;
+    g_cpad.quit.store(true);
+    WaitForSingleObject(g_cpad.th, INFINITE);
+    CloseHandle(g_cpad.th);
+    g_cpad.th = nullptr;
+}
+// Every tick, open or not. front: a window of the game is the one in front.
+CcPadHit cc_pad_tick(bool front)
+{
+    CcPadHit h;
+    const double dt = std::clamp(g_now - g_cpad.last, 0.0, 0.1);
+    g_cpad.last = g_now;
+    if (!g_cfg.pad) {
+        cc_pad_release();
+        g_cpad.want.store(false);
+        g_cpad.was = g_cpad.mute = 0;
+        return h;
+    }
+    CcPadPage* pg = cc_pad_page();
+    if (!g_cpad.th) {
+        g_cpad.quit.store(false);
+        g_cpad.th = CreateThread(nullptr, 0, &cc_pad_thread, nullptr, 0, nullptr);
+    }
+    g_cpad.want.store(g_cc.open || !pg);  // the sticks are only wanted in the editor; the buttons too when there is no page
+    const uint32_t b = pg ? static_cast<uint32_t>(pg->buttons) : g_cpad.xb.load();
+    const uint32_t fresh = b & ~g_cpad.was;
+    g_cpad.was = b;
+    g_cpad.mute &= b;
+    if (!(b & g_cpad.tab_btn))
+        g_cpad.tab_btn = 0;
+    if (b && !g_cpad.seen) {
+        g_cpad.seen = true;
+        logf("pad: first buttons seen (%04x, from %s)", b, pg ? "the trainer page" : "XInput");
+    }
+    // the hold: while the editor is open, and after it closed until the buttons that worked it are let go (or the game gets them)
+    if (pg) {
+        if (g_cc.open || (g_cpad.held && (b & cpad::HELD))) {
+            InterlockedExchange(&pg->menu_open, 1);
+            InterlockedIncrement(&pg->heartbeat);
+            g_cpad.held = true;
+        } else
+            cc_pad_release();
+    }
+    if (g_cpad.combo_s != g_cfg.pad_open) {
+        g_cpad.combo_s = g_cfg.pad_open;
+        g_cpad.combo_last = 0;
+        g_cpad.combo = cc_pad_combo(g_cpad.combo_s, &g_cpad.combo_last);
+        logf("pad: %s opens and closes the editor (the last one pressed while the others are held)%s", g_cpad.combo_s.c_str(),
+             g_cpad.combo ? "" : " - not a combination of two or more known buttons: off");
+    }
+    const uint32_t c = g_cpad.combo;
+    // all down, the last-named one just now (a mute does not count here: closing again works while one is still held). Only in
+    // that order: the game's own partner switch is the other way round (D-pad Right held for its menu, then RB), and must never
+    // open the editor.
+    if (c && (b & c) == c && (fresh & g_cpad.combo_last)) {
+        if (front) {
+            h.toggle = true;
+            g_cpad.used = g_now;
+        }
+        g_cpad.mute |= b;  // nothing that is down now does more until it is let go
+        return h;
+    }
+    if (!g_cc.open || !front)
+        return h;
+    auto hit = [&](uint32_t bit, bool repeat) {
+        if (!(b & bit) || (g_cpad.mute & bit))
+            return false;
+        int i = 0;
+        while (i < 15 && !((bit >> i) & 1u))
+            ++i;
+        if (fresh & bit) {
+            g_cpad.since[i] = g_now;
+            g_cpad.next[i] = g_now + 0.35;
+            return true;
+        }
+        if (repeat && g_now >= g_cpad.next[i]) {
+            g_cpad.next[i] = g_now + (g_now - g_cpad.since[i] > 1.5 ? 0.03 : 0.08);
+            return true;
+        }
+        return false;
+    };
+    h.up = hit(cpad::UP, true);
+    h.dn = hit(cpad::DOWN, true);
+    h.lf = hit(cpad::LEFT, true);
+    h.rt = hit(cpad::RIGHT, true);
+    h.a = hit(cpad::A, false);
+    h.a_down = (b & cpad::A) && !(g_cpad.mute & cpad::A);
+    h.b = hit(cpad::B, false);
+    h.lb = hit(cpad::LB, false);
+    h.rb = hit(cpad::RB, false);
+    h.r3 = hit(cpad::R3, false);
+    if (g_cpad.xs.load() == 1) {
+        auto dz = [](int v) {
+            const float f = std::clamp(v / 32767.f, -1.f, 1.f), d = 0.25f;
+            return std::fabs(f) < d ? 0.f : (f - std::copysign(d, f)) / (1.f - d);
+        };
+        h.turn = dz(g_cpad.rx.load()) * static_cast<float>(dt);
+        h.zoom = dz(g_cpad.ry.load()) * static_cast<float>(dt);
+    }
+    if (h.up || h.dn || h.lf || h.rt || h.a || h.b || h.lb || h.rb || h.r3 || h.turn != 0 || h.zoom != 0)
+        g_cpad.used = g_now;
+    return h;
 }
 float cc_base_of(uint32_t id)
 {
@@ -1651,7 +1945,7 @@ std::vector<const CcCtl*> cc_page_ctls()
 // ---- undo, redo and "before": everything the sliders hold, as one value --------------------------
 struct CcSnap {
     float size = 0;
-    int skin = 0;
+    int skin = 0, wet = 0;
     std::unordered_map<uint32_t, float> over;
     std::vector<float> fs, jg, cf, gn;
 };
@@ -1660,6 +1954,7 @@ CcSnap cc_snap_take()
     CcSnap s;
     s.size = g_cc_size;
     s.skin = g_cc_skin;
+    s.wet = g_cc_wet;
     s.over = g_cc_over;
     s.fs.assign(g_fs_v, g_fs_v + FS_N);
     s.jg.assign(g_jg_v, g_jg_v + JG_N);
@@ -1680,6 +1975,7 @@ void cc_snap_put(const CcSnap& s, bool save)
     g_cc_over = s.over;
     g_cc_size = s.size;
     g_cc_skin = s.skin;
+    g_cc_wet = s.wet;
     for (int c = 0; c < FS_N && c < static_cast<int>(s.fs.size()); ++c)
         g_fs_v[c] = s.fs[c];
     g_fs_dirty = true;
@@ -5058,7 +5354,7 @@ void cc_build(CcView& v)
             ch = g_pe.size > 0 || g_pe.skin != 0 || !g_pe.over.empty();
         } else if (pg == P_BODY) {
             name = std::to_string(++step) + "  Body";
-            ch = g_cc_size > 0 || g_cc_skin != 0;
+            ch = g_cc_size > 0 || g_cc_skin != 0 || g_cc_wet != 0;
         } else if (cc_is_wd(pg)) {
             const WdPage& P = WD_PAGES[cc_wd_index(pg)];
             name = std::to_string(++step) + "  " + P.tab;
@@ -5218,6 +5514,8 @@ void cc_build(CcView& v)
                               std::fabs(m) >= 0.005f, a, 0);
             }
         cc_row_skin(v, g_cc_skin, A_SKIN, "as the game made them");
+        snprintf(b, sizeof b, "%d %%", g_cc_wet);
+        cc_row_slider(v, "Wet skin", g_cc_wet ? b : "as the game has it", static_cast<float>(g_cc_wet), 0.f, 100.f, 0.f, g_cc_wet != 0, A_WET, 0);
         if (g_cc_ctls.empty())
             cc_row(v, 4, "No slider list found: the modmee_controls_default files belong next to the mod.");
         else {
@@ -5298,6 +5596,8 @@ void cc_build(CcView& v)
         if (v.rows.empty())
             cc_row(v, 4, "No sliders here for this character.");
     }
+    if (g_cfg.pad && g_cpad.used > g_cpad.kb && g_now - g_cpad.used < 600)  // the pad was used last: its buttons in the help line
+        v.keys = "Pad: D-pad choose, move a slider   A pick (hold on a slider: back to its start)   LB/RB page   right stick turn, zoom   R3 view   B back, close";
     const int n = static_cast<int>(v.rows.size());
     g_cc.sel = std::clamp(g_cc.sel, 0, std::max(0, n - 1));
     for (int k = 0; k < n && (v.rows[g_cc.sel].kind == 2 || v.rows[g_cc.sel].kind == 4 || v.rows[g_cc.sel].kind == 3); ++k)
@@ -5386,6 +5686,7 @@ void cc_reset_body()
             g_cc_retry.insert(c.id);
     g_cc_size = 0;
     g_cc_skin = 0;
+    g_cc_wet = 0;
     cc_touch();
     g_cc_note = "The body is back at the base look (Undo brings it back).";
 }
@@ -5458,6 +5759,11 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
     case A_SKIN: {
         const int nv = reset ? 0 : have_frac ? static_cast<int>(std::lround(-100.f + frac * 200.f)) : g_cc_skin + step * 5;
         g_cc_skin = std::clamp(nv, -100, 100);
+        break;
+    }
+    case A_WET: {
+        const int nv = reset ? 0 : have_frac ? static_cast<int>(std::lround(frac * 100.f)) : g_cc_wet + step * 5;
+        g_cc_wet = std::clamp(nv, 0, 100);
         break;
     }
     case A_FAT:
@@ -5914,6 +6220,33 @@ void cc_gone_tick()
         said_at = g_now, said_people = said_cars = 0;
     }
 }
+// Wet skin: the game's own wetness on the played character (as the VISE trainer does it), put on again every half
+// second because the game dries it off; back to dry once when the slider goes to 0.
+void cc_wet_tick()
+{
+    static double next = 0;
+    static int was = 0;
+    if (g_now < next || in_load())
+        return;
+    next = g_now + 0.5;
+    if (!g_cc_wet && !was)
+        return;
+    const vise::NativeHandle ped = player_ped();
+    if (!ped.valid())
+        return;
+    vise::NativeCall nc{};
+    nc.push_handle(ped);
+    bool ok;
+    if (g_cc_wet > 0) {
+        nc.push_f32(static_cast<float>(g_cc_wet) / 100.f);
+        ok = call(0x8F175D3406300A44ULL, nc);  // _SET_PED_WETNESS_AMOUNT (Ped, f32 0..1)
+    } else
+        ok = call(0x255BC181638DF889ULL, nc);  // CLEAR_PED_WETNESS (Ped)
+    if (was != g_cc_wet)
+        logf("wet skin: %d %%%s", g_cc_wet, ok ? "" : " - the game did not take it");
+    was = g_cc_wet;
+}
+int fs_mesh_who() { return g_cc_who == PERSCHAR_JASON ? 1 : (!g_cc_who || g_cc_who == PERSCHAR_LUCIA) ? 0 : -1; }
 void cc_tick()
 {
     if (g_cc.loaded && g_who_played && g_who_played != g_cc_who) {  // another story character: their own choices, never the other one's
@@ -5957,6 +6290,7 @@ void cc_tick()
         cc_cam_tick();
     cc_meas_tick();
     fs_tick();
+    cc_wet_tick();
     jg_tick();
     cf_tick();
     if (g_cc_dirty && g_now >= g_cc_save_at && !g_cc.cmp)
@@ -5967,7 +6301,13 @@ void cc_tick()
     if (HWND w = GetForegroundWindow())
         GetWindowThreadProcessId(w, &pid);
     const bool front = pid == GetCurrentProcessId();
-    if (f5 && front)
+    const CcPadHit ph = cc_pad_tick(front);
+    bool pad_toggle = ph.toggle;
+    if (pad_toggle && g_cc.open && g_cpad.tab_btn && (g_cpad.combo & g_cpad.tab_btn) && g_cpad.tab_from >= 0) {
+        g_cc.page = g_cpad.tab_from;  // the combination's bumper turned the page on its way: back to where it was
+        g_cc.sel = g_cpad.tab_sel;
+    }
+    if ((f5 && front) || pad_toggle)
         cc_toggle();
     std::vector<CcEv> evs;
     {
@@ -5979,6 +6319,8 @@ void cc_tick()
 #endif
     if (!g_cc.open) {
         kup.was = kdn.was = kl.was = kr.was = kent.was = kdel.was = kesc.was = kpu.was = kpd.was = true;  // a key held while opening does nothing
+        g_cpad.mute |= g_cpad.was;  // the same for the pad's buttons
+        g_cpad.a_at = -1;
         return;
     }
     CcView now;  // the rows as they are: what a row does is looked up here
@@ -6061,12 +6403,37 @@ void cc_tick()
         }
         cc_build(now);
     }
-    const bool up = cc_key(VK_UP, kup, true), dn = cc_key(VK_DOWN, kdn, true), lf = cc_key(VK_LEFT, kl, true), rt = cc_key(VK_RIGHT, kr, true),
-               en = cc_key(VK_RETURN, kent, false), bk = cc_key(VK_ESCAPE, kesc, false), del = cc_key(VK_DELETE, kdel, false),
-               pu = cc_key(VK_PRIOR, kpu, true), pd = cc_key(VK_NEXT, kpd, true);
+    bool up = cc_key(VK_UP, kup, true), dn = cc_key(VK_DOWN, kdn, true), lf = cc_key(VK_LEFT, kl, true), rt = cc_key(VK_RIGHT, kr, true),
+         en = cc_key(VK_RETURN, kent, false), bk = cc_key(VK_ESCAPE, kesc, false), del = cc_key(VK_DELETE, kdel, false),
+         pu = cc_key(VK_PRIOR, kpu, true), pd = cc_key(VK_NEXT, kpd, true);
+    if (up || dn || lf || rt || en || bk || del || pu || pd)
+        g_cpad.kb = g_now;  // the help line follows what was used last
+    const int page_was = g_cc.page, sel_was = g_cc.sel;
+    // the pad: the same as the keys (A = Enter, B = Esc, LB/RB = PgUp/PgDn); never Delete (it removes a saved character)
+    up = up || ph.up, dn = dn || ph.dn, lf = lf || ph.lf, rt = rt || ph.rt, en = en || ph.a, bk = bk || ph.b, pu = pu || ph.lb, pd = pd || ph.rb;
     if (front && !g_ccm.st && !g_cc.cmp) {
         const int n = static_cast<int>(now.rows.size());
         auto words = [&](int i) { return now.rows[i].kind == 2 || now.rows[i].kind == 3 || now.rows[i].kind == 4; };
+        // the pad's A held half a second on a slider: back to its start (the keyboard's Delete); a tap does nothing there
+        if (ph.a) {
+            g_cpad.a_at = g_cc.sel < n && now.rows[g_cc.sel].kind == 1 ? g_now : -1;
+            g_cpad.a_sel = g_cc.sel;
+            g_cpad.a_page = g_cc.page;
+        }
+        if (!ph.a_down)
+            g_cpad.a_at = -1;
+        else if (g_cpad.a_at >= 0 && g_now - g_cpad.a_at >= 0.5) {
+            if (g_cc.sel == g_cpad.a_sel && g_cc.page == g_cpad.a_page && g_cc.sel < n && now.rows[g_cc.sel].kind == 1)
+                cc_set_row(now.rows[g_cc.sel], false, 0, 0, true);
+            g_cpad.a_at = -1;
+            g_cpad.mute |= cpad::A;
+        }
+        if (ph.r3)  // R3: face, upper body, whole body
+            cc_cam_view(g_ccam.view < 0 ? 0 : (g_ccam.view + 1) % 3);
+        if (ph.turn != 0)  // the right stick: sideways turns the view, up and down comes closer and goes back
+            cc_cam_turn(-ph.turn * 140.f, 0);
+        if (ph.zoom != 0)
+            cc_cam_zoom(ph.zoom * 5.f);
         if ((up || dn) && n)
             for (int k = 0; k < n; ++k) {
                 g_cc.sel = (g_cc.sel + (dn ? 1 : n - 1)) % n;
@@ -6074,6 +6441,11 @@ void cc_tick()
                     break;
             }
         if (pu || pd) {
+            if (ph.lb || ph.rb) {  // a bumper: remembered while it is down (the open combination puts the page back)
+                g_cpad.tab_btn = ph.rb ? cpad::RB : cpad::LB;
+                g_cpad.tab_from = page_was;
+                g_cpad.tab_sel = sel_was;
+            }
             const int np = static_cast<int>(cc_pages().size());
             g_cc.page = cc_page_of((cc_tab_of(g_cc.page) + (pd ? 1 : np - 1)) % np);
             g_cc.sel = 0;
@@ -6116,4 +6488,5 @@ void cc_shutdown()
     g_cvl.key.store(0.f);
     cv_hook_release();
     cc_ui_stop();
+    cc_pad_stop();
 }

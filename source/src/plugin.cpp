@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.23.0"
+#define CORE_VERSION "0.24.0-test1"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -182,6 +182,23 @@ bool site_ok(const Site& s)
     return g_base && safe_read(g_base + s.rva, buf, s.bytes.size()) && memcmp(buf, s.bytes.data(), s.bytes.size()) == 0;
 }
 
+// The game's image: found by its PE header when the runner keeps one (whatever size the header says: runners map the
+// game their own way), else by the outfit look-up's code in executable memory, else the biggest image in the process
+// is taken as the game. The mod never stops over it: each part checks its own addresses before it uses them
+// (site_ok), and a part whose code is not 1.0.2.1's stays off and says so in the log.
+int g_image_how = 0;  // 1 = by its header, 2 = by its code
+bool readable(uintptr_t a, size_t n);
+bool pool_sites_at(uintptr_t b)
+{
+    for (const Site* s : {&S_OUTFIT_LOOKUP, &S_LOCK_ENTER, &S_LOCK_LEAVE})
+        if (!readable(b + s->rva, s->bytes.size()))
+            return false;
+    const uintptr_t keep = g_base;
+    g_base = b;
+    const bool ok = site_ok(S_OUTFIT_LOOKUP) && site_ok(S_LOCK_ENTER) && site_ok(S_LOCK_LEAVE);
+    g_base = keep;
+    return ok;
+}
 uintptr_t find_image()
 {
     uintptr_t cur = 0x10000;
@@ -194,16 +211,81 @@ uintptr_t find_image()
             int32_t lfanew = 0;
             uint32_t pe = 0, size = 0;
             if (rd(b, mz) && mz == 0x5A4D && rd(b + 0x3C, lfanew) && lfanew > 0 && lfanew < 0x1000 && rd(b + lfanew, pe) &&
-                pe == 0x4550 && rd(b + lfanew + 24 + 56, size) && size == IMAGE_SIZE_1021) {
+                pe == 0x4550 && rd(b + lfanew + 24 + 56, size) && size > S_LOCK_LEAVE.rva + 16 && pool_sites_at(b)) {
                 g_base = b;
-                if (site_ok(S_OUTFIT_LOOKUP))
-                    return b;
-                g_base = 0;
+                g_image_how = 1;
+                if (size != IMAGE_SIZE_1021)
+                    logf("game image: its header says %u bytes, 1.0.2.1's file says %u (the runner maps it its own way); the code is 1.0.2.1's", size,
+                         IMAGE_SIZE_1021);
+                return b;
             }
         }
         if (next <= cur)
             break;
         cur = next;
+    }
+    // No header with 1.0.2.1's code: look for the outfit look-up's code itself (at most every 2 s; reads only),
+    // and after 20 s take the biggest image in the process.
+    static double next_code = 0;
+    if (g_now < next_code)
+        return 0;
+    next_code = g_now + 2;
+    const auto& pat = S_OUTFIT_LOOKUP.bytes;
+    cur = 0x10000;
+    while (VirtualQuery(reinterpret_cast<const void*>(cur), &mbi, sizeof mbi)) {
+        const uintptr_t b = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        const uintptr_t next = b + mbi.RegionSize;
+        const DWORD pr = mbi.Protect & 0xFF;
+        const bool exec = pr == PAGE_EXECUTE_READ || pr == PAGE_EXECUTE_READWRITE || pr == PAGE_EXECUTE_WRITECOPY;
+        if (mbi.State == MEM_COMMIT && exec && !(mbi.Protect & PAGE_GUARD) && mbi.RegionSize >= pat.size()) {
+            const uint8_t* p = reinterpret_cast<const uint8_t*>(b);
+            const size_t n = mbi.RegionSize - pat.size();
+            __try {
+                for (size_t i = 0; i <= n; ++i) {
+                    if (p[i] != pat[0] || p[i + 1] != pat[1] || p[i + 2] != pat[2] || p[i + 3] != pat[3] || memcmp(p + i, pat.data(), pat.size()) != 0)
+                        continue;
+                    const uintptr_t at = b + i;
+                    if (at < S_OUTFIT_LOOKUP.rva)
+                        continue;
+                    const uintptr_t base = at - S_OUTFIT_LOOKUP.rva;
+                    if ((base & 0xFFFF) == 0 && pool_sites_at(base)) {
+                        g_base = base;
+                        g_image_how = 2;
+                        return base;
+                    }
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+            }
+        }
+        if (next <= cur)
+            break;
+        cur = next;
+    }
+    // Not 1.0.2.1's code anywhere: the biggest image in the process is the game (the parts check their own code).
+    if (g_now < 20)
+        return 0;
+    uintptr_t best = 0;
+    uint32_t best_size = 0;
+    cur = 0x10000;
+    while (VirtualQuery(reinterpret_cast<const void*>(cur), &mbi, sizeof mbi)) {
+        const uintptr_t b = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        const uintptr_t next = b + mbi.RegionSize;
+        if (mbi.State == MEM_COMMIT && mbi.AllocationBase == mbi.BaseAddress && !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) {
+            uint16_t mz = 0;
+            int32_t lfanew = 0;
+            uint32_t pe = 0, size = 0;
+            if (rd(b, mz) && mz == 0x5A4D && rd(b + 0x3C, lfanew) && lfanew > 0 && lfanew < 0x1000 && rd(b + lfanew, pe) && pe == 0x4550 &&
+                rd(b + lfanew + 24 + 56, size) && size > best_size)
+                best = b, best_size = size;
+        }
+        if (next <= cur)
+            break;
+        cur = next;
+    }
+    if (best && best_size >= (64u << 20)) {
+        g_base = best;
+        g_image_how = 3;
+        return best;
     }
     return 0;
 }
@@ -219,6 +301,7 @@ bool call(uint64_t hash, vise::NativeCall& nc)
 bool g_load_now = false;
 double g_load_asked = -1, g_load_since = 0;
 uint32_t g_load_over_gen = 0;  // one more each time a loading or black screen ends (sleep, a cut, a save loaded)
+bool g_load_screen = false;    // the loading screen itself is up (not only a fade): dressgate.inc leaves the game's outfits then
 bool in_load()
 {
     if (g_load_asked == g_now)
@@ -232,6 +315,7 @@ bool in_load()
     const bool out = ask(0x20D007B80AB8D37FULL);    // IS_SCREEN_FADED_OUT
     const bool fading = ask(0x184772FFFD0C6410ULL); // IS_SCREEN_FADING_OUT
     const bool v = scr || out || fading;
+    g_load_screen = scr;
     if (v != g_load_now) {
         if (v)
             g_load_since = g_now, logf("load: the game is loading or the screen is black (loading screen %d, faded out %d, fading out %d) - the mod touches nothing", scr, out, fading);
@@ -333,8 +417,17 @@ bool coll_insert(uint32_t c, uint32_t h, uint32_t v)
     nc.push_u64((static_cast<uint64_t>(v) << 32) | h);
     return call(nat::INSERT_OUTFIT_COLLECTION_ITEM, nc) && nc.return_bool();
 }
+// dressgate.inc: > 0 while one of the mod's own outfits goes on (the gate leaves those as they are)
+std::atomic<int> g_gt_own{0};
+struct GtOwn {
+    GtOwn() { g_gt_own.fetch_add(1); }
+    ~GtOwn() { g_gt_own.fetch_sub(1); }
+    GtOwn(const GtOwn&) = delete;
+    GtOwn& operator=(const GtOwn&) = delete;
+};
 bool coll_force_apply_plain(uint32_t c, vise::NativeHandle ped)
 {
+    GtOwn own;
     vise::NativeCall nc{};
     nc.push_u32(c);
     nc.push_u64(0);
@@ -346,6 +439,7 @@ bool coll_force_apply_plain(uint32_t c, vise::NativeHandle ped)
 int g_apply_mode_cfg = 0;
 bool coll_force_apply(uint32_t c, vise::NativeHandle ped)
 {
+    GtOwn own;
     if (g_apply_mode_cfg != 2) {
         vise::NativeCall nc{};
         nc.push_u32(c);
@@ -376,6 +470,7 @@ bool request_loaded(std::pair<uint64_t, uint64_t> id)
 }
 bool apply_request(vise::NativeHandle ped, std::pair<uint64_t, uint64_t> id)
 {
+    GtOwn own;
     vise::NativeCall nc{};
     nc.push_handle(ped);
     nc.push_u64(id.first);
@@ -1123,6 +1218,9 @@ struct Config {
     uint32_t source_kit = 0;
     bool source_clothes = false;  // with another person's look, hold their clothes on her too (off: her own wardrobe)
     uint64_t head_model = 0;      // "Head from": the head side of the look comes from this second person (0 = off)
+    bool pad = true;              // the editor works with a pad (creator.inc cc_pad_*)
+    std::string pad_open = "RB+RIGHT";  // the pad buttons that open and close the editor together ("off": none)
+    bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
@@ -1186,6 +1284,9 @@ const char* DEFAULT_INI =
     "# 1: haircuts, hair colours, make-up, nails, tattoos ... chosen in the game's shops stay on her;\n"
     "#    the person's own piece of the same kind steps aside. 0: always the person's own look, shop choices are undone\n"
     "custom_looks=1\n"
+    "# 1: when the game dresses the played one itself (a shop, the wardrobe, a bed, a cut), the look and the wardrobe set\n"
+    "#    go on with its outfit at once; the game's new clothes stay. 0: they are put right a moment later, as before\n"
+    "dress_gate=1\n"
     "# Lucia's stock hair style and hair colours (hex): wearing these means \"no choice made\" = the person's hair\n"
     "stock=02b84ee7,afa8b4c2,18661102\n"
     "add=\n"
@@ -1251,6 +1352,9 @@ void load_cfg(bool force)
         else if (k == "source_kit") c.source_kit = static_cast<uint32_t>(parse_hex(v));
         else if (k == "source_clothes") c.source_clothes = on;
         else if (k == "head_model") c.head_model = parse_hex(v);  // experimental: "Head from"
+        else if (k == "pad") c.pad = on;
+        else if (k == "pad_open") c.pad_open = v;
+        else if (k == "dress_gate") c.dress_gate = on;
         else if (k == "stock") {
             c.stock.clear();
             each_token(v, [&](const std::string& t) { c.stock.insert(static_cast<uint32_t>(parse_hex(t))); });
@@ -3219,14 +3323,23 @@ void menu_shutdown()
 
 // ---- freeze and crash tracer ----------------------------------------------------------------------
 #include "posehook.inc"
+#include "facemesh.inc"
 #include "sculpt.inc"
 #include "jiggle.inc"
 #include "fit.inc"
 #include "other_look.inc"
 #include "creator.inc"
 #include "skin.inc"
+#include "dressgate.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
+    // dressgate.inc: the tick holds the dress gate's lock while it runs - the gate never reads the mod's state while a
+    // tick may be changing it (the ticks run on several of the game's threads)
+    if (!gt_tick_enter())
+        return;  // this thread is inside the gate's own work: skipped rather than waiting for itself
+    struct TickLock {
+        ~TickLock() { gt_tick_leave(); }
+    } tick_lock;
     if (dt > 0 && dt < 5)
         g_now += dt;
     prog_note();
@@ -3260,9 +3373,9 @@ void VISE_CALL on_tick(void*, double dt)
 
     if (g_stage == Stage::Init) {
         if (!find_image()) {
-            if (g_now > 30) {
-                logf("game image not found (size %u) - stopping", IMAGE_SIZE_1021);
-                g_stage = Stage::Broken;
+            if (static bool said = false; g_now > 30 && !said) {
+                said = true;
+                logf("the game's image is not found yet (no program image of the game's size in the process) - still looking");
             }
             return;
         }
@@ -3274,7 +3387,8 @@ void VISE_CALL on_tick(void*, double dt)
         logf("model+outfit request %s", g_wear_ok ? "ok" : "MISMATCH (falls back to the plain model request)");
         g_spawn_ok = site_ok(S_TASK_PIN) && site_ok(S_TASK_UNPIN) && site_ok(S_ENTITY_TO_GUID);
         logf("ped spawn %s", g_spawn_ok ? "ok" : "MISMATCH");
-        logf("game image at %p; outfit pool %s, outfit request %s, body controls %s, handle->entity %s", reinterpret_cast<void*>(g_base),
+        logf("game image at %p (found by its %s); outfit pool %s, outfit request %s, body controls %s, handle->entity %s", reinterpret_cast<void*>(g_base),
+             g_image_how == 2 ? "code" : g_image_how == 3 ? "size: the biggest image, not 1.0.2.1's code - parts whose code differs stay off" : "header",
              g_pool_ok ? "ok" : "MISMATCH", g_req_ok ? "ok" : "MISMATCH", g_shape_ok ? "ok" : "MISMATCH", site_ok(S_HANDLE_TO_ENTITY) ? "ok" : "MISMATCH");
         g_lucia_model = vise::game::model_hash64("player_lucia");
         g_copy_models = {g_lucia_model, 0x6B13B6B43F959856ull};
@@ -3309,6 +3423,8 @@ void VISE_CALL on_tick(void*, double dt)
         return;
     }
 
+    gt_tick();       // the dress gate: the game's own outfits for the played one get the look and the set first
+    gt_test_tick();  // its test put-ons ("gate test ...")
     become_tick();
     cc_tick();
     ol_tick();  // Jason: a person's whole look
@@ -4147,9 +4263,11 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 
 extern "C" __declspec(dllexport) void core_shutdown()
 {
-    sk_shutdown();  // first: no game thread may be in our sorter callback when this DLL goes
+    gt_shutdown();  // first: no game thread may be in the dress gate's callback when this DLL goes
+    sk_shutdown();  // and none in our sorter callback
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();
+    fm_shutdown();  // the head meshes: the game's own positions back (the face sliders, the research tool)
     menu_shutdown();
     become_menu_shutdown();
     ol_shutdown();

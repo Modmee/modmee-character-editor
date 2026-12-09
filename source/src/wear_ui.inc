@@ -6,6 +6,11 @@
 //            on in a shop or a barber's chair is taken into the set (wd_keep_tick)
 //   people:  a person's set goes onto every person of that model in the world (npc_world_tick)
 // ------------------------------------------------------------------------------------------------
+// dressgate.inc: the set as it goes on now (kinds giving way to the game's own choices left out), a pick's baseline,
+// whether the gate sees the game's own outfits for a character
+const WearSet& gt_main_set(uint32_t who);
+void gt_note_pick(WearSet& w, int k, uint32_t who);
+bool gt_active(uint32_t who);
 int g_wd_sel[WD_NPAGES] = {31, 36, 38, 0, 17};  // the kind shown on each page
 uint32_t g_wd_gen = 1;                           // one more with every change: the copy and the played one follow
 std::vector<Item> g_wd_seen;                     // what the one in the editor wears now (the "on now" marks)
@@ -74,7 +79,7 @@ std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare)
     const uint32_t mine = g_cc_who ? g_cc_who : PERSCHAR_LUCIA;
     if (!who || who != mine || g_wear.empty())
         return w;
-    return wd_merge(w, g_wear, bare);
+    return wd_merge(w, gt_main_set(who), bare);  // the kinds in which the game shows a new choice of its own give way
 }
 
 // a piece of the wardrobe set laid over a main character's look (wd_on_main): his look machine leaves those to the
@@ -200,6 +205,8 @@ void wd_press(int act, int arg, int chip)
             wd_note_was(w, k);
             w.kinds[k] = wd_stack(k) ? wd_worn_in(g_wd_seen, k) : std::vector<Item>{};  // several at once: what they wear stays
         }
+        if (!g_pe.on)
+            gt_note_pick(w, k, g_cc_who);  // what the game shows there now: the pick wins over it
         auto& v = w.kinds[k];
         const auto it = std::find_if(v.begin(), v.end(), [&](const Item& x) { return x.h == p.h; });
         if (wd_stack(k)) {
@@ -224,6 +231,8 @@ void wd_press(int act, int arg, int chip)
         if (arg < 0 || arg >= WD_N)
             return;
         wd_note_was(w, arg);
+        if (!g_pe.on)
+            gt_note_pick(w, arg, g_cc_who);
         w.kinds[arg].clear();
         wd_changed(std::string(WD_SHORT[arg]) + ": none");
         return;
@@ -463,9 +472,10 @@ void wd_copy_tick(CcDoll& d)
         const auto base = wd_main_base(d.who, cur);
         g_wd_seen = base;
         const bool bare = wd_bare_for(d.who);
-        if (wd_satisfied_but(cur, w, bare, g_wd_copy_skip))
+        const WearSet we = gt_main_set(d.who);  // as it goes on in the world: a kind the game made a new choice in gives way
+        if (wd_satisfied_but(cur, we, bare, g_wd_copy_skip))
             return;
-        want = wd_merge(base, w, bare);
+        want = wd_merge(base, we, bare);
     }
     if (++g_wd_copy_tries > 3) {  // three tries and still not all on: left as it is until the next change
         if (g_wd_copy_tries == 4)
@@ -561,10 +571,15 @@ void wd_keep_tick()
     if (cur.empty())
         return;
     const bool bare = un_manual_on();
+    // With the dress gate (dressgate.inc) the game's own outfits already come with the set, and a kind in which the
+    // game shows a new choice of its own (a shop's, the wardrobe's, a cutscene's) gives way to it: the set as it goes on
+    // now is that one, and nothing is taken into the set by waiting (the 4 s rule below took a shop's previews in).
+    const bool gate = gt_active(g_who_played);
+    const WearSet eff = gate ? gt_main_set(g_who_played) : g_wear;
     if (g_who_played == PERSCHAR_JASON && ol_on() && g_ol.who == g_who_played) {
         // his own pieces back on him (bed, a shop, the game's wardrobe): the look itself is gone - his look machine puts
         // it back with the set laid over it (both at once re-dressed him twice)
-        const auto want = wd_merge(wd_main_base(g_who_played, cur), g_wear, bare);
+        const auto want = wd_merge(wd_main_base(g_who_played, cur), eff, bare);
         for (const auto& i : g_ol.own)
             if (!ol_clothing(i.h) && contains(cur, i.h) && !contains(g_ol.items, i.h) && !contains(want, i.h) &&
                 std::find(g_ol.stays.begin(), g_ol.stays.end(), i.h) == g_ol.stays.end()) {
@@ -586,6 +601,8 @@ void wd_keep_tick()
     // picked) and stays on for 4 s with the player in control is the player's choice: it goes into the set
     bool took = false, waiting = false;
     for (const auto& i : cur) {
+        if (gate)
+            break;  // the game's own choices are known from its outfits: they give way by themselves
         const wd::Piece* p = wd_find(i.h);
         if (!p || !g_wear.has(p->cat) || wd_item_in(g_wear.kinds.at(p->cat), i.h) || (g_wear.was.count(p->cat) && wd_item_in(g_wear.was.at(p->cat), i.h)))
             continue;
@@ -633,7 +650,7 @@ void wd_keep_tick()
     }
     if (done)
         cc_touch();
-    if (wd_satisfied_but(cur, g_wear, bare, skip)) {
+    if (wd_satisfied_but(cur, eff, bare, skip)) {
         fails = 0;
         return;
     }
@@ -644,7 +661,7 @@ void wd_keep_tick()
         }
         fails = 2;  // then one try a minute (three in a row re-dressed him three times)
     }
-    const auto want = wd_merge(wd_main_base(g_who_played, cur), g_wear, bare);
+    const auto want = wd_merge(wd_main_base(g_who_played, cur), eff, bare);
     std::string why;
     ++fails, fail_at = g_now;  // counted until the set shows (wd_satisfied resets it)
     if (!g_wd_keep.ask(want, &why))

@@ -26,6 +26,14 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+> **Test build 0.24.0-test1 (branch `testing`), not a release.** New: when the game dresses your character itself
+> (a shop's preview or purchase, the wardrobe, the bed, a cutscene), your look and your wardrobe picks go into the
+> game's outfit before it shows, so the character no longer flashes back to their own head and a piece you buy
+> stays on. The jaw, chin, cheek, nose and lip sliders now reshape the face itself, there is a wet skin slider, and
+> the editor works with a controller (hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd>). Tested on one save:
+> shops, the game's wardrobe, sleeping, the mirror, the pause menu and the face sliders. Not tested yet: story
+> cutscenes, playing as Lucia, wet skin and the controller. Report what breaks, with `modmee.log`.
+
 <p align="center">
   <img src="assets/editor.jpg" alt="The F5 editor: the pages on the left, the character in the middle, the choices of the page on the right" width="920">
   <br><sub>Press <kbd>F5</kbd>: the pages on the left, your character in the middle, the choices on the right. Every change shows on the character at once.</sub>
@@ -40,17 +48,18 @@
 | **The F5 editor** | <kbd>F5</kbd> opens the editor over the game: the camera turns onto the character (Face, Upper body and Whole body views, its own lamps), the pages are on the left and the choices on the right. Undo, redo and a before/after button on every page. |
 | **Wardrobe** | Over 6,000 of the game's own pieces on five pages: hair, beards, eyebrows and chest hair; makeup and nails; tattoos; clothes; jewellery, hats, glasses and accessories. Search by name, narrow by kind, "None" for a kind, and the character's own pieces back with one click. Tattoos, makeup, nails, jewellery and piercings stack: click a piece again to take it off. |
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
-| **Skin tone** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. |
-| **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. |
+| **Skin tone and wet skin** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. A second slider makes the skin wet. |
+| **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. Jaw, chin, cheeks, nose and lips reshape the face itself (up close: at a distance the game draws a simpler head without the change). |
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
-| **It sticks** | What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
+| **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
 | **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
-| **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. Other game versions are refused before anything is touched. |
+| **Controller** | Hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd> to open or close the editor. The D-pad moves and changes, A picks (hold A on a slider to reset it), B goes back, LB and RB change the page, the right stick turns and zooms, R3 changes the view. |
+| **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. On another game version, each part whose game code is different is switched off before it touches anything. |
 | **No restart needed** | Settings are read again whenever you save them, and what you set on F5 comes back after loading a save. |
 
 <p align="center">
@@ -121,13 +130,13 @@ the wardrobe, the body, fit, saving.
 | Page | What is on it |
 |---|---|
 | **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
-| **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections, plus "Surprise me: a random face shape" and a reset. |
+| **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections (jaw, chin, cheeks, nose and lips reshape the face itself), plus "Surprise me: a random face shape" and a reset. |
 | **3 Hair and beard** | Hair styles, hair colour, beards, beard colour, eyebrows and chest hair. |
 | **4 Makeup and nails** | Makeup and nails (they stack). |
 | **5 Tattoos** | Tattoos (they stack). |
 | **6 Clothes** | Tops, shirts, hoodies, jackets, dresses, trousers, shorts, skirts, swimwear, shoes, socks, gloves, bags and more. |
 | **7 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
-| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
+| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, wet skin, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **9 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
 | **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
@@ -261,9 +270,12 @@ everyone is checked before anything is changed.
 
 - What you pick is kept per kind in the character's file (`wear` lines in `modmee_character.txt`, and in
   Jason's file for him) and laid over whatever the character wears: their own look or another person's.
-- After a cutscene, a mission outfit or a reload, the picked pieces go back on.
-- Buy or get a piece in a shop or at the barber's in a kind you picked, and after a few seconds it
-  becomes your pick for that kind. Kinds you never picked are left to the game.
+- When the game dresses the character (a shop's preview or purchase, the wardrobe, the bed, a cutscene, a
+  reload), the look and the picked pieces go into the game's outfit before it goes on.
+- A piece the game shows new in a kind you picked (a shop's, the wardrobe's, a cutscene's) is shown instead
+  of your pick while the game shows it; when the game goes back to its usual pieces (the shop left without
+  buying, the cutscene over), your pick is back. Buy or get a piece in a kind you picked, and it becomes
+  your pick for that kind. Kinds you never picked are left to the game.
 
 </details>
 
@@ -301,6 +313,9 @@ always agree.
 | `glasses` | 0 leaves the look's sunglasses off (also a row on page 1 of the panel). |
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
+| `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
+| `pad` | 1 (the default): the editor works with a controller. 0 switches that off. |
+| `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
 ## In this repository
@@ -330,7 +345,18 @@ always agree.
 - New in 0.23.0: the wardrobe, people of the world, the full-screen view and the skin tone. A mission
   outfit that stays on for a few seconds while you have control can be taken for a shop pick; pick the
   kind again to fix it.
-- Known issue in 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
+- Known issue since 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
+- New in 0.24.0 (test build): the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on
+  the face itself, wet skin and the controller. Not tested yet: story cutscenes, playing as Lucia, wet skin
+  and the controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
+- The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
+  on it (the label only).
+- After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character
+  wears in the world. Closing the editor leaves the world's clothes as they are.
+- The face sliders change the close-up head only; at a distance the game draws a simpler head without the change.
+- With a controller, the D-pad, A, B, LB and RB work only the editor while it is open when the game's input layer
+  offers the trainer controller hold (the log says "the trainer page is there"); otherwise the game gets those
+  presses too.
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces the person's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.
@@ -362,6 +388,10 @@ GPL-3.0-or-later, source in [`source/`](source). Made by **Modmee**.
 - **VISE** by letilav0: the script extender this runs on.
 - **VISE** by letilav0 and **Kerosene** by ACDevkit and the Kerosene contributors (MIT): the wardrobe
   catalog (see [`NOTICE-wardrobe.md`](NOTICE-wardrobe.md)).
+- The protagonist-swap mod by **Sweet-Victory** (GPL-3.0): first mapped the game's dress routine and outfit
+  composer that the dress fix works with (no code of it is used).
+- **Z-ROX** (Zettrox's controller hold, GPL-3.0): the trainer page the controller support reads (no code of it
+  is used).
 
 Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. This package contains no
 game files, no game audio and no game animations.
