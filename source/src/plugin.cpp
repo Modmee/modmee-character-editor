@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.25.0-test1"
+#define CORE_VERSION "0.25.1-test1"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"

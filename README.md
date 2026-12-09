@@ -26,13 +26,18 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
-> **Test build 0.25.0-test1 (branch `testing`), not a release.** New in this one: a whole look of the other sex (a
-> woman's look on Jason, a man's on Lucia) plays on that person's own body, so hair, nails and clothes fit instead of
-> floating off the wrong skeleton. Your character's own body waits hidden where you stood and takes over again for
-> cutscenes, loading screens, the editor and the weapon wheel (the weapons stay with it). Tested on one save as Jason
-> in a woman's look: walking, the phone, getting in and out of a car, the pause menu, the weapon wheel and saves.
-> Not tested yet: driving, fights, shops, missions and story cutscenes on the other body, and Lucia with a man's
-> look. `body_swap=0` in `modmee.ini` switches it off.
+> **Test build 0.25.1-test1 (branch `testing`), not a release.** Fixes for the other body from 0.25.0-test1: when
+> your character's own body takes the controls again, it no longer walks off by itself or gets into a car standing
+> nearby (the game had given the waiting body things to do), and it no longer stays frozen on the spot when the
+> game handed the controls back from another of its scripts. Also tested now as Lucia in a man's look: walking, the
+> weapon wheel, the editor and changing the look. `body_swap=0` in `modmee.ini` switches the other body off.
+>
+> From 0.25.0-test1: a whole look of the other sex (a woman's look on Jason, a man's on Lucia) plays on that
+> person's own body, so hair, nails and clothes fit instead of floating off the wrong skeleton. Your character's own
+> body waits hidden where you stood and takes over again for cutscenes, loading screens, the editor and the weapon
+> wheel (the weapons stay with it). Tested as Jason in a woman's look: walking, the phone, getting in and out of a
+> car, the pause menu, the weapon wheel and saves. Not tested yet: driving, fights, shops, missions and story
+> cutscenes on the other body.
 >
 > From 0.24.1-test1: a person of the world you changed
 > keeps the new look in every outfit the game gives them (a cutscene's, a mission's, a change of clothes): the
@@ -379,11 +384,11 @@ always agree.
 - New in 0.24.1 (test build): changed people of the world keep their look in every outfit the game gives them.
   Not yet seen in a story cutscene. `dress_gate=0` switches the outfit hook off; the mod's once-a-second check
   stays and puts the look back (at most 4 times a minute a person).
-- New in 0.25.0 (test build): the other body for a look of the other sex. Tested on one save as Jason in a woman's
-  look: walking, running, the phone, getting in and out of a car, the pause menu, the weapon wheel, the editor
-  and saves (a save made on the other body loads as Jason, with his own body, clothes, weapons and health). Not
-  tested yet: driving, fights, shops and the game's wardrobe, missions and story cutscenes on the other body,
-  and Lucia with a man's look. While your own body has the controls (a few seconds after the weapon wheel or the
+- New in 0.25.0 (test build): the other body for a look of the other sex. Tested as Jason in a woman's look:
+  walking, running, the phone, getting in and out of a car, the pause menu, the weapon wheel, the editor and
+  saves (a save made on the other body loads as Jason, with his own body, clothes, weapons and health); as Lucia
+  in a man's look (0.25.1): walking, the weapon wheel, the editor and changing the look. Not tested yet: driving,
+  fights, shops and the game's wardrobe, missions and story cutscenes on the other body. While your own body has the controls (a few seconds after the weapon wheel or the
   editor, or in a vehicle until you get out), it shows the look on your own body. Shops and the game's wardrobe
   may dress the other body in your character's clothes. `body_swap=0` switches it off.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are

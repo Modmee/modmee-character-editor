@@ -59,6 +59,7 @@ constexpr uint64_t IS_CONTROL_PRESSED = 0x6A8DA5B50C5DE432ULL;          // (i32 
 constexpr uint64_t IS_AIM_CAM_ACTIVE = 0x46F61F889670BA90ULL;           // () -> b
 constexpr uint32_t INPUT_AIM = 0xF84FA74Fu;                             // joaat("input_aim")
 constexpr uint32_t INPUT_OPEN_WHEEL_MENU = 0xAC4BD4F1u;                 // joaat("input_open_wheel_menu"): the weapon wheel
+constexpr uint64_t CLEAR_PED_TASKS_IMMEDIATELY = 0x834CDF67555CB075ULL;  // (Ped)
 }  // namespace bsn
 
 struct BodySwap {
@@ -77,6 +78,8 @@ struct BodySwap {
     bool prepped = false, dress_tried = false, dressed = false;
     bool hidden = false;         // our hide stands on the story body
     bool touched = false;        // the story body was held (still, no collision, unhurt) by the swap: made normal again after
+    uint8_t pre_lists = 0;       // the game's request lists (0..5) that held an entry of the holding script already before the hold
+    uint32_t col_key = 0;        // going back into a vehicle from another script: the hold's collision entry, taken back once he sits
     bool moved = false;          // Back: the story body was moved to where the body is (once a try)
     int could_hurt = -1;         // GET_ENTITY_CAN_BE_DAMAGED of the story body before the swap held it (-1 not read): put back as it was
     uint32_t hide_key = 0;       // the script id it was filed under
@@ -161,6 +164,17 @@ void bs_hurt_put(vise::NativeHandle h, int could)
     ent_call(nat::SET_ENTITY_INVINCIBLE, h, 0);
     if (could >= 0)
         ent_call(bsn::SET_ENTITY_CAN_BE_DAMAGED, h, could);
+}
+// While the story body is not played the game gives it things to do of its own (12-09: after the controls came back
+// Lucia walked off down the street by herself, and once sat down in the car she had stood next to). Whatever it was
+// given is dropped when the controls go back, so they are the player's at once.
+void bs_clear_tasks(vise::NativeHandle h)
+{
+    if (!h.valid() || !exists(h))
+        return;
+    vise::NativeCall nc{};
+    nc.push_handle(h);
+    call(bsn::CLEAR_PED_TASKS_IMMEDIATELY, nc);
 }
 bool bs_change_to(vise::NativeHandle ped)
 {
@@ -302,6 +316,34 @@ void bs_env_clear() { SetEnvironmentVariableA("MODMEE_BODY", nullptr); }
 
 // The story body made normal again (from any script: a hide filed under the owner script is taken back with the game's
 // own routine when that script is not the one running now).
+// The game files a script's settings on a person (its hide, holding it still, its collision, ...) as requests under
+// the asking script's id, in the lists of the person's request part (vis_entries): a setting made back from another
+// script does not take them back (12-09: Lucia stayed frozen after the controls came back from another script - lists
+// 0..2 still held the hold's entries, only the hide in list 3 had been taken back). The bits: the lists holding an
+// entry of script 'key'.
+uint8_t bs_lists_of(vise::NativeHandle h, uint32_t key)
+{
+    uint8_t m = 0;
+    if (const uintptr_t p = ped_ptr_by_handle(h))
+        if (const uintptr_t part = vis_part(p))
+            for (const auto& e : vis_entries(part, 0, 5))
+                if (e.reason == VIS_REASON_SCRIPT && e.id == key)
+                    m |= static_cast<uint8_t>(1u << e.list);
+    return m;
+}
+// What script 'key' still has filed on the person, taken back with the game's own routine (lists in 'keep' left alone);
+// returns how many. The lists (12-09, tested on the played one): 0 held still, 1 cannot be hurt, 2 collision, 3 hidden.
+constexpr uint8_t BS_LIST_COLLISION = 1u << 2;
+int bs_untake(vise::NativeHandle h, uint32_t key, uint8_t keep)
+{
+    int n = 0;
+    if (const uintptr_t p = ped_ptr_by_handle(h))
+        if (const uintptr_t part = vis_part(p))
+            for (const auto& e : vis_entries(part, 0, 5))
+                if (e.reason == VIS_REASON_SCRIPT && e.id == key && !(keep >> e.list & 1) && vis_take(part, e.list, e.id, e.reason))
+                    ++n;
+    return n;
+}
 void bs_story_normal(const char* why, bool col = true)
 {
     BodySwap& B = g_bs;
@@ -315,18 +357,17 @@ void bs_story_normal(const char* why, bool col = true)
     const int now = bs_hurt_get(B.story);
     if (now != (B.could_hurt < 0 ? 1 : B.could_hurt))
         logf("body: %s can be hurt=%d after the swap, %d before - NOT as before (\"body hurt\" puts it right)", bs_name(B.who), now, B.could_hurt);
-    if (B.hidden) {
-        if (B.owner && in_owner_script(B.owner) && cur_script_key() == B.hide_key) {
-            bs_vis(B.story, true);
-        } else if (const uintptr_t p = ped_ptr_by_handle(B.story)) {
-            int n = 0;
-            if (const uintptr_t part = vis_part(p))
-                for (const auto& e : vis_entries(part, 3, 3))
-                    if (e.reason == VIS_REASON_SCRIPT && e.id == B.hide_key && vis_take(part, 3, e.id, e.reason))
-                        ++n;
-            logf("body: %s's hide was taken back from the game's list (%d; its script was not running: %s)", bs_name(B.who), n, why);
-        }
-        B.hidden = false;
+    const bool same = cur_script_key() == B.hide_key;  // the game files and takes back by the script's id
+    if (B.hidden && same)
+        bs_vis(B.story, true);
+    B.hidden = false;
+    if (!same) {  // the hold was filed under a script that does not run here: what it filed is taken back from the lists
+        const uint8_t keep = static_cast<uint8_t>(B.pre_lists | (col ? 0 : BS_LIST_COLLISION));  // into a vehicle: collision once he sits
+        if (!col && !(B.pre_lists & BS_LIST_COLLISION))
+            B.col_key = B.hide_key;
+        const int n = bs_untake(B.story, B.hide_key, keep);
+        logf("body: %s's hold was taken back from the game's lists (%d entries of script %u%s; that script was not running: %s)", bs_name(B.who), n, B.hide_key,
+             B.pre_lists ? ", lists it had filed before the hold left alone" : "", why);
     }
 }
 // Our body: deleted in its own script, or left for it (hidden, still, no collision) when that script is not running now.
@@ -719,6 +760,7 @@ bool bs_tick(int load)
             const int hp = bs_hp(B.story, false), mx = bs_hp(B.story, true);
             B.could_hurt = bs_hurt_get(B.story);
             B.hide_key = cur_script_key();
+            B.pre_lists = bs_lists_of(B.story, B.hide_key);
             bs_vis(B.story, false);
             B.hidden = true, B.touched = true;
             ent_call(nat::FREEZE_ENTITY_POSITION, B.story, 1);
@@ -837,6 +879,9 @@ bool bs_tick(int load)
             return true;
         }
         B.moved = true;
+        if (bs_q(bsn::IS_PED_IN_ANY_VEHICLE, B.story) == 1)
+            logf("body: %s's own body got into a vehicle by itself while it was not played - it is taken out", bs_name(B.who));
+        bs_clear_tasks(B.story);  // not the player now: what the game gave it to do is dropped before it is moved
         B.body_hp = bs_hp(B.body, false), B.body_max = bs_hp(B.body, true);
         const auto pos = coords_of(B.body);
         const float head = bs_heading(B.body);
@@ -883,6 +928,7 @@ bool bs_tick(int load)
         if (bs_same(me, B.story)) {
             if (!here && g_now - B.owner_seen < 3.0)
                 return true;  // its show is filed under the owner script: from there
+            bs_clear_tasks(B.story);  // and anything the switch itself left on it: the controls are the player's at once
             const int hp_kill = B.kill ? 1 : 0;
             const auto veh = B.veh;
             const int seat = B.seat;
@@ -934,8 +980,11 @@ bool bs_tick(int load)
     }
     case BodySwap::BackSeat: {
         if (bs_q(bsn::IS_PED_IN_ANY_VEHICLE, B.story) == 1 || g_now - B.t0 > 2.0 || !exists(B.story)) {
-            if (exists(B.story))
+            if (exists(B.story)) {
                 bs_col(B.story, true);
+                if (B.col_key)  // the hold's collision entry was filed under a script that does not run here
+                    bs_untake(B.story, B.col_key, static_cast<uint8_t>(~BS_LIST_COLLISION));
+            }
             logf("body: %s sits in the vehicle again=%d - his collision is back", bs_name(B.who), bs_q(bsn::IS_PED_IN_ANY_VEHICLE, B.story) == 1 ? 1 : 0);
             const double quiet = B.quiet_until;  // (held the wait to use here)
             bs_off(quiet, B.why.c_str());
