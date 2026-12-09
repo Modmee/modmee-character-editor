@@ -467,6 +467,8 @@ struct CcWin {
     int hover_who = -1, hover_view = -1;
     float s = 1;
     bool dirty = false, hover_close = false, cmp_held = false;
+    int sdrag = -1;            // the scroll bar is held: where on its thumb (pixels from the thumb's top)
+    bool hover_sbar = false;   // the mouse is on the scroll bar
     CcView v;
 } g_ccw;
 int cc_px(float v) { return static_cast<int>(std::lround(v * g_ccw.s)); }
@@ -541,6 +543,23 @@ void cc_track(const CcLay& L, int& x0, int& x1)
 {
     x0 = L.cx + cc_px(12);
     x1 = L.cx + L.cw - cc_px(12);
+}
+// the scroll bar at the right edge, only when the rows do not fit: its thumb's height and top
+bool cc_sbar(const CcLay& L, int& bh, int& by)
+{
+    const int total = cc_row_y(static_cast<int>(g_ccw.v.rows.size())), room = L.bot - L.top;
+    if (total <= room || room <= 0)
+        return false;
+    bh = std::max(cc_px(30), room * room / total);
+    by = L.top + (room - bh) * std::clamp(g_ccw.scroll, 0, total - room) / std::max(1, total - room);
+    return true;
+}
+// the scroll that puts the thumb's top at y
+int cc_sbar_scroll(const CcLay& L, int bh, int y)
+{
+    const int total = cc_row_y(static_cast<int>(g_ccw.v.rows.size())), room = L.bot - L.top;
+    const long long span = std::max(0, total - room);
+    return static_cast<int>(std::clamp(static_cast<long long>(y - L.top) * span / std::max(1, room - bh), 0LL, span));
 }
 void cc_paint(HWND wnd)
 {
@@ -719,9 +738,11 @@ void cc_paint(HWND wnd)
         }
     }
     SelectClipRgn(mem, nullptr);
-    if (total > room) {
-        const int bh = std::max(cc_px(30), room * room / total), by = L.top + (room - bh) * w.scroll / std::max(1, total - room);
-        shape(W - cc_px(9), by, cc_px(5), bh, cc_px(5), TRK, false);
+    if (int bh = 0, by = 0; cc_sbar(L, bh, by)) {  // wider and lit while the mouse is on it or holds it
+        const bool lit = w.hover_sbar || w.sdrag >= 0;
+        if (lit)
+            shape(W - cc_px(15), L.top, cc_px(11), room, cc_px(11), RGB(30, 32, 44), false);
+        shape(W - cc_px(lit ? 14 : 9), by, cc_px(lit ? 9 : 5), bh, cc_px(lit ? 9 : 5), lit ? ACC : TRK, false);
     }
     // the middle: the game's picture shows through, and the mouse there goes to the window below (turning the view, the body dots)
     fill(L.hx0, L.head, L.hx1 - L.hx0, H - L.head - L.foot, CC_KEY);
@@ -1090,6 +1111,7 @@ LRESULT CALLBACK cc_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_CAPTURECHANGED:
         w.drag = -1;
+        w.sdrag = -1;
         if (w.cmp_held) {
             w.cmp_held = false;
             cc_ev(17);
@@ -1104,6 +1126,28 @@ LRESULT CALLBACK cc_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         int x0 = 0, x1 = 0;
         cc_track(L, x0, x1);
         const float frac = std::clamp(static_cast<float>(x - x0) / std::max(1, x1 - x0), 0.f, 1.f);
+        if (w.sdrag >= 0) {  // the scroll bar is held: the list follows the mouse up and down
+            if (m == WM_LBUTTONUP) {
+                w.sdrag = -1;
+                ReleaseCapture();
+            } else if (int bh = 0, by = 0; m == WM_MOUSEMOVE && cc_sbar(L, bh, by))
+                w.scroll = cc_sbar_scroll(L, bh, y - w.sdrag);
+            w.dirty = true;
+            return 0;
+        }
+        if (w.drag < 0 && !w.cmp_held) {  // the scroll bar: the strip right of the rows
+            int bh = 0, by = 0;
+            const bool on_bar = x >= L.cx + L.cw + cc_px(4) && y >= L.top && y < L.bot && cc_sbar(L, bh, by);
+            if (on_bar != w.hover_sbar)
+                w.hover_sbar = on_bar, w.dirty = true;
+            if (on_bar && m == WM_LBUTTONDOWN) {
+                w.sdrag = y >= by && y < by + bh ? y - by : bh / 2;  // held where it was grabbed; a click beside the thumb brings it there
+                w.scroll = cc_sbar_scroll(L, bh, y - w.sdrag);
+                SetCapture(h);
+                w.dirty = true;
+                return 0;
+            }
+        }
         if (m == WM_LBUTTONUP) {
             if (w.drag >= 0 || w.cmp_held)
                 ReleaseCapture();  // (a held compare is let go in WM_CAPTURECHANGED)
@@ -2134,6 +2178,9 @@ struct CvShared {
     std::atomic<float> dist{2.f}, fov{32.f}, side{0}, farc{0}, nearc{0.05f};
     std::atomic<uint32_t> frames{0};
     std::atomic<float> ease{0.30f};  // "panel ease <0..1>": how fast the picture follows a turn (1: at once)
+    std::atomic<int> dof{1};          // "panel dof 0|1": the view keeps its own focus, on the character (1), or the game camera's (0)
+    std::atomic<float> fnum{3.5f};    // "panel fnum <x>": its lens (the game's cameras use 2 and 3.5)
+    std::atomic<uint32_t> flips{0};   // times the game's camera changed its focus settings under the view
     float seen[0x2c] = {};  // the game's own frame, as it was before ours went over it (for "panel frame")
 } g_cv;
 void cv_frame_cb(uintptr_t F)
@@ -2186,6 +2233,29 @@ void cv_frame_cb(uintptr_t F)
     m[21] = g_cv.nearc.load();
     if (const float fc = g_cv.farc.load(); fc > 0.5f)
         m[22] = fc;
+    // The focus. The frame carries the game camera's lens and focus (+0x40 .. +0xA0: +0x70 the lens, +0x74 the focus
+    // distance, +0x78 how much of it is used, +0x7c/+0x80 how fast the focus follows; +0xa0 motion blur), and the game
+    // changes cameras under the view (seen 12-09: focus about 2 m with lens 3.5, then 10 to 12 m with lens 2, back and forth),
+    // so the character went soft and sharp again. The view's own: in focus where the character stands, one lens always.
+    {
+        static float last_lens = -1, last_spring = -1;
+        const float lens = g_cv.seen[28], spring = g_cv.seen[31];
+        if (last_lens >= 0 && (lens != last_lens || spring != last_spring))
+            g_cv.flips.fetch_add(1, std::memory_order_relaxed);
+        last_lens = lens, last_spring = spring;
+    }
+    if (g_cv.dof.load(std::memory_order_relaxed)) {
+        for (int i = 16; i < 20; ++i)
+            m[i] = 0.5f;
+        m[23] = 1.f;
+        m[24] = 1.5f, m[25] = 1.f, m[26] = 90.f, m[27] = 1.f;
+        m[28] = std::clamp(g_cv.fnum.load(std::memory_order_relaxed), 1.f, 32.f);
+        m[29] = d;  // the depth of the point the camera circles: the character
+        m[30] = 1.f;
+        m[31] = 100.f, m[32] = 300.f;
+        for (int i = 33; i <= 40; ++i)  // the rest of the lens settings off, and no motion blur (+0xa0)
+            m[i] = 0.f;
+    }
     g_cv.frames.fetch_add(1, std::memory_order_relaxed);
 }
 CvHook* cv_hook_find()
@@ -2363,6 +2433,7 @@ struct CcCam {
 float g_ccam_far = 2.5f;   // how far behind the character the picture ends ("panel far <m>", 0: the game's own)
 float g_ccam_fov = 32.f;   // "panel fov <deg>"
 float g_ccam_light = 200.f;  // "panel light <x>": the editor lamp (0: off)
+bool g_cc_quiet = true;      // "panel quiet 0|1": nobody new comes into the world while the editor is open
 float g_ccam_settle = 0.02f;  // "panel settle <0..1>": how fast the camera follows the body (1: rides on the bones, as before)
 float g_ccam_near = 0.9f;  // "panel near <m>": the picture starts this far in front of the character (0: the game's own)
 void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the front
@@ -2438,8 +2509,8 @@ bool npc_same_body(const std::vector<Item>& a, const std::vector<Item>& b)
             return false;
     return n > 0;
 }
-// What the person picked wore is not their own body (someone's look, or what is left of one: 12-09 Mandy stood there
-// in 21 pieces of Bailey's look, headless): their fresh copy tells.
+// What the person picked wore is not their own body (someone's look, or what is left of one: 12-09 a person stood there
+// in 21 pieces of another person's look, headless): their fresh copy tells.
 bool npc_worn_foreign() { return g_npc.fresh.size() >= 3 && !g_npc.worn.empty() && !npc_same_body(g_npc.worn, g_npc.fresh); }
 // "Their own look" on the copy: what they wore when picked, unless that is not their own body - then their fresh copy's.
 const std::vector<Item>& npc_own() { return npc_worn_foreign() ? g_npc.fresh : g_npc.worn; }
@@ -2459,7 +2530,7 @@ uint32_t g_npc_gen = 0;
 bool g_npc_loaded = false;
 // A person's saved look taken back (their own look again, another look, or Save with nothing kept): the people of that
 // model in the world who still wear the old look get their own pieces back, as the editor's fresh copy of them wore
-// them (owner 12-08: Mandy kept Andrea's look, headless, after she was set back to her own at 23:20). Each person once,
+// them (owner 12-08: a person kept another's look, headless, after being set back to their own). Each person once,
 // for three minutes after the Save.
 struct NpcRestore {
     uint64_t model = 0;
@@ -2479,8 +2550,8 @@ struct NpcRestore {
 };
 std::vector<NpcRestore> g_npc_restore;
 // A person's pieces on someone else stay only while that person's model with their outfit is in memory: the game lets
-// them go a moment after nothing holds it any more (12-09: Mandy wore Bailey's saved look for one second - until the
-// editor's copy, which held Bailey's outfit, was deleted - then the pieces went and a retry put on only what the game
+// them go a moment after nothing holds it any more (12-09: a person wore another's saved look for one second - until the
+// editor's copy, which held that outfit, was deleted - then the pieces went and a retry put on only what the game
 // still took: a half look, headless and naked). So while people of the world wear a person's pieces, that model with
 // its outfit stays asked for here, as the look machines do for Jason and for the editor's copy.
 struct OutfitHold {
@@ -2886,6 +2957,7 @@ void pe_look_pick(int i)
 }
 uintptr_t cc_doll_ptr();
 vise::NativeHandle cc_doll_handle();
+vise::NativeHandle cc_doll_any();
 extern uintptr_t g_doll_leaving;
 // ---- The main character you are NOT playing, standing in the world: they get what the editor made of them (body
 // controls and size, as they stand on the editor's copy). Kept in modmee_world_<who>.txt.
@@ -3022,9 +3094,10 @@ void wself_tick()
         stand = js;
     }
     const std::vector<uint64_t> models = {other == PERSCHAR_LUCIA ? 0x6B13B6B43F959856ull : CC_DOLL_JASON};
+    const vise::NativeHandle dany = cc_doll_any();
     for (uint64_t m : models)
         for (const auto& [p, h] : peds_of_model(m, me)) {
-            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr))
+            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr) || (dany.valid() && h.lo == dany.lo && h.hi == dany.hi))
                 continue;
             Seen& sn = seen[p];
             if (sn.lo != h.lo) {
@@ -3414,6 +3487,32 @@ bool npc_pick_index(int i)
 // "Person nearby": the person next to the played character goes into the editor, if they pass the adult check.
 float g_npc_reach = 12.f;  // "panel reach <m>": how far "Person nearby" looks
 uintptr_t g_doll_leaving = 0;  // the stand-in between the end of its edit and its deletion: never a person of the world
+bool g_wd_changed_in_subj = false;  // the wardrobe changed while the editor worked on the played character's copy
+double g_wd_keep_kick = 0;          // when the editor closed with a changed set: the played character gets it at once
+// A copy that goes: everything the mod keeps by its place in memory lets go of it. The game gives the place to the next
+// body it makes (12-09: Lucia's copy went, Jason's copy came at the same place, and her size and body were written on
+// him every second - he twitched).
+void hl_drop(uintptr_t ped);  // below: the straight-legs hold lets go of a body
+void doll_forget(uintptr_t p)
+{
+    if (!p)
+        return;
+    if (g_frame_ped == p)
+        g_frame_ped = 0;
+    if (g_shape_hold == p)
+        g_shape_hold = 0;
+    if (g_other_frame_ped == p)
+        g_other_frame_ped = 0;
+    if (auto it = g_copies.find(p); it != g_copies.end()) {
+        if (coll_valid(it->second.pending))
+            coll_release(it->second.pending);
+        g_copies.erase(it);
+    }
+    g_wself_peds.erase(p);
+    if (auto it = g_editor_peds.find(p); it != g_editor_peds.end())
+        it->second = g_now + 3.0;
+    hl_drop(p);
+}
 bool npc_pick()
 {
     const auto me = real_player_ped();
@@ -3470,9 +3569,10 @@ struct CcOrphan {
     vise::NativeHandle h{};
     uintptr_t owner = 0;  // the game script that made it (0: unknown - the game says whose it is)
     uint64_t model = 0;
-    double since = 0, wait = 0;
+    double since = 0, wait = 0, first = 0;
     int tries = 0;
     bool said = false, check = false;  // check: a copy just deleted, only looked at again
+    bool hidden = false;               // could not be deleted yet: kept out of sight meanwhile
 };
 std::vector<CcOrphan> g_cc_orphans;
 std::string g_cc_env_last;
@@ -3505,7 +3605,7 @@ void cc_orphan_add(vise::NativeHandle h, uintptr_t owner, uint64_t model, double
         if (o.h.lo == h.lo && o.h.hi == h.hi)
             return;
     CcOrphan o;
-    o.h = h, o.owner = owner, o.model = model, o.since = g_now, o.wait = wait, o.check = check;
+    o.h = h, o.owner = owner, o.model = model, o.since = g_now, o.wait = wait, o.check = check, o.first = g_now;
     g_cc_orphans.push_back(o);
 }
 int cc_q(uint64_t hash, vise::NativeHandle h)  // a yes/no question about an entity: 1, 0, or -1 when the call failed
@@ -3879,6 +3979,8 @@ void cc_doll_tick()
         ent_call(0x37B27ED0E86B4B03ULL, d.h, 1);  // SET_ENTITY_VISIBLE: a ped made this way arrives invisible
         const vise::Vec3 c = coords_of(d.h);
         d.ptr = ped_ptr_by_handle(d.h);
+        if (d.ptr)
+            g_editor_peds[d.ptr] = 0;  // the editor's own: never one of Lucia's copies in the world
         logf("stand-in: standing still at %.1f %.1f %.1f (%s)", c.x, c.y, c.z, d.ptr ? "found among the people in the world" : "NOT found among the people in the world");
         d.st = CcDoll::On, d.ptr_next = g_now + 0.25;
         wd_copy_reset();  // a new copy: its wardrobe from the start
@@ -3910,6 +4012,7 @@ void cc_doll_tick()
             const uint32_t real = g_subj.real_who ? g_subj.real_who : g_who_played;
             g_subj = Subj{};
             g_subj.on = true, g_subj.tick = true, g_subj.ptr = d.ptr, g_subj.owner = d.owner, g_subj.h = d.h, g_subj.who = d.who, g_subj.real_who = real, g_subj.seen = g_now;
+            g_wd_changed_in_subj = false;
             g_next = g_now;
             g_ccam.held = false;
             if (!d.mirror.empty()) {
@@ -3963,6 +4066,8 @@ void cc_doll_tick()
         if (!gone && g_now >= d.ptr_next) {
             d.ptr_next = g_now + 0.25;
             d.ptr = ped_ptr_by_handle(d.h);
+            if (d.ptr)
+                g_editor_peds[d.ptr] = 0;
             if (g_subj.on)
                 g_subj.ptr = d.ptr;
         }
@@ -3997,6 +4102,14 @@ void cc_doll_tick()
                         g_ol_back_real = true;  // his own look: the person's look comes off him too (or his own goes on again)
                     g_ol_own_asked = false;
                 }
+                if (!gone && g_subj.who == real && g_cc_who == real && g_wd_changed_in_subj) {
+                    // a changed set goes on the played one at once (12-09: it took ~30 s, until something else changed him)
+                    g_wd_keep_kick = g_now;
+                    if (real == PERSCHAR_JASON && g_ol.who == real && g_ol.st == OlState::On)
+                        g_ol_kick_real = true;  // his look goes on again with the set laid over it
+                    logf("wardrobe: the editor closed with a changed set - it goes on the played character now");
+                }
+                g_wd_changed_in_subj = false;
                 g_subj = Subj{};
                 g_subj.real_who = real;
                 g_next = g_now;
@@ -4005,6 +4118,7 @@ void cc_doll_tick()
             if (coll_valid(d.coll))
                 coll_release(d.coll);
             g_doll_leaving = d.ptr;
+            doll_forget(d.ptr);
             const vise::NativeHandle was_h = d.h;
             const uint64_t was_model = d.model ? d.model : d.who == PERSCHAR_JASON ? CC_DOLL_JASON : CC_DOLL_MODEL;
             delete_ped(d.h);
@@ -4278,6 +4392,13 @@ vise::NativeHandle cc_doll_handle()
     CcDoll& d = g_doll;
     return d.st == CcDoll::On ? d.h : vise::NativeHandle{};
 }
+// the copy from the moment it stands in the world, before the editor has set it up (12-09: in that 0.1 s the world's
+// writers took a new Lucia copy for the one standing in the world and wrote her record on it - a twitch)
+vise::NativeHandle cc_doll_any()
+{
+    CcDoll& d = g_doll;
+    return d.st != CcDoll::Off && d.h.valid() ? d.h : vise::NativeHandle{};
+}
 uint64_t cc_doll_model_of(const CcDoll& d) { return d.model ? d.model : d.who == PERSCHAR_JASON ? CC_DOLL_JASON : CC_DOLL_MODEL; }
 void cc_env_resync()
 {
@@ -4339,22 +4460,31 @@ void cc_orphan_tick()
             logf("stand-in: copy %llx:%llx (model %016llx, made in game script %p) still stands in the world%s - it is deleted from inside that script", lo, hi,
                  static_cast<unsigned long long>(o.model), reinterpret_cast<void*>(o.owner), o.check ? " half a second after it was deleted" : " (left by an earlier load)");
         }
-        const bool mine = o.owner ? in_owner_script(o.owner) : cc_q(0x341ECCCD9DD4E67FULL, o.h) == 1;  // DOES_ENTITY_BELONG_TO_THIS_SCRIPT
+        // Deleted only from the very script thread that made it: two runs of the same game script are told apart by
+        // DOES_ENTITY_BELONG_TO_THIS_SCRIPT (12-09: four deletes from the right script but the wrong run, and a copy of
+        // him stayed standing in the world).
+        const bool prog = o.owner ? in_owner_script(o.owner) : true;
+        const bool mine = prog && cc_q(0x341ECCCD9DD4E67FULL, o.h) == 1;  // DOES_ENTITY_BELONG_TO_THIS_SCRIPT
+        if (!o.hidden && (o.tries >= 2 || g_now - o.first > 3.0)) {  // out of sight meanwhile: nobody sees a second him
+            ent_call(0x37B27ED0E86B4B03ULL, o.h, 0);  // SET_ENTITY_VISIBLE
+            o.hidden = true;
+            logf("stand-in: copy %llx:%llx is not gone yet - hidden until it is deleted", lo, hi);
+        }
         if (mine) {
             vise::NativeHandle h = o.h;
             delete_ped(h);
             ++o.tries;
             logf("stand-in: copy %llx:%llx deleted from inside its game script (try %d); still there %d", lo, hi, o.tries, exists(o.h) ? 1 : 0);
             g_show_until = (std::max)(g_show_until, g_now + 3.0);
-            if (o.tries >= 4 && exists(o.h)) {
-                logf("stand-in: copy %llx:%llx stays in the world after 4 deletes - left as it is", lo, hi);
+            if (o.tries >= 8 && exists(o.h)) {
+                logf("stand-in: copy %llx:%llx stays in the world after 8 deletes - it stays hidden", lo, hi);
                 g_cc_orphans.erase(g_cc_orphans.begin() + static_cast<std::ptrdiff_t>(i));
                 changed = true;
                 continue;
             }
             o.since = g_now, o.wait = 0.5;
-        } else if (g_now - o.since > 60.0) {
-            logf("stand-in: the game script that made copy %llx:%llx did not run for a minute - the copy is left in the world", lo, hi);
+        } else if (g_now - o.first > 600.0) {
+            logf("stand-in: the game script that made copy %llx:%llx did not delete it in ten minutes - it is left in the world%s", lo, hi, o.hidden ? ", hidden" : "");
             g_cc_orphans.erase(g_cc_orphans.begin() + static_cast<std::ptrdiff_t>(i));
             changed = true;
             continue;
@@ -4368,10 +4498,63 @@ void cc_orphan_tick()
 // of the mod skips while the editor works on a stand-in.
 float g_ccam_doll_light = 8.f;  // "panel dlight <x>": the lamps on a stand-in, times this (no light from the world in its place)
 float g_ccam_doll_up = 0.f;     // "panel up <m>": how far above the played character the stand-in's place is
+// how the ticks fall on the pictures while the view is on (for the check every few seconds in cc_cam_tick)
+struct CvTicks {
+    uint32_t cur = 0xffffffffu;
+    int n = 0;
+    uint32_t ticks = 0, pics = 0, multi = 0, missed = 0;
+} g_cvt;
+// While the editor is open nobody new comes into the world near it: people and cars that walked or drove into the
+// picture showed for up to half a second before they were hidden, their headlights too (12-09: "flickering").
+// The game's "this frame" density settings, asked for in every tick.
+void cc_quiet_world()
+{
+    for (uint64_t h : {0x20E10293D13ADD21ULL /* SET_PED_DENSITY_MULTIPLIER_THIS_FRAME */, 0x03D84ECC9F9C8B14ULL /* SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME */,
+                       0x6F1E15F3E06E2BBBULL /* SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME */, 0xC729E2B501205689ULL /* SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME */}) {
+        vise::NativeCall nc{};
+        nc.push_f32(0.f);
+        call(h, nc);
+    }
+    vise::NativeCall scn{};  // SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME (one value in this game)
+    scn.push_f32(0.f);
+    call(0x5E3FC76785AA9EBCULL, scn);
+}
+struct CvFrames {  // the game's own frames while the view is on: how many got no tick (no lamp)
+    int last = -1;
+    uint32_t frames = 0, lost = 0;
+} g_cvf;
 void cc_cam_lamp()
 {
-    if (!g_cc.open || !g_cv.on || !g_ccam.held)
+    if (!g_cc.open)
         return;
+    if (g_cc_quiet)
+        cc_quiet_world();
+    if (!g_cv.on || !g_ccam.held)
+        return;
+    // the game's frame: the lamps go into it once, whichever script's tick comes first in it
+    int gframe = -1;
+    {
+        vise::NativeCall fc{};
+        if (call(0x030EFF3E882056A7ULL, fc))  // GET_FRAME_COUNT
+            gframe = fc.return_i32();
+    }
+    if (gframe >= 0 && gframe == g_cvf.last)
+        return;  // already lit for this frame (a second set of lamps in one frame was a flash)
+    if (gframe >= 0) {
+        if (g_cvf.last >= 0 && gframe > g_cvf.last)
+            g_cvf.frames += static_cast<uint32_t>(gframe - g_cvf.last), g_cvf.lost += static_cast<uint32_t>(std::min(gframe - g_cvf.last - 1, 1000));
+        g_cvf.last = gframe;
+    }
+    const uint32_t fr = g_cv.frames.load(std::memory_order_relaxed);
+    if (fr != g_cvt.cur) {
+        if (g_cvt.cur != 0xffffffffu) {
+            ++g_cvt.pics;
+            g_cvt.multi += g_cvt.n > 1;
+            g_cvt.missed += std::min<uint32_t>(fr - g_cvt.cur - 1, 1000);  // pictures no tick fell on
+        }
+        g_cvt.cur = fr, g_cvt.n = 0;
+    }
+    ++g_cvt.n, ++g_cvt.ticks;
     const float lamp = g_ccam_light * (g_doll.st == CcDoll::On ? g_ccam_doll_light : 1.f);
     if (lamp > 0) {  // the editor lamp: a little above and beside the camera (GRAPHICS::DRAW_LIGHT_WITH_RANGE, every frame)
         const float h = g_cv.head.load() + 0.5f, x = g_cv.tx.load() + std::cos(h) * 1.6f, y = g_cv.ty.load() + std::sin(h) * 1.6f, z = g_cv.tz.load() + 0.7f;
@@ -4464,10 +4647,26 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
     g_cv.nearc = g_ccam_near > 0 ? std::max(0.05f, g_ccam.dist * tall - g_ccam_near) : 0.05f;
     g_cv.on = 1;
     cc_cam_lamp();
+    static double check_at = 0;
+    if (g_now - check_at >= 5.0) {  // the check: how the pictures went
+        if (check_at > 0 && g_cvt.pics >= 30) {
+            vise::NativeCall ic{};
+            const bool idle = call(0x7A1B32DF74B52D9AULL, ic) && ic.return_i32() != 0;  // CAMERA::IS_CINEMATIC_IDLE_CAM_RENDERING
+            logf("editor view: %u pictures, %u ticks (%u pictures without a tick, %u with more than one); the game's frames %u, %u of them without the lamps; the game's camera changed its focus settings %u times (its focus %.1f m, lens %.1f); idle camera %s; the view's focus %s %.2f m",
+                 g_cvt.pics, g_cvt.ticks, g_cvt.missed, g_cvt.multi, g_cvf.frames, g_cvf.lost, g_cv.flips.load(), g_cv.seen[29], g_cv.seen[28], idle ? "on" : "off",
+                 g_cv.dof.load() ? "own," : "the game's,", g_cv.dist.load());
+        }
+        check_at = g_now;
+        g_cvt.ticks = g_cvt.pics = g_cvt.multi = g_cvt.missed = 0;
+        g_cvf.frames = g_cvf.lost = 0;
+        g_cv.flips = 0;
+    }
 }
 void cc_cam_close()
 {
     g_cv.on = 0;
+    g_cvt = CvTicks{};  // the next opening counts afresh
+    g_cvf = CvFrames{};
     g_ccam_show = 0;
     g_doll.want = false;
     g_ccam = CcCam{};
@@ -4674,14 +4873,20 @@ bool cc_people_edit()
 {
     return g_npc_browse || g_pe.on;
 }
+bool cc_has_search(const CcView& v)  // the page shows a search box: typing goes into it
+{
+    return std::any_of(v.rows.begin(), v.rows.end(), [](const CcRow& r) { return r.kind == 3; });
+}
 void cc_build(CcView& v)
 {
     {
-        static int was = -1;
+        static int was = -1, was_page = 1;  // 1: no page yet
         const int mode = g_cc.page == P_PELOOK ? 2 : cc_people_edit() ? 1 : 0;
         if (was >= 0 && was != mode)
             g_cc.search.clear(), g_cc.top = 0;
-        was = mode;
+        else if (was_page != 1 && was_page != g_cc.page)  // another page: what was typed on the last one goes
+            g_cc.search.clear();
+        was = mode, was_page = g_cc.page;
     }
     char b[96];
     v.rows.clear();
@@ -5652,8 +5857,8 @@ void cc_tick()
         } else if (e.type == 3) {
             if (row_ok(e.a))
                 cc_set_row(now.rows[e.a], false, 0, 0, true);
-        } else if (e.type == 13) {  // typed: the people list's search box (keys typed on another page are not used)
-            if (g_cc.page == P_PEOPLE || g_cc.page == P_PELOOK) {
+        } else if (e.type == 13) {  // typed: the page's search box (the people lists, the wardrobe pages); keys typed on a page without one are not used
+            if (cc_has_search(now)) {
                 if (e.a == 27)
                     g_cc.search.clear();
                 else if (e.a == 8) {
@@ -5665,7 +5870,7 @@ void cc_tick()
                 g_cc.sel = 0;
                 cc_build(now);
                 for (size_t i = 0; i < now.rows.size(); ++i)
-                    if (now.rows[i].act == A_PERSON || now.rows[i].act == A_NPC || (now.rows[i].act == A_PE_LOOK && now.rows[i].arg >= 0)) {  // Enter puts the first one found on
+                    if (now.rows[i].act == A_PERSON || now.rows[i].act == A_NPC || (now.rows[i].act == A_PE_LOOK && now.rows[i].arg >= 0) || now.rows[i].act == A_WD_PIECE) {  // Enter puts the first one found on
                         g_cc.sel = static_cast<int>(i);
                         break;
                     }
@@ -5732,7 +5937,7 @@ void cc_tick()
         else if (g_cc.sel < n && del && now.rows[g_cc.sel].act == A_SLOT)
             cc_slot_del(now.rows[g_cc.sel].arg);
         if (bk) {
-            if ((g_cc.page == P_PEOPLE || g_cc.page == P_PELOOK) && !g_cc.search.empty()) {  // Esc empties the search box first
+            if (!g_cc.search.empty() && cc_has_search(now)) {  // Esc empties the search box first
                 g_cc.search.clear();
                 ++g_cc.top;
             } else {

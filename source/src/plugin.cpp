@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.23.0-test1"
+#define CORE_VERSION "0.23.0-test2"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -218,6 +218,7 @@ bool call(uint64_t hash, vise::NativeCall& nc)
 // True while the screen is black or the loading screen is up. Asked once per tick; changes are logged.
 bool g_load_now = false;
 double g_load_asked = -1, g_load_since = 0;
+uint32_t g_load_over_gen = 0;  // one more each time a loading or black screen ends (sleep, a cut, a save loaded)
 bool in_load()
 {
     if (g_load_asked == g_now)
@@ -235,7 +236,7 @@ bool in_load()
         if (v)
             g_load_since = g_now, logf("load: the game is loading or the screen is black (loading screen %d, faded out %d, fading out %d) - the mod touches nothing", scr, out, fading);
         else
-            logf("load: over after %.1f s - the mod works again", g_now - g_load_since);
+            ++g_load_over_gen, logf("load: over after %.1f s - the mod works again", g_now - g_load_since);
         g_load_now = v;
     }
     return v;
@@ -1672,6 +1673,7 @@ std::string g_custom_text;  // what the last want_from kept as the player's own 
 // What Lucia should wear: her wearables + the person's head/body/skin + the look pieces chosen in the game's shops.
 // The wardrobe set of the one in the editor's file laid over a main character's list (creator.inc / wear_ui.inc).
 std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare);
+bool wd_main_set_piece(uint32_t h, uint32_t who);  // wear_ui.inc: a piece of the wardrobe set wd_on_main lays over the look
 bool un_manual_on();  // naked.inc: Naked is on for the played one
 std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
 {
@@ -2293,6 +2295,9 @@ struct CopyState {
 };
 std::unordered_map<uintptr_t, CopyState> g_copies;
 std::unordered_set<uintptr_t> g_wself_peds;  // the unplayed main character in the world: dressed by the editor's record, not here
+std::unordered_map<uintptr_t, double> g_editor_peds;  // the editor's copies: never one of Lucia's copies in the world (0 while
+                                                       // they stand; after they go, their place is skipped until then)
+vise::NativeHandle cc_doll_any();  // creator.inc: the editor's copy from the moment it is made (before it is set up)
 std::vector<uint64_t> g_copy_models;
 std::vector<Item> g_lucia_ident = {{0x07d27af3, 0x44e21c90}, {0x492eee75, 0x44e21c90}, {0x1058a252, 0x44e21c90},
                                    {0x02b84ee7, 0x44e21c90}, {0xafa8b4c2, 0x44e21c90}};
@@ -2368,9 +2373,15 @@ void dress_copies(vise::NativeHandle player)
                 ++it;
         }
     }
+    const vise::NativeHandle dany = cc_doll_any();
     for (auto& [p, g] : found) {
-        if (g_wself_peds.count(p))
+        if (g_wself_peds.count(p) || (g_subj.on && p == g_subj.ptr) || (dany.valid() && g.lo == dany.lo && g.hi == dany.hi))
             continue;
+        if (auto it = g_editor_peds.find(p); it != g_editor_peds.end()) {
+            if (it->second <= 0 || g_now < it->second)
+                continue;
+            g_editor_peds.erase(it);
+        }
         auto& cs = g_copies[p];
         if (coll_valid(cs.pending)) {
             if (request_loaded(cs.id)) {
@@ -3984,6 +3995,16 @@ void VISE_CALL on_tick(void*, double dt)
                 logf("own look pieces kept (chosen in the game): %s", said.c_str());
         }
     }
+    static int head_rounds = 0;  // rounds of three tries in a row that did not put the head on: the wait grows (5 s .. 30 s)
+    {  // a loading or black screen is over (sleep, a cut, a save): what was given up on is tried again
+        static uint32_t load_seen = 0;
+        if (load_seen != g_load_over_gen) {
+            load_seen = g_load_over_gen;
+            if (!g_nostick.empty() || !g_stuck.empty())
+                logf("look: a loading or black screen is over - the pieces given up on (%zu) are tried again", g_nostick.size() + g_stuck.size());
+            g_nostick.clear(), g_stuck.clear(), g_fail_streak = 0, head_rounds = 0;
+        }
+    }
     std::vector<Item> missing, extra;
     if (!converged(now, want, &missing, &extra)) {
         const std::string d = dump(want);
@@ -3996,12 +4017,23 @@ void VISE_CALL on_tick(void*, double dt)
         if (g_fail_streak >= 3) {
             // Three tries and the game still shows the same difference: accept it instead of
             // re-dressing her forever, and say which items they were.
-            for (const auto& m : missing)
-                g_nostick.insert(m.h);
+            // Never on the head: a head that did not go on is tried again, at growing gaps (5, 10, 20, then every 30 s)
+            // for as long as it takes (12-09: headless after the game changed her for the bed).
+            bool head = false;
+            for (const auto& m : missing) {
+                if (in(zt::HEADS, m.h) || m.h == g_src_head)
+                    head = true;
+                else
+                    g_nostick.insert(m.h);
+            }
             for (const auto& e : extra)
                 g_stuck.insert(e.h);
-            logf("3 tries did not stick; giving up on: missing %s| stays on %s", dump(missing).c_str(), dump(extra).c_str());
+            const double gap = std::min(30.0, 5.0 * static_cast<double>(1 << std::min(head_rounds, 3)));
+            logf("3 tries did not stick; giving up on: missing %s| stays on %s%s", dump(missing).c_str(), dump(extra).c_str(),
+                 head ? (" - the head is not given up on: again in " + std::to_string(static_cast<int>(gap)) + " s").c_str() : "");
             g_fail_streak = 0;
+            if (head)
+                g_next = g_now + gap, ++head_rounds;
             return;
         }
         dress(ped, want, "swap");
@@ -4013,6 +4045,7 @@ void VISE_CALL on_tick(void*, double dt)
         g_applied_once = true;
         g_next = g_now + 1.5;
     } else {
+        head_rounds = 0;
         if (g_fail_streak) {
             logf("look is in place: %s", dump(now).c_str());
             g_fail_streak = 0;
