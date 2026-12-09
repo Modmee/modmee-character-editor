@@ -70,6 +70,8 @@ void ol_reset(uint32_t who)
     g_ol.loaded = who != 0;
 }
 bool g_ol_kick_real = false;  // the editor closed with another look than the played one last got: the look goes on him
+bool g_ol_picked_in_subj = false;  // a person's look was picked while the editor worked on his copy (even the same one again)
+bool g_ol_kick_force = false;      // ... and the editor closed: the look goes on the played character anew, whatever he shows
 uint64_t g_ol_real_model = 0;  // the person whose look the played one was last given (0: not known since this start)
 bool g_ol_kick = false;  // the editor's stand-in came up: a look he wears is put on it
 // "Own look" chosen in the editor goes onto the editor's copy; the played one still wears the person's look. These
@@ -329,6 +331,9 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
     g_ol.was_on = g_ol.st == OlState::On;
     g_ol.pick = {};
     g_ol_own_asked = false;
+    if (g_subj.on)
+        g_ol_picked_in_subj = true;  // on close the played character gets it too, also the same look again (12-09: after
+                                     // waking his look could not be put on again by picking it, only by another one)
     if (kind == 1) {
         uintptr_t p = 0;
         vise::NativeHandle g{};
@@ -974,6 +979,13 @@ void ol_tick()
             g_ol_kick_real = false;
             o.settled = {Item{1u, 1u}}, o.tries = 0, o.next = 0;
             logf("whole look: the editor closed - the look of %s is put on the played character himself", o.label.c_str());
+        }
+        if (g_ol_kick_force && !g_subj.on && !o.kill && !(un_manual_on() && !g_ol_bare)) {  // picked again: put on anew
+            g_ol_kick_force = false;
+            logf("whole look: %s was picked in the editor - put on him anew", o.label.c_str());
+            o.tries = 0, o.was_on = true, o.st = OlState::Find, o.t0 = o.at = g_now, o.next = 0, o.settle = 0;
+            o.last_cap.clear();
+            return;
         }
         if (g_now < o.next || (un_manual_on() && !g_ol_bare))
             return;

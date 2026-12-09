@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.23.0-test2"
+#define CORE_VERSION "0.23.0-test3"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -3136,7 +3136,7 @@ float src_stature(uintptr_t p)
 }
 std::string pn_frame(uintptr_t) { return "-"; }
 std::string pn_addr(uintptr_t) { return "-"; }
-void scene_shutdown() {}
+void extra_shutdown() {}
 void probe_shutdown() {}
 #include "naked.inc"
 
@@ -4031,7 +4031,7 @@ void VISE_CALL on_tick(void*, double dt)
             const double gap = std::min(30.0, 5.0 * static_cast<double>(1 << std::min(head_rounds, 3)));
             logf("3 tries did not stick; giving up on: missing %s| stays on %s%s", dump(missing).c_str(), dump(extra).c_str(),
                  head ? (" - the head is not given up on: again in " + std::to_string(static_cast<int>(gap)) + " s").c_str() : "");
-            g_fail_streak = 0;
+            g_fail_streak = head ? 2 : 0;  // the head again: one try a round (three re-dressed her three times)
             if (head)
                 g_next = g_now + gap, ++head_rounds;
             return;
@@ -4152,7 +4152,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
     ol_shutdown();
     cc_shutdown();
     old_release();
-    scene_shutdown();
+    extra_shutdown();
     frame_restore();
     if (g_mped_ours && g_mped.valid() && g_base) {
         if (in_owner_script(g_mped_owner)) {

@@ -2183,6 +2183,42 @@ struct CvShared {
     std::atomic<uint32_t> flips{0};   // times the game's camera changed its focus settings under the view
     float seen[0x2c] = {};  // the game's own frame, as it was before ours went over it (for "panel frame")
 } g_cv;
+// The editor lamps from the view's own hook, once in every picture (12-09: drawn in the ticks, the pictures no tick fell
+// on had no lamps - a flash, about 3 in 150; the game's light manager instead paused the whole game). The hook runs in
+// the game's camera update, on another of the game's threads than VISE's ticks, and VISE calls natives only in its
+// ticks: so the light routine behind GRAPHICS::DRAW_LIGHT_WITH_RANGE is called here as its handler does - under the
+// game's light lock, which is always given back (a fault inside leaves no lock held) - only on a thread of the game's
+// own, and only while the handler's code (its lock, its routine) is what this build expects. Else: lamps in the ticks.
+const Site S_DRAW_LIGHT{0x03C07A90, {0x56, 0x57, 0x48, 0x83, 0xec, 0x48, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xce, 0x78, 0x53, 0x48}};  // the native's handler
+const Site S_DRAW_LIGHT_FN{0x03C34B80, {0x48, 0x83, 0xec, 0x48, 0xc5, 0xf8, 0x28, 0x11, 0xc5, 0xfa, 0x10, 0x44, 0x24, 0x70, 0xc5, 0xfa}};  // its routine
+constexpr uint32_t CVL_LOCK_RVA = 0x0AAD44E0;  // the lock the handler takes (lea rdi at +0xf), checked against the code
+struct CvLamps {
+    std::atomic<int> on{1};              // "panel hooklamp 0|1"
+    std::atomic<float> key{0.f};         // the key lamp's intensity for the hook (0: none from the hook)
+    std::atomic<uintptr_t> fn{0}, lock{0};  // the light routine and its lock, once checked (fn 0 again after a fault)
+    std::atomic<uint32_t> lit{0}, other_thread{0}, faults{0};
+} g_cvl;
+bool cvl_game_thread()  // a thread of the game's own: its thread slot is set (the game's lock needs one)
+{
+    const uintptr_t tls = __readgsqword(0x58);
+    uintptr_t blk = 0;
+    int32_t idx = -1;
+    return tls && safe_read(tls, &blk, 8) && blk && safe_read(blk + 0x1454, &idx, 4) && idx != -1;
+}
+// One lamp. A plain function: the fault guard allows no C++ objects here.
+bool cvl_draw(uintptr_t fn, uintptr_t lock, uintptr_t enter, uintptr_t leave, float x, float y, float z, int r, int g, int b, float range, float inten)
+{
+    alignas(16) float pos[4] = {x, y, z, 0.f};
+    bool ok = true;
+    reinterpret_cast<void (*)(uintptr_t)>(enter)(lock);
+    __try {
+        reinterpret_cast<void (*)(const float*, int, int, int, float, float)>(fn)(pos, r, g, b, range, inten);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        ok = false;
+    }
+    reinterpret_cast<void (*)(uintptr_t)>(leave)(lock);
+    return ok;
+}
 void cv_frame_cb(uintptr_t F)
 {
     if (!g_cv.on.load(std::memory_order_relaxed))
@@ -2255,6 +2291,21 @@ void cv_frame_cb(uintptr_t F)
         m[31] = 100.f, m[32] = 300.f;
         for (int i = 33; i <= 40; ++i)  // the rest of the lens settings off, and no motion blur (+0xa0)
             m[i] = 0.f;
+    }
+    // the editor lamps in this picture: the editor lamp a little above and beside the camera, the fill from the other
+    // side, weaker and lower, so the face has no black half
+    if (const float key = g_cvl.key.load(std::memory_order_relaxed); key > 0 && g_cvl.on.load(std::memory_order_relaxed)) {
+        const uintptr_t fn = g_cvl.fn.load(std::memory_order_relaxed), lk = g_cvl.lock.load(std::memory_order_relaxed);
+        if (fn && lk && cvl_game_thread()) {
+            const uintptr_t en = g_base + S_LOCK_ENTER.rva, lv = g_base + S_LOCK_LEAVE.rva;
+            const float kh = h + 0.5f, fh = h - 0.9f;
+            if (cvl_draw(fn, lk, en, lv, t[0] + std::cos(kh) * 1.6f, t[1] + std::sin(kh) * 1.6f, t[2] + 0.7f, 255, 244, 230, 6.f, key) &&
+                cvl_draw(fn, lk, en, lv, t[0] + std::cos(fh) * 1.8f, t[1] + std::sin(fh) * 1.8f, t[2] + 0.15f, 214, 224, 255, 6.f, key * 0.45f))
+                g_cvl.lit.fetch_add(1, std::memory_order_relaxed);
+            else
+                g_cvl.faults.fetch_add(1, std::memory_order_relaxed), g_cvl.fn.store(0);  // not again until the next start
+        } else if (fn)
+            g_cvl.other_thread.fetch_add(1, std::memory_order_relaxed);
     }
     g_cv.frames.fetch_add(1, std::memory_order_relaxed);
 }
@@ -2958,6 +3009,11 @@ void pe_look_pick(int i)
 uintptr_t cc_doll_ptr();
 vise::NativeHandle cc_doll_handle();
 vise::NativeHandle cc_doll_any();
+bool cc_doll_is(const vise::NativeHandle& h)  // the editor's copy, also in the moment before it is set up
+{
+    const vise::NativeHandle d = cc_doll_any();
+    return d.valid() && h.lo == d.lo && h.hi == d.hi;
+}
 extern uintptr_t g_doll_leaving;
 // ---- The main character you are NOT playing, standing in the world: they get what the editor made of them (body
 // controls and size, as they stand on the editor's copy). Kept in modmee_world_<who>.txt.
@@ -3192,7 +3248,7 @@ void npc_restore_tick(vise::NativeHandle me, uintptr_t doll, uintptr_t mine)
         if (g_now >= r.ask)
             request_model(r.model), r.ask = g_now + 2.0;
         for (const auto& [p, h] : peds) {
-            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr))
+            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr) || cc_doll_is(h))
                 continue;
             auto& x = r.per[p];
             if (x.st == 2)
@@ -3306,7 +3362,7 @@ void npc_world_tick()
         // what they are dressed in: the look's pieces with their wardrobe set laid over them
         const std::vector<Item> tgt = e.look_items.empty() || e.wear.empty() ? e.look_items : wd_merge(e.look_items, e.wear, false);
         for (const auto& [p, h] : peds) {
-            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr))
+            if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr) || cc_doll_is(h))
                 continue;
             Seen& sn = seen[p];
             if (sn.lo != h.lo) {
@@ -4013,6 +4069,7 @@ void cc_doll_tick()
             g_subj = Subj{};
             g_subj.on = true, g_subj.tick = true, g_subj.ptr = d.ptr, g_subj.owner = d.owner, g_subj.h = d.h, g_subj.who = d.who, g_subj.real_who = real, g_subj.seen = g_now;
             g_wd_changed_in_subj = false;
+            g_ol_picked_in_subj = false;
             g_next = g_now;
             g_ccam.held = false;
             if (!d.mirror.empty()) {
@@ -4096,8 +4153,10 @@ void cc_doll_tick()
                     // The look chosen on the copy reaches him through his look machine, never as pieces read off the copy
                     // (such a read leaves the head out: that was "back to his own look and his head is gone").
                     if (g_ol.st == OlState::On) {
-                        if (g_ol.model != g_ol_real_model)
+                        if (g_ol.model != g_ol_real_model || g_ol_picked_in_subj)
                             g_ol_kick_real = true;  // a person's look: put on him
+                        if (g_ol_picked_in_subj)
+                            g_ol_kick_force = true;  // picked in the editor (also the same one again): on him anew
                     } else if (g_ol.st == OlState::Off && (g_ol_own_asked || (g_ol_real_model && !g_ol_real_own.empty())))
                         g_ol_back_real = true;  // his own look: the person's look comes off him too (or his own goes on again)
                     g_ol_own_asked = false;
@@ -4110,6 +4169,7 @@ void cc_doll_tick()
                     logf("wardrobe: the editor closed with a changed set - it goes on the played character now");
                 }
                 g_wd_changed_in_subj = false;
+                g_ol_picked_in_subj = false;
                 g_subj = Subj{};
                 g_subj.real_who = real;
                 g_next = g_now;
@@ -4519,31 +4579,66 @@ void cc_quiet_world()
     scn.push_f32(0.f);
     call(0x5E3FC76785AA9EBCULL, scn);
 }
-struct CvFrames {  // the game's own frames while the view is on: how many got no tick (no lamp)
-    int last = -1;
+struct CvFrames {  // the pictures while the view is on (its hook counts them): how many got no tick (no lamp)
+    bool have = false;
+    uint32_t last = 0;  // the picture the lamps last went into
+    double at = 0;      // when the count last moved
     uint32_t frames = 0, lost = 0;
 } g_cvf;
+struct CvWhy {  // "panel diag": where the view's ticks stopped (counts since the view opened)
+    uint32_t skel = 0, pelvis = 0, lamp_calls = 0, lamp_shut = 0, lamp_same = 0, lamp_lit = 0;
+} g_cvw;
 void cc_cam_lamp()
 {
     if (!g_cc.open)
         return;
     if (g_cc_quiet)
         cc_quiet_world();
-    if (!g_cv.on || !g_ccam.held)
+    ++g_cvw.lamp_calls;
+    if (!g_cv.on || !g_ccam.held) {
+        ++g_cvw.lamp_shut;
+        g_cvl.key.store(0.f, std::memory_order_relaxed);
         return;
-    // the game's frame: the lamps go into it once, whichever script's tick comes first in it
-    int gframe = -1;
-    {
-        vise::NativeCall fc{};
-        if (call(0x030EFF3E882056A7ULL, fc))  // GET_FRAME_COUNT
-            gframe = fc.return_i32();
     }
-    if (gframe >= 0 && gframe == g_cvf.last)
-        return;  // already lit for this frame (a second set of lamps in one frame was a flash)
-    if (gframe >= 0) {
-        if (g_cvf.last >= 0 && gframe > g_cvf.last)
-            g_cvf.frames += static_cast<uint32_t>(gframe - g_cvf.last), g_cvf.lost += static_cast<uint32_t>(std::min(gframe - g_cvf.last - 1, 1000));
-        g_cvf.last = gframe;
+    const float lamp = g_ccam_light * (g_doll.st == CcDoll::On ? g_ccam_doll_light : 1.f);
+    {  // the view's hook lights every picture when it can (CvLamps): the thread it may do it on, the handler checked once
+        static bool checked = false;
+        static uint32_t faults_said = 0;
+        if (!checked) {
+            checked = true;
+            // the handler's code: "lea rdi, [lock]" at +0xf and "call routine" at +0x4f
+            const uintptr_t hd = g_base + S_DRAW_LIGHT.rva;
+            int32_t rl = 0, rc = 0;
+            uint8_t op[3] = {}, cop = 0;
+            const bool code = site_ok(S_DRAW_LIGHT) && site_ok(S_DRAW_LIGHT_FN) && site_ok(S_LOCK_ENTER) && site_ok(S_LOCK_LEAVE) && safe_read(hd + 0xf, op, 3) &&
+                              op[0] == 0x48 && op[1] == 0x8d && op[2] == 0x3d && safe_read(hd + 0x12, &rl, 4) && hd + 0x16 + rl == g_base + CVL_LOCK_RVA &&
+                              safe_read(hd + 0x4f, &cop, 1) && cop == 0xe8 && safe_read(hd + 0x50, &rc, 4) && hd + 0x54 + rc == g_base + S_DRAW_LIGHT_FN.rva;
+            if (code) {
+                g_cvl.lock.store(g_base + CVL_LOCK_RVA);
+                g_cvl.fn.store(g_base + S_DRAW_LIGHT_FN.rva);
+            } else
+                logf("editor view: the game's light routine is not what this build expects - the lamps are drawn in the ticks");
+        }
+        if (const uint32_t f = g_cvl.faults.load(); f != faults_said) {
+            faults_said = f;
+            logf("editor view: a lamp drawn in the view's hook faulted - the lamps are drawn in the ticks until the next start");
+        }
+        g_cvl.key.store(g_cvl.on.load(std::memory_order_relaxed) ? lamp : 0.f, std::memory_order_relaxed);
+    }
+    // The picture: the lamps go into it once, whichever script's tick comes first in it (a second set in one picture
+    // was a flash). Counted by the view's own hook, once per picture the game makes (12-09: the game's own frame count
+    // stood still while the game was paused, and the lamps were lit in one frame only, then never again). A count that
+    // stands still for a quarter of a second never leaves the view dark: then the lamps go on in every tick.
+    const uint32_t pic = g_cv.frames.load(std::memory_order_relaxed);
+    if (g_cvf.have && pic == g_cvf.last && g_now - g_cvf.at < 0.25) {
+        ++g_cvw.lamp_same;
+        return;
+    }
+    ++g_cvw.lamp_lit;
+    if (!g_cvf.have || pic != g_cvf.last) {
+        if (g_cvf.have && pic > g_cvf.last)
+            g_cvf.frames += pic - g_cvf.last, g_cvf.lost += std::min<uint32_t>(pic - g_cvf.last - 1, 1000);
+        g_cvf.have = true, g_cvf.last = pic, g_cvf.at = g_now;
     }
     const uint32_t fr = g_cv.frames.load(std::memory_order_relaxed);
     if (fr != g_cvt.cur) {
@@ -4555,18 +4650,29 @@ void cc_cam_lamp()
         g_cvt.cur = fr, g_cvt.n = 0;
     }
     ++g_cvt.n, ++g_cvt.ticks;
-    const float lamp = g_ccam_light * (g_doll.st == CcDoll::On ? g_ccam_doll_light : 1.f);
-    if (lamp > 0) {  // the editor lamp: a little above and beside the camera (GRAPHICS::DRAW_LIGHT_WITH_RANGE, every frame)
-        const float h = g_cv.head.load() + 0.5f, x = g_cv.tx.load() + std::cos(h) * 1.6f, y = g_cv.ty.load() + std::sin(h) * 1.6f, z = g_cv.tz.load() + 0.7f;
+    {  // the hook lit the pictures lately: nothing more here (a second set in a picture was a flash)
+        static uint32_t lit_seen = 0;
+        static double lit_at = -1;
+        if (const uint32_t lit = g_cvl.lit.load(std::memory_order_relaxed); lit != lit_seen)
+            lit_seen = lit, lit_at = g_now;
+        if (lit_at >= 0 && g_now - lit_at < 0.25)
+            return;
+    }
+    // the editor lamp a little above and beside the camera; the fill from the other side, weaker and lower, so the face
+    // has no black half
+    const float h = g_cv.head.load() + 0.5f, h2 = g_cv.head.load() - 0.9f;
+    const vise::Vec3 key{g_cv.tx.load() + std::cos(h) * 1.6f, g_cv.ty.load() + std::sin(h) * 1.6f, g_cv.tz.load() + 0.7f};
+    const vise::Vec3 fill{g_cv.tx.load() + std::cos(h2) * 1.8f, g_cv.ty.load() + std::sin(h2) * 1.8f, g_cv.tz.load() + 0.15f};
+    // (12-09: not the game's light manager, GRAPHICS::_ACTIVATE_SCRIPT_LIGHTS and its managed lights: switching it on
+    // paused the whole game - its photo mode - until _DEACTIVATE_SCRIPT_LIGHTS)
+    if (lamp > 0) {  // GRAPHICS::DRAW_LIGHT_WITH_RANGE: one frame each
         vise::NativeCall nc{};
-        nc.push_vec3(vise::Vec3{x, y, z});
+        nc.push_vec3(key);
         nc.push_i32(255), nc.push_i32(244), nc.push_i32(230);
         nc.push_f32(6.f), nc.push_f32(lamp);
         call(0xF206D80B2D261FB3ULL, nc);
-        // the fill from the other side, weaker and lower, so the face has no black half
-        const float h2 = g_cv.head.load() - 0.9f;
         vise::NativeCall n2{};
-        n2.push_vec3(vise::Vec3{g_cv.tx.load() + std::cos(h2) * 1.8f, g_cv.ty.load() + std::sin(h2) * 1.8f, g_cv.tz.load() + 0.15f});
+        n2.push_vec3(fill);
         n2.push_i32(214), n2.push_i32(224), n2.push_i32(255);
         n2.push_f32(6.f), n2.push_f32(lamp * 0.45f);
         call(0xF206D80B2D261FB3ULL, n2);
@@ -4578,6 +4684,7 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
     StSkel s;
     if (!pp || !site_ok(S_BONE_ID_TO_IDX) || !site_ok(S_SKEL_WORLD_POS) || !st_open(pp, s)) {
         g_cv.on = 0;
+        ++g_cvw.skel;
         return;
     }
     if (!g_ccam.held) {
@@ -4608,8 +4715,10 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
         return true;
     };
     float pel[3], hd[3];
-    if (!bone("skel_pelvis", pel))
+    if (!bone("skel_pelvis", pel)) {
+        ++g_cvw.pelvis;
         return;
+    }
     if (!bone("skel_head", hd))
         hd[0] = pel[0], hd[1] = pel[1], hd[2] = pel[2] + 0.62f;
     // near: the head; far: the middle of the body. In between the point slides from one to the other.
@@ -4652,9 +4761,13 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
         if (check_at > 0 && g_cvt.pics >= 30) {
             vise::NativeCall ic{};
             const bool idle = call(0x7A1B32DF74B52D9AULL, ic) && ic.return_i32() != 0;  // CAMERA::IS_CINEMATIC_IDLE_CAM_RENDERING
-            logf("editor view: %u pictures, %u ticks (%u pictures without a tick, %u with more than one); the game's frames %u, %u of them without the lamps; the game's camera changed its focus settings %u times (its focus %.1f m, lens %.1f); idle camera %s; the view's focus %s %.2f m",
-                 g_cvt.pics, g_cvt.ticks, g_cvt.missed, g_cvt.multi, g_cvf.frames, g_cvf.lost, g_cv.flips.load(), g_cv.seen[29], g_cv.seen[28], idle ? "on" : "off",
+            static uint32_t lit0 = 0, oth0 = 0;
+            const uint32_t lit1 = g_cvl.lit.load(), oth1 = g_cvl.other_thread.load();
+            logf("editor view: %u pictures, %u ticks (%u pictures without a tick, %u with more than one); the game's frames %u, %u of them without a tick; lamps from the view's hook in %u pictures (%u not on a thread of the game's, %u faults); the game's camera changed its focus settings %u times (its focus %.1f m, lens %.1f); idle camera %s; the view's focus %s %.2f m",
+                 g_cvt.pics, g_cvt.ticks, g_cvt.missed, g_cvt.multi, g_cvf.frames, g_cvf.lost, lit1 - lit0, oth1 - oth0, g_cvl.faults.load(),
+                 g_cv.flips.load(), g_cv.seen[29], g_cv.seen[28], idle ? "on" : "off",
                  g_cv.dof.load() ? "own," : "the game's,", g_cv.dist.load());
+            lit0 = lit1, oth0 = oth1;
         }
         check_at = g_now;
         g_cvt.ticks = g_cvt.pics = g_cvt.multi = g_cvt.missed = 0;
@@ -4665,6 +4778,8 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
 void cc_cam_close()
 {
     g_cv.on = 0;
+    g_cvl.key.store(0.f);
+    g_cvw = CvWhy{};
     g_cvt = CvTicks{};  // the next opening counts afresh
     g_cvf = CvFrames{};
     g_ccam_show = 0;
@@ -5959,6 +6074,7 @@ void cc_shutdown()
     fs_shutdown();
     cf_shutdown();
     jg_shutdown();
+    g_cvl.key.store(0.f);
     cv_hook_release();
     cc_ui_stop();
 }

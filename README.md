@@ -18,14 +18,16 @@
 </p>
 
 > [!WARNING]
-> **Test build 0.23.0-test2 (branch `testing`), not a release.** New: the wardrobe (over 6,000 of the
+> **Test build 0.23.0-test3 (branch `testing`), not a release.** New: the wardrobe (over 6,000 of the
 > game's own hair styles, beards, makeup, tattoos, clothes and jewellery), editing the people of the world,
-> and the full-screen editor view. Fixed in test2: the character stays in focus in the editor view (the
+> and the full-screen editor view. Fixed since test1: the character stays in focus in the editor view (the
 > game's idle camera no longer changes the focus), typing in the wardrobe search boxes works, the
 > panel's scroll bar can be dragged, wardrobe changes are on the character in the world as soon as the
-> editor closes (it could take half a minute), a whole look the game takes off (in bed, at the game's
-> wardrobe, after a restart) goes back on within a couple of seconds, the editor lamps blink far less,
-> and the editor's copy is dressed once per change instead of three times. It may still have bugs. To try it: download
+> editor closes (it could take half a minute), a whole look the game takes off goes back on within a
+> couple of seconds (tested after a restart of the game; in bed and at the game's wardrobe not tested
+> yet), picking the same look again puts it on anew, the editor lamps no longer flicker (they now go into
+> every frame the game draws, also when it draws faster than the mod is called), and the editor's copy is
+> dressed once per change instead of three times. It may still have bugs. To try it: download
 > [this branch as a zip](https://github.com/Modmee/modmee-character-editor/archive/refs/heads/testing.zip),
 > unpack it, and copy everything in its `plugins` folder into VISE's `plugins` folder, as under
 > [Install](#install). Attach `modmee.log` to any report. The stable version is the
