@@ -270,6 +270,9 @@ look's clothes from its body the way the game does, by reading a body wearing it
 - The game shades skin with its own overlay layers (the ones it uses for blush and tan). The slider adds
   one such layer without a mask over the face, the body, the arms and the hands, at the strength you set:
   right is darker, left is lighter, the middle is the character as the game made them.
+- A body zone (head, upper body, lower body) takes at most three such layers, in the order they come.
+  The slider's layer goes in first, so the tone covers the whole body also on a person whose own look
+  brings layers of its own.
 - It is kept as a `skin` line in the character's file (and in a saved person's `modmee_npc_` file), put
   on as soon as the game is loaded, and put back whenever the game builds the character's look anew
   (clothes, a whole look, a reload).
@@ -360,10 +363,9 @@ always agree.
   outfit that stays on for a few seconds while you have control can be taken for a shop pick; pick the
   kind again to fix it.
 - Known issue since 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
-- Reported, not reproduced yet: a lighter skin tone that reaches only the lower body after F5 closes
-  ([#2](https://github.com/Modmee/modmee-character-editor/issues/2)), and a hairstyle picked on F5 that falls out
-  after the menu closes ([#3](https://github.com/Modmee/modmee-character-editor/issues/3)). If either happens to
-  you, add your `modmee.log` to the issue.
+- Reported, not reproduced yet: a hairstyle picked on F5 that falls out after the menu closes
+  ([#3](https://github.com/Modmee/modmee-character-editor/issues/3)). If it happens to you, add your `modmee.log`
+  to the issue.
 - New in 0.24.0: the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on the face
   itself, wet skin and the controller. Not tested yet: story cutscenes, Lucia in shops, wet skin and the
   controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
@@ -401,6 +403,12 @@ always agree.
   Everything, both sexes" also lists the pieces made for the other sex (a beard on a woman, a dress on a man); how
   those sit is the game's doing: some sit loosely or cut into the body, a few do not show. Little tested so far:
   a man's look on Lucia, and her way back to her own clothes.
+- Fixed in 0.25.4: a skin tone that showed on the legs only, with the face, the body and the arms left as the
+  game made them ([#2](https://github.com/Modmee/modmee-character-editor/issues/2)). The game takes at most three
+  tint layers in each body zone, in the order they come. The slider's layer came last, so on a person whose own
+  look already brings three to the head and the upper body it was left out there. It now goes in first, and a
+  character the game built without it is built again within a second. If a tone still stops at the waist for
+  you, add your `modmee.log` to the issue.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

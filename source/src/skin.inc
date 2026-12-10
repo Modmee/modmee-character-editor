@@ -13,6 +13,10 @@
 //  - an appearance built before (at the start of the game, or while this DLL was being replaced) is built again here:
 //    a person's entity +0x28 is their draw handler, handler +0x150 the appearance they show; what the game put in its
 //    zones is read back from the built stacks, built again with ours added, and the new stacks are put in.
+// A zone's stack takes at most three tint layers (the game's slots 12-14, 0x51EE7B0: the first three in the order the
+// presets come, the rest are left out). Ours is one of them, so it goes in AHEAD of the game's own presets; were it last,
+// a person whose own presets already bring three to the head and the upper body would keep the game's tone there and
+// show ours on the legs only. An appearance the game built with ours left out of a zone is built again like the others.
 // The people of the models with a tone are looked at twice a second, so the tone stays on through new clothes, changes
 // of detail and reloads. Who gets which tone: the played character's file (skin <percent>) and the saved records of
 // people of the world (adults only, as every person edit).
@@ -80,6 +84,7 @@ constexpr int SK_ZMASK = 0x17;  // zones we add to: 0 head, 1 upper, 2 lower, 4 
 std::atomic<int> g_sk_zmask{SK_ZMASK};
 std::atomic<int> g_sk_on{0};
 std::atomic<int> g_sk_log{0};
+std::atomic<int> g_sk_first{1};  // ours ahead of the game's own presets (0 = behind them, as it was: for comparing)
 std::atomic<uint32_t> g_sk_calls{0}, g_sk_adds{0}, g_sk_faults{0}, g_sk_full{0};
 thread_local bool t_sk_rebuild = false;  // this thread builds an appearance again on our behalf, with t_sk_pct
 thread_local int t_sk_pct = 0;
@@ -168,28 +173,39 @@ void sk_sort_inner(uint64_t* r)
         // the game pairs percents with presets only when both lists are the same length; otherwise every preset gets 100 %.
         // Keep that: fill missing percents with 100 for the presets already there, then add ours.
         const bool paired = ops->count == n0;
-        for (int z = 0; z < SK_ZONES; ++z) {
-            if (!(zm & (1 << z)))
-                continue;
-            if (pres->count >= pres->cap || pres->count >= ops->cap) {
-                g_sk_full.fetch_add(1, std::memory_order_relaxed);
-                break;
-            }
-            if (!paired && !added) {
-                if (n0 > ops->cap)
-                    break;
+        int zs[SK_ZONES];
+        uint32_t k = 0;
+        for (int z = 0; z < SK_ZONES; ++z)
+            if (zm & (1 << z))
+                zs[k++] = z;
+        const uint32_t cap = std::min(pres->cap, ops->cap);
+        const uint32_t room = cap > n0 ? cap - n0 : 0;
+        if (k > room) {
+            g_sk_full.fetch_add(1, std::memory_order_relaxed);
+            k = room;
+        }
+        if (k) {
+            if (!paired) {
                 for (uint32_t i = 0; i < n0; ++i)
                     ops->data[i] = 100;
                 ops->count = n0;
             }
-            pres->data[pres->count] = g_skb->hash[z * SK_KINDS + kind];
-            ops->data[ops->count] = static_cast<uint32_t>(std::abs(pct));
-            ++pres->count;
-            ++ops->count;
-            added |= static_cast<uint8_t>(1 << z);
-        }
-        if (added)
+            // Ours ahead of the game's own (the header says why): the lists move up by k, ours take the first places.
+            const bool first = g_sk_first.load(std::memory_order_relaxed) != 0;
+            if (first && n0) {
+                memmove(pres->data + k, pres->data, size_t(n0) * 4);
+                memmove(ops->data + k, ops->data, size_t(n0) * 4);
+            }
+            const uint32_t at = first ? 0 : n0;
+            for (uint32_t i = 0; i < k; ++i) {
+                pres->data[at + i] = g_skb->hash[zs[i] * SK_KINDS + kind];
+                ops->data[at + i] = static_cast<uint32_t>(std::abs(pct));
+                added |= static_cast<uint8_t>(1 << zs[i]);
+            }
+            pres->count = n0 + k;
+            ops->count = n0 + k;
             g_sk_adds.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     if (g_sk_log.load(std::memory_order_relaxed)) {
         const uint32_t i = g_sk_ring_w.fetch_add(1, std::memory_order_relaxed) % SK_RING;
@@ -545,7 +561,7 @@ bool sk_call_sort(SkList* g, SkList* gp, SkList* p, SkList* o, uint64_t tex, uin
     }
 }
 SkList g_sk_notex{0, 0, nullptr};  // no texture list: enough for a build that holds only our layer (it has no mask)
-std::atomic<uint32_t> g_sk_swaps{0}, g_sk_old{0};
+std::atomic<uint32_t> g_sk_swaps{0}, g_sk_old{0}, g_sk_crowd{0};
 
 bool sk_is_ours(uint32_t h, int& idx)
 {
@@ -569,7 +585,34 @@ struct SkAppRead {
     int n = 0;           // the game's own entries
     int have = 0;        // our tone found (0: none)
     bool mixed = false;  // ours not the same in every zone it belongs in, or in a zone it does not belong in
+    int tints[SK_ZONES] = {};  // tint layers the game's own presets bring to each zone (three fit)
+    int left_out = 0;          // zones (bits) where ours stands behind three of those: the game left it out there
 };
+// How many tint layers (the game's slots 12-14) a preset brings to its zone's stack, as 0x51EE7B0 counts them: the slot
+// has a layer ref, the ref is on, and it has its layer and that its material. -1: the record cannot be read.
+int sk_tints_of(uintptr_t pre)
+{
+    int8_t slot[3] = {};
+    uintptr_t refs = 0;
+    if (!safe_read(pre + 0x18 + 12, slot, sizeof slot) || !rd(pre + 0x40, refs))
+        return -1;
+    int n = 0;
+    for (int8_t i : slot) {
+        if (i < 0)
+            continue;
+        uint8_t on = 0;
+        uintptr_t lay = 0, mat = 0;
+        if (refs < 0x10000 || !rd(refs + size_t(i) * SK_REF + 0x75, on) || !rd(refs + size_t(i) * SK_REF + 0x60, lay))
+            return -1;
+        if (on != 1 || !lay)
+            continue;
+        if (!rd(lay + 0x40, mat))
+            return -1;
+        if (mat)
+            ++n;
+    }
+    return n;
+}
 bool sk_read_app(uintptr_t app, SkAppRead& a)
 {
     a = SkAppRead{};
@@ -583,6 +626,7 @@ bool sk_read_app(uintptr_t app, SkAppRead& a)
         int32_t cnt = 0;
         if (s < 0x10000 || !rd(s + 0x1D0, cnt) || cnt < 0 || cnt > 29)
             return false;
+        int taken = 0;  // tint places of this zone filled so far, in the order the game fills them (three in all)
         for (int i = 0; i < cnt; ++i) {
             uintptr_t p = 0;
             float o = 0;
@@ -596,7 +640,15 @@ bool sk_read_app(uintptr_t app, SkAppRead& a)
                 if (k / SK_KINDS != z || found[z]++ || (seen != SK_NONE && v != seen))
                     a.mixed = true;
                 seen = v;
+                if (taken >= 3)
+                    a.left_out |= 1 << z;
+                else
+                    ++taken;
                 continue;
+            }
+            if (const int t = sk_tints_of(p); t > 0) {
+                a.tints[z] += t;
+                taken = std::min(3, taken + t);
             }
             if (a.n >= SK_GAME_MAX)
                 return false;
@@ -695,7 +747,9 @@ int sk_apply(uintptr_t ent, uint64_t model, int want)
     static SkAppRead a;  // script thread only
     if (!sk_read_app(app, a))
         return SK_UNREAD;
-    if (!a.mixed && a.have == want)
+    const bool left_out = want && a.left_out && g_sk_first.load(std::memory_order_relaxed);
+    bool again = a.mixed || a.have != want || left_out;
+    if (!again)
         return SK_OK;
     uint64_t tex = 0;
     if (a.n) {  // the game's own layers have masks: the list they were built with
@@ -734,6 +788,8 @@ int sk_apply(uintptr_t ent, uint64_t model, int want)
         }
     }
     g_sk_swaps.fetch_add(1);
+    if (left_out && put == SK_ZONES)
+        g_sk_crowd.fetch_add(1);
     return put == SK_ZONES ? SK_DONE : SK_MOVED;
 }
 
@@ -927,9 +983,13 @@ bool sk_pass()
     g.seen = std::max(g.seen, t.seen), g.done += t.done, g.moved += t.moved, g.fault += t.fault;
     g.notex = std::max(g.notex, t.notex), g.unread = std::max(g.unread, t.unread), g.gaveup = std::max(g.gaveup, t.gaveup);
     if ((g.done || g.moved || g.fault) && g_now - g_sk_tally_at > 2.0) {
+        static uint32_t crowd_said = 0;
+        const uint32_t crowd = g_sk_crowd.load();
         logf("skin tone: %d built again with the tone (%d changed by the game meanwhile, %d failed); %d people with a tone or losing one,"
-             " %d without the build's texture list, %d not readable, %d left alone",
-             g.done, g.moved, g.fault, g.seen, g.notex, g.unread, g.gaveup);
+             " %d without the build's texture list, %d not readable, %d left alone; %u of them because the game's own tint layers had"
+             " left ours out of a zone (ours goes ahead of them now)",
+             g.done, g.moved, g.fault, g.seen, g.notex, g.unread, g.gaveup, crowd - crowd_said);
+        crowd_said = crowd;
         g = SkTally{};
         g_sk_tally_at = g_now;
     }
