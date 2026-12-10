@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.25.4"
+#define CORE_VERSION "0.26.0"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -341,11 +341,27 @@ bool in_load()
 void cc_cam_lamp();
 struct Subj {
     bool on = false, tick = false;
+    // The stand-in is a body of the look's own person (creator.inc: a look of the other sex is on the character, so the
+    // copy is made of that person's model, as bodyswap.inc does for the played one). Nothing of the character's own body
+    // goes onto it and nothing is read from it as theirs: sliders, size, face, bounce, clothes fit, skin tone.
+    bool cross = false;
     uintptr_t ptr = 0, owner = 0;
     vise::NativeHandle h{};
     uint32_t who = 0;       // the character the stand-in is
     uint32_t real_who = 0;  // who the game really plays (kept while the subject is on)
     double seen = 0;        // last tick inside the owner script
+    double since = 0;       // when the stand-in became the subject
+    // When the stand-in's body may be read as the character's (creator.inc subj_body_ready). A copy comes into the world
+    // in its model's own body; the look brings more body controls a moment later, with the game's values in them; and
+    // the game puts its own values back at every change of clothes. So: the look is in place on it (look_in, set by
+    // the step), and the shape passes over it (do_shape) have written nothing, with the same controls on the body, for a
+    // calm second (0.2 s once that was reached) - shaped. held/let: what the last pass held and what it left to the
+    // game, so a reader can check the body it reads against them.
+    bool look_in = false, shaped = false, settled_once = false;
+    double calm_since = 0, pass_at = 0;
+    int present = -1;
+    std::vector<std::pair<uint32_t, float>> held;
+    std::vector<uint32_t> let;
 } g_subj;
 vise::NativeHandle real_player_ped();
 vise::NativeHandle player_ped()
@@ -2241,6 +2257,20 @@ uintptr_t g_other_frame_ped = 0;  // his ped while the creator's size is held on
 float g_other_want = 0;
 uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
 bool g_bs_on = false;  // bodyswap.inc: the played one is on the body of their look's person now (the parts that work on the played character hold still)
+// g_who_played is what the last full step saw, and that step does not run on every tick. True while the game still plays
+// that character on the played body (asked of the game now). False right after a switch of the game's, until the next
+// full step has seen it: whatever dresses or shapes "the played character" holds still meanwhile - the body is already
+// the other one's (12-10, from the log of 12-09 23:23: Jason's look and wardrobe set, his body hair with them, were put
+// on the played Lucia, and her look kept part of it). The editor's copy is the character it stands for, and on the body
+// of a look's person (bodyswap.inc) nothing is switched without the controls going back first: nothing to ask there.
+bool who_fresh()
+{
+    if (g_subj.on || g_bs_on)
+        return true;
+    vise::NativeCall nc{};
+    nc.push_i32(0);
+    return call(nat::GET_PLAYER_CHARACTER_HASH, nc) && static_cast<uint32_t>(nc.return_u64()) == g_who_played;
+}
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
 double g_frame_check_at = 0;
 bool wr_float(uintptr_t a, float v)
@@ -2515,7 +2545,7 @@ void do_shape(uintptr_t ped, bool copy = false)
         wrote_who = g_who_played;
         wrote_ped = ped;
     }
-    int n = 0;
+    int n = 0, present = 0;
     std::string what;
     // A control the game sets back again and again is one its animation drives (head, face ...): holding it
     // makes her twitch (seen 12-08 walking in the prologue). More than 45 rewrites in 3 s: let the game have it.
@@ -2543,6 +2573,7 @@ void do_shape(uintptr_t ped, bool copy = false)
         auto it = std::find_if(cur.begin(), cur.end(), [&](const Dof& d) { return d.id == id; });
         if (it == cur.end())
             continue;
+        ++present;
         if (!it->has || std::fabs(it->value - v) > 1e-4f) {
             auto& f = fights[id];
             if (g_now - f.second > 3.0)
@@ -2562,6 +2593,25 @@ void do_shape(uintptr_t ped, bool copy = false)
                 wrote[id] = v;
             ++n;
         }
+    }
+    // The editor's copy: is its body the character's yet (see Subj)? Anything written, another number of the held values
+    // on the body, the look not in place, a gap in the passes, or under half of the held values on it: the calm starts
+    // again. (Seen 12-10: a copy read 0.6 s after it came still had the game's values in the controls its look had just
+    // brought, and they went into the record of the one standing in the world. A pass 0.03 s after it came had found
+    // nothing to write: those controls were not on the body yet.)
+    if (!copy && g_subj.on && !g_subj.cross && ped == g_subj.ptr) {
+        if (n > 0 || present != g_subj.present || !g_subj.look_in || g_now - g_subj.pass_at > 0.25 || static_cast<size_t>(present) * 2 < eff.size())
+            g_subj.calm_since = g_now;
+        g_subj.present = present, g_subj.pass_at = g_now;
+        g_subj.held = eff;
+        g_subj.let.assign(let_go.begin(), let_go.end());
+        const bool calm = g_now - g_subj.calm_since >= (g_subj.settled_once ? 0.2 : 1.0);
+        if (calm && !g_subj.settled_once)
+            logf("shape: the editor's copy has the character's body %.2f s after it came (%d of %zu held values are on it; the look is in place and nothing was written for a second)",
+                 g_now - g_subj.since, present, eff.size());
+        g_subj.shaped = calm;
+        if (calm)
+            g_subj.settled_once = true;
     }
     if (!copy) {  // the truth about the body it is written on, every 10 s: what the editor has against what the body has
         static double chk = 0;
@@ -3188,7 +3238,7 @@ void source_reset()
             added = g_old.insert(i.h).second || added;
     if (added)
         old_save();
-    if (const uintptr_t pp = player_ptr(); pp && !g_lucia_dofs.empty() && !g_src_dofs.empty())
+    if (const uintptr_t pp = player_ptr(); pp && !g_lucia_dofs.empty() && !g_src_dofs.empty() && !(g_subj.on && g_subj.cross))  // (never onto the body of a look's own person)
         restore_shape(pp);
     logf("become: the look now comes from model %016llx (was %016llx)%s", (unsigned long long)g_cfg.src_model, (unsigned long long)g_src_active,
          src_default() ? " - the built-in person" : "");
@@ -4125,7 +4175,9 @@ void VISE_CALL on_tick(void*, double dt)
         static std::vector<std::pair<uint32_t, float>> other;
         static uint32_t other_who = 0;
         const uintptr_t op = player_ptr();
-        if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok) {
+        // (Never on a stand-in that is the body of the look's own person, g_subj.cross: his sliders and his size are not
+        // hers, and nothing read from her body is his base or his own size.)
+        if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok && !(g_subj.on && g_subj.cross)) {
             if (other_who != who && g_subj.on && (who == PERSCHAR_LUCIA || who == 0x072B3FF4u)) {
                 // the editor's stand-in of a main character: only with their own base already on file (never measured from
                 // a copy). A person from the world is measured on their fresh copy: that is their base.
@@ -4179,6 +4231,8 @@ void VISE_CALL on_tick(void*, double dt)
                 logf("shape: character %08x - %zu of his own body-control values are the base for the sliders (%ls)", who, other.size(), fn);
             }
             g_shape_base = ol_shape(other);
+            if (g_subj.on && op == g_subj.ptr)  // the editor's copy: his look (if he wears one) is on it and at rest
+                g_subj.look_in = !g_ol_kick && (g_ol.who != who || !ol_busy());
             do_shape(op);
             g_shape_hold = op;
             if (g_cfg.frame && g_other_size > 0) {  // the creator's size: only upward from his own
@@ -4203,6 +4257,12 @@ void VISE_CALL on_tick(void*, double dt)
         }
         return;
     }
+    // The editor's stand-in is the body of her look's own person (creator.inc, g_subj.cross: a man's look is on her and
+    // the copy is made of his model, as the body swap plays her in the world). It is not her body: nothing of Lucia's
+    // own is read from it (her pieces, her body values) and nothing of her look, her shape or her size is put on it.
+    // The wardrobe dresses it in his record with her set (wear_ui.inc, wd_copy_tick).
+    if (g_subj.on && g_subj.cross)
+        return;
     const uintptr_t pptr = player_ptr();
 
     // shape capture: wear the person's whole kit for a moment and read the body controls it brings
@@ -4299,6 +4359,8 @@ void VISE_CALL on_tick(void*, double dt)
         }
         // the character creator works on Lucia herself too: her own values with the sliders on top
         g_shape_base = &g_lucia_dofs;
+        if (g_subj.on && pptr == g_subj.ptr)
+            g_subj.look_in = true;  // the editor's copy: no look to wait for
         if (g_lucia_dofs.empty()) {  // loaded with "Lucia" chosen and nothing to repair: her values were never read (0.11.0: sliders did nothing)
             static bool tried = false;
             if (!tried) {
@@ -4388,6 +4450,8 @@ void VISE_CALL on_tick(void*, double dt)
     const uint64_t look_model = g_src_active ? g_src_active : g_cfg.src_model;
     const int look_body = g_subj.on ? 1 : 0;  // her own body, or the editor's copy of her
     noshow_seed(look_model, look_body, now);  // what this look never shows on her is not missed (modmee_noshow.txt)
+    if (g_subj.on && pptr == g_subj.ptr)
+        g_subj.look_in = false;  // the editor's copy: until this step finds the look in place on it
     if (!converged(now, want, &missing, &extra, true)) {
         const std::string d = dump(want);
         if (d != g_last_want_dump) {
@@ -4429,6 +4493,8 @@ void VISE_CALL on_tick(void*, double dt)
         g_applied_once = true;
         g_next = g_now + 1.5;
     } else {
+        if (g_subj.on && pptr == g_subj.ptr)
+            g_subj.look_in = true;
         head_rounds = 0;
         if (g_fail_streak) {
             logf("look is in place: %s", dump(now).c_str());

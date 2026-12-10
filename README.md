@@ -32,8 +32,8 @@
 > [where to find it and what to include](#found-a-bug).
 
 <p align="center">
-  <img src="assets/editor.jpg" alt="The F5 editor: the pages on the left, the character in the middle, the choices of the page on the right" width="920">
-  <br><sub>Press <kbd>F5</kbd>: the pages on the left, your character in the middle, the choices on the right. Every change shows on the character at once.</sub>
+  <img src="assets/editor.jpg" alt="The F5 editor: the pages and their choices in a shop-style panel on the left, the character on the right in a tank top just kept" width="920">
+  <br><sub>Press <kbd>F5</kbd>: the pages and their choices on the left, your character on the right. Rest on a piece to try it on, <kbd>Enter</kbd> keeps it, Undo takes it back. Every change shows on the character at once.</sub>
 </p>
 
 ---
@@ -42,7 +42,7 @@
 
 | | |
 |---|---|
-| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game: the camera turns onto the character (Face, Upper body and Whole body views, its own lamps), the pages are on the left and the choices on the right. Undo, redo and a before/after button on every page. |
+| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game, in the style of the game's own shops: the camera turns onto the character (Face, Upper body, Legs, Feet and Whole body views, its own lamps) and frames what you are choosing; the pages and their choices are in one panel on the left. Rest on a piece to try it on. Undo, redo and a before/after button on every page. |
 | **Wardrobe** | Over 6,000 of the game's own pieces on five pages: hair, beards, eyebrows and chest hair; makeup and nails; tattoos; clothes; jewellery, hats, glasses and accessories. Search by name, narrow by kind, "None" for a kind, and the character's own pieces back with one click. Tattoos, makeup, nails, jewellery and piercings stack: click a piece again to take it off. |
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
 | **Skin tone and wet skin** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. A second slider makes the skin wet. |
@@ -52,7 +52,9 @@
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
 | **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
+| **Surprise me** | One click for a random pick on every page: a hairstyle with its colours, tattoos, a whole outfit that goes together, accessories, a body part's sliders. "Surprise me: everything" (or the SURPRISE ME button at the top) makes a whole random character: another person's look, face, body, size, skin tone and clothes. One Undo takes it back. |
 | **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. |
+| **Outfits** | Save what the character wears (clothes, jewellery and accessories) as an outfit and put it on again later, on anyone with the same kind of body, people of the world too. Each outfit is a small file you can share. |
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
@@ -120,33 +122,44 @@ and save again.
 
 ## The F5 panel
 
-<kbd>F5</kbd> opens the Modmee panel on the right side of the screen. While it is open the game
-gets no keys. At the top you choose who you edit: **Lucia**, **Jason** or **Any person** (an adult of
-the world, see below). The pages on the left go in the order you build a character: a person, the face,
-the wardrobe, the body, fit, saving.
+<kbd>F5</kbd> opens the Modmee panel on the left side of the screen, in the style of the game's own
+shops. While it is open the game gets no keys. At the top right you choose who you edit: **Lucia**,
+**Jason** or **Any person** (an adult of the world, see below). The pages sit in a strip of tabs at the top
+of the panel (<kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>LB</kbd>/<kbd>RB</kbd> or a click; dots under an end mean
+more tabs that way), in the order you build a character: a person, the face, the wardrobe, the body, fit,
+saving. The keys for what you can do are at the bottom right.
 
 | Page | What is on it |
 |---|---|
-| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
+| **1 Someone's look** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me: just the look". "Surprise me: everything" makes a whole random character from the people the buttons show. The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections (jaw, chin, cheeks, nose and lips reshape the face itself), plus "Surprise me: a random face shape" and a reset. |
 | **3 Hair and beard** | Hair styles, hair colour, beards, beard colour, eyebrows and chest hair. |
 | **4 Makeup and nails** | Makeup and nails (they stack). |
 | **5 Tattoos** | Tattoos (they stack). |
 | **6 Clothes** | Tops, shirts, hoodies, jackets, dresses, trousers, shorts, skirts, swimwear, shoes, socks, gloves, bags and more. |
 | **7 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
-| **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, wet skin, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
-| **9 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
-| **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
+| **8 Outfits** | Save what is worn now (the Clothes and Jewellery pages) as an outfit, put a saved one on again with <kbd>Enter</kbd>, remove one with <kbd>Del</kbd> (it asks twice and moves the file into `modmee_saved\removed`), or "Surprise me" for a random outfit. Only outfits for the kind of body you edit are listed. They are kept as `modmee_saved\outfit_1.txt` and so on. |
+| **9 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, wet skin, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
+| **10 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
+| **11 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or remove it (it asks twice and moves the file into `modmee_saved\removed`). Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
+| **12 Settings** | The three look switches of the menu (a person's look, keep shop haircuts and tattoos, naked), each with a line on what it does. |
 
-On every wardrobe page: the buttons at the top pick a kind, the search box finds a piece by name,
-"<name>'s own" puts back what the character wore in that kind before you picked anything, and "None"
-takes that kind off. A piece goes onto the character at once; the panel marks what is worn.
+On every wardrobe page the kinds sit in a strip at the top (click one, or <kbd>Left</kbd>/<kbd>Right</kbd>);
+a gold mark shows the kinds you picked something in. **Rest on a piece to try it on**, as on a shop's rack:
+a jacket, hoodie, dress or pair of shoes worn over it comes off while you look, <kbd>Enter</kbd> (<kbd>A</kbd>)
+keeps the piece, and moving off it or closing the editor puts back what was on. Tattoos, makeup, nails,
+jewellery and piercings stack: <kbd>Enter</kbd> on a piece adds it or takes it off. The search box finds a
+piece by name; with no hits it lists the kinds on the page that have some. "Jason's own" (or Lucia's) puts back what the
+character wore in that kind before you picked anything, and "None" takes that kind off. The page opens on
+what is worn, and the panel marks it. "Surprise me" at the top of each wardrobe page picks for that page: a hairstyle with its colours (and a beard on a man), tattoos, a whole outfit (a top with trousers, shorts or a skirt, or a dress, and shoes) or accessories. Each body part page has one for its sliders.
 
 Keys and mouse: drag a slider or use <kbd>Left</kbd>/<kbd>Right</kbd>; <kbd>Del</kbd> puts a slider
 back to its start (the small mark on the bar); <kbd>Ctrl</kbd>+<kbd>Z</kbd> and
-<kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo (also buttons at the top); hold "Hold: before" to see the
-character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes.
+<kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo, sliders and wardrobe picks alike (also buttons at the top); hold "Hold: before" to see the
+character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes. The view buttons at the bottom right
+(Face, Upper body, Legs, Feet, Whole body) move the camera; dragging turns the character and the wheel zooms.
+Resets ask twice: the first press shows "PRESS AGAIN" and says what would be lost, and after 4 seconds it lapses.
 
 The face is shaped through the bones of the head. The game moves nose, lips and brows with its
 expression system instead of bones, so those have no sliders. Head and eye size are limited to
@@ -163,7 +176,7 @@ arms and legs. Hover a dot to see what it changes, then drag it:
 - Hold <kbd>Shift</kbd> while you grab a dot for its second pair of sliders.
 - Right-click a dot to reset everything it controls.
 
-The button "Body dots" at the top of the panel turns the dots off and on. It starts on.
+The button "Dots" at the top right turns the dots off and on. It starts on.
 
 <details>
 <summary><b>Body sliders in detail</b></summary>
@@ -341,7 +354,7 @@ always agree.
 | [`plugins/`](plugins) | The data files that ship next to the mod: the people list, the slider lists for Lucia and Jason, and a measured body shape. |
 | [`source/`](source) | The full source of the loader (`modmee.asi`) and the mod (`modmee_core.dll`). |
 | [`assets/`](assets) | Pictures for this page. |
-| [Releases](https://github.com/Modmee/modmee-character-editor/releases) | The built mod, ready to copy into VISE's `plugins` folder. |
+| [Releases](https://github.com/Modmee/modmee-character-editor/releases) | The built mod, ready to copy into VISE's `plugins` folder. On this test branch the built mod is in `plugins/` too. |
 
 ## Not in this package
 
@@ -409,6 +422,10 @@ always agree.
   look already brings three to the head and the upper body it was left out there. It now goes in first, and a
   character the game built without it is built again within a second. If a tone still stops at the waist for
   you, add your `modmee.log` to the issue.
+- New in 0.26.0: "Surprise me" and the Outfits page are the newest parts of the editor and have had the least
+  testing. Makeup and nails are listed on a man's body too, where the game does not show them. Hair can sink
+  into the shoulders or clothes, or float off them, on a body made much larger or smaller than the game's own
+  (being looked into).
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

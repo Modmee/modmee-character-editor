@@ -59,6 +59,12 @@ constexpr uint64_t IS_CONTROL_PRESSED = 0x6A8DA5B50C5DE432ULL;          // (i32 
 constexpr uint64_t IS_AIM_CAM_ACTIVE = 0x46F61F889670BA90ULL;           // () -> b
 constexpr uint32_t INPUT_AIM = 0xF84FA74Fu;                             // joaat("input_aim")
 constexpr uint32_t INPUT_OPEN_WHEEL_MENU = 0xAC4BD4F1u;                 // joaat("input_open_wheel_menu"): the weapon wheel
+// The game's own switch between its two story characters: the action its scripts read, and the three of the game's
+// input list (joaat of the names in lower case, as for the two above).
+constexpr uint32_t INPUT_SHOW_SWITCH_CHARACTER = 0xF72F6DE8u;           // joaat("input_show_switch_character")
+constexpr uint32_t INPUT_SWITCH_CHARACTER = 0x970EED9Eu;                // joaat("input_switch_character")
+constexpr uint32_t INPUT_SWITCH_CHARACTER_ALT = 0x4CB3BBDFu;            // joaat("input_switch_character_alt")
+constexpr uint32_t INPUT_CHARACTER_WHEEL = 0x972F8D1Eu;                 // joaat("input_character_wheel")
 constexpr uint64_t CLEAR_PED_TASKS_IMMEDIATELY = 0x834CDF67555CB075ULL;  // (Ped)
 }  // namespace bsn
 
@@ -224,6 +230,20 @@ bool bs_ctl(uint32_t action)
     nc.push_i32(0);
     nc.push_u32(action);
     return call(bsn::IS_CONTROL_PRESSED, nc) && nc.return_bool();
+}
+// The game's switch to the other story character is reached for: one of its actions goes from let go to held. The
+// game only switches from a story character's own body (12-10, the log: on the other body its switch never started),
+// so the controls go back first and the game's switch takes it from there. An edge, never the level: an action that
+// read held all the time for a reason of the game's own would otherwise send the controls back after every swap.
+// Looked at on every tick while the other body is played.
+bool bs_switch_edge()
+{
+    static bool was = true;  // (the first look is no edge)
+    const bool now = bs_ctl(bsn::INPUT_SHOW_SWITCH_CHARACTER) || bs_ctl(bsn::INPUT_SWITCH_CHARACTER) || bs_ctl(bsn::INPUT_SWITCH_CHARACTER_ALT) ||
+                     bs_ctl(bsn::INPUT_CHARACTER_WHEEL);
+    const bool edge = now && !was;
+    was = now;
+    return edge;
 }
 // A weapon in hand (the weapons stay with the story character's own body: the body has none).
 bool bs_armed(vise::NativeHandle h)
@@ -843,6 +863,11 @@ bool bs_tick(int load)
             bs_back("a weapon was reached for (aim or the weapon wheel) - his weapons are on his own body");
             return true;
         }
+        // the game's own switch to the other story character starts from his own body only
+        if (bs_switch_edge()) {
+            bs_back("the character switch was reached for - the game switches from his own body");
+            return true;
+        }
         if (!bs_enabled() || (g_bs_test && g_bs_test != B.model) || (!g_bs_test && bs_want(B.who) != B.model)) {
             bs_back("the look changed or the swap was switched off");
             return true;
@@ -970,8 +995,12 @@ bool bs_tick(int load)
             }
             logf("body: %s has the controls on his own body again (%s; %.2f s)%s%s", bs_name(B.who), B.why.c_str(), g_now - B.t0, veh.valid() ? " - put back in the vehicle's seat" : "",
                  hp_kill ? " - he takes the death" : "");
-            // a while before the next swap: 30 s after a death or "body back", 5 s after reaching for a weapon
-            const double quiet = B.kill || B.why.find("asked") != std::string::npos ? 30.0 : B.why.find("weapon") != std::string::npos ? 5.0 : 0.0;
+            // a while before the next swap: 30 s after a death or "body back", 5 s after reaching for a weapon, 8 s after
+            // reaching for the game's character switch (time to choose; while the game switches, no swap is made anyway)
+            const double quiet = B.kill || B.why.find("asked") != std::string::npos ? 30.0
+                                 : B.why.find("weapon") != std::string::npos        ? 5.0
+                                 : B.why.find("character switch") != std::string::npos ? 8.0
+                                                                                        : 0.0;
             if (in_veh) {  // his collision once he sits (or after 2 s)
                 B.st = BodySwap::BackSeat, B.t0 = g_now, B.quiet_until = quiet;
                 g_bs_on = false;

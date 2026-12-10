@@ -579,6 +579,13 @@ void fs_tick()
 {
     if (g_bs_on)
         return;  // bodyswap.inc: the played one is on another body
+    if (g_subj.on && g_subj.cross) {  // the editor's stand-in is the body of the look's own person: her face is not his to shape
+        if (g_fs_live.load()) {
+            g_fs_live.store(nullptr, std::memory_order_release);  // the game writes its own values again on the next pose
+            g_fs_dirty = true;                                    // bound again once his own body is the one worked on
+        }
+        return;
+    }
     fs_mesh_tick();
     static uintptr_t last_skel = 0;
     static double next_look = 0;

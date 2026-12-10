@@ -979,7 +979,9 @@ void hl_tick()
     const uintptr_t pp = player_ptr();
     if (g_hl_manual >= 0)
         want = g_hl_manual;
-    else if (g_cfg.stand && pp && safe_read(pp + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
+    // (Not on a stand-in that is the body of the look's own person, g_subj.cross: she stands at her own size, and his
+    // own size is no measure for her legs - the lift goes off.)
+    else if (g_cfg.stand && pp && !(g_subj.on && g_subj.cross) && safe_read(pp + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
         const float own = cc_other() ? (g_other_size > 0 ? g_other_size : 1.f) : 0.942f;
         want = (1.f + m[7]) / own - 1.f;
         if (want < 0.01f)
@@ -1082,6 +1084,13 @@ void jg_tick()
         return;  // bodyswap.inc: the played one is on another body
     hl_tick();
     hl_ev_tick();
+    if (g_subj.on && g_subj.cross) {  // the editor's stand-in is the body of the look's own person: nothing of his swings on it
+        if (g_jg_live.load()) {
+            g_jg_live.store(nullptr, std::memory_order_release);  // the game writes its own values again on the next pose
+            g_jg_dirty = true;                                    // bound again once his own body is the one worked on
+        }
+        return;
+    }
     static uintptr_t last_skel = 0;
     static double next_look = 0;
     JgSet* live = g_jg_live.load();
