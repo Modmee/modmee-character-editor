@@ -120,7 +120,7 @@ void cc_save_to(const std::filesystem::path& file, bool slot)
         for (int c = 0; c < CF_N; ++c)
             if (g_cf_v[c] != 0)
                 fprintf(f, "fit %s %.1f\n", CF_CTLS[c].key, g_cf_v[c]);
-        wd_write(f, g_wear);
+        wd_write_both(f);
         fclose(f);
         MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
     }
@@ -133,6 +133,8 @@ void cc_save()
 void cc_load_from(const std::filesystem::path& file, std::string* look)
 {
     g_wear = {};
+    g_wear_alt = {};
+    g_wear_cross = false;  // as in the file: their own body's set first; wd_sex_sync puts the right one in place
     g_cc_over.clear();
     g_cc_size = 0;
     g_cc_skin = 0;
@@ -154,6 +156,7 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
             float v = 0;
             char key[40] = {};
             if (wd_read_line(line, g_wear)) {
+            } else if (line[0] == 'x' && wd_read_line(line + 1, g_wear_alt)) {  // the set for the other sex's body
             } else if (!strncmp(line, "look ", 5)) {
                 if (look)
                     *look = trim(line + 5) + look->substr(std::min(look->size(), look->find('\t')));
@@ -187,7 +190,11 @@ void cc_load_from(const std::filesystem::path& file, std::string* look)
     } else
         logf("creator: no %ls yet - this character starts with the game's own look", file.filename().c_str());
 }
-void cc_load() { cc_load_from(cc_char_file(), nullptr); }
+void cc_load()
+{
+    cc_load_from(cc_char_file(), nullptr);
+    wd_sex_sync();
+}
 std::string cc_lower(std::string s)
 {
     for (auto& ch : s)
@@ -1487,7 +1494,7 @@ enum CcAct {
     A_MEASURE, A_RESET_ALL, A_NAKED, A_GLASSES, A_HEADFROM, A_FS_RESET, A_PERSON, A_OWN, A_NEAREST, A_FSEX, A_FAGE, A_FSKIN, A_RANDOM_PERSON,
     A_RANDOM_BODY, A_RANDOM_FACE, A_RESET_BODY, A_SLOT_NEW, A_SLOT, A_READ_ALL, A_SEARCH, A_NPC, A_NPC_NEAR,
     A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK, A_PE_SKIN,  // a person of the world in the editor: sliders, Save, Reset, their look
-    A_WD_KIND, A_WD_PIECE, A_WD_NONE, A_WD_OWN, A_WD_RESET  // the wardrobe pages (wear_ui.inc)
+    A_WD_KIND, A_WD_PIECE, A_WD_NONE, A_WD_OWN, A_WD_RESET, A_WD_ALL  // the wardrobe pages (wear_ui.inc)
 };
 struct CcState {
     bool open = false, loaded = false, cmp = false;
@@ -3687,7 +3694,7 @@ void wself_tick()
                     sn.own = 1.f + pm[7];
             }
             g_wself_peds.insert(p);
-            hl_want(p, stand);  // taller than their own: straight legs, like the played body
+            hl_want(p, stand, h);  // taller than their own: straight legs, like the played body
             if (!standing)
                 standing = p;
             // the pieces the editor's copy wore
@@ -4045,7 +4052,7 @@ void npc_world_tick()
                 set_param(st, id, v);
             if (e.size > 0 && sn.own > 0 && e.size > sn.own + 0.002f) {  // only upward from their own
                 frame_set(p, std::clamp(e.size, std::max(sn.own, CC_MIN_SIZE), CC_MAX_SIZE) - 1.f);
-                hl_want(p, sn.own);  // and straight legs at that size
+                hl_want(p, sn.own, h);  // and straight legs at that size
             }
             if (!sn.said) {
                 sn.said = true;
@@ -6075,6 +6082,7 @@ void cc_press(const CcRow& r, int chip)
     case A_WD_NONE:
     case A_WD_OWN:
     case A_WD_RESET:
+    case A_WD_ALL:
         wd_press(r.act, r.arg, chip);
         break;
     case A_PE_SAVE:
@@ -6526,6 +6534,7 @@ void cc_who_sync()
 void cc_tick()
 {
     cc_who_sync();
+    wd_sex_sync();  // the wardrobe set for the body the edited character shows now
     if (!g_cc.loaded && (g_who_played || g_now > 8.0)) {  // wait until it is known who is played
         g_cc.loaded = true;
         g_cc_who = g_who_played;

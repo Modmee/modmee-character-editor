@@ -235,6 +235,7 @@ bool bs_armed(vise::NativeHandle h)
 }
 const char* bs_name(uint32_t who) { return who == PERSCHAR_JASON ? "Jason" : who == PERSCHAR_LUCIA ? "Lucia" : "the story character"; }
 bool bs_enabled() { return g_bs_rt >= 0 ? g_bs_rt == 1 : g_cfg.body_swap; }
+bool bs_body_ours_now() { return g_bs.st == BodySwap::On && g_bs.owner && in_owner_script(g_bs.owner); }
 
 // The model of the body the played one should be on now (0: their own). Only a whole look of a person of the other sex
 // (the people list knows them, an adult: the look went through the adults-only check before it went on).
@@ -707,7 +708,8 @@ bool bs_tick(int load)
                     const uint32_t c = coll_new();
                     if (coll_valid(c)) {
                         int bad = 0;
-                        insert_items(c, pr.items, &bad, nullptr);
+                        wd_sex_sync();  // the wardrobe set for this body: laid over the person's look (wd_on_main)
+                        insert_items(c, wd_on_main(pr.items, B.who, false), &bad, nullptr);
                         if (bad < static_cast<int>(pr.items.size()) && internal_request(c))
                             B.coll = c, B.id = coll_request_id(c);
                         else

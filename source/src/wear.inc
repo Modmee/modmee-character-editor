@@ -379,22 +379,22 @@ std::vector<Item> wd_worn_in(const std::vector<Item>& cur, int k)
             v.push_back(i);
     return v;
 }
-void wd_write(FILE* f, const WearSet& w)
+void wd_write(FILE* f, const WearSet& w, const char* pre = "")
 {
     for (const auto& [k, v] : w.kinds) {
-        fprintf(f, "wear %d", k);
+        fprintf(f, "%swear %d", pre, k);
         for (const auto& x : v)
             fprintf(f, " %08x:%08x", x.h, x.v);
         fprintf(f, "\n");
     }
     for (const auto& [k, v] : w.was) {
-        fprintf(f, "wearwas %d", k);
+        fprintf(f, "%swearwas %d", pre, k);
         for (const auto& x : v)
             fprintf(f, " %08x:%08x", x.h, x.v);
         fprintf(f, "\n");
     }
     for (const auto& [k, v] : w.base) {
-        fprintf(f, "wearbase %d", k);
+        fprintf(f, "%swearbase %d", pre, k);
         for (const auto& x : v)
             fprintf(f, " %08x:%08x", x.h, x.v);
         fprintf(f, "\n");
@@ -441,6 +441,17 @@ bool wd_read_line(const char* line, WearSet& w)
     return true;
 }
 WearSet g_wear;  // the edited main character's (g_cc_who): kept in their character file with the sliders
+// A look of the other sex (Jason as a woman, Lucia as a man) has a wardrobe of its own: a man's shirt or beard never
+// goes onto a woman's body, and a pick made for the one body is not lost to the other. g_wear is always the set for the
+// body the character shows now (wd_sex_sync, wear_ui.inc); the other one waits here. In the character file the lines of
+// the other sex's set start with "x" (xwear, xwearwas, xwearbase).
+WearSet g_wear_alt;
+bool g_wear_cross = false;  // g_wear is the set for the other sex's body now
+void wd_write_both(FILE* f)
+{
+    wd_write(f, g_wear_cross ? g_wear_alt : g_wear);
+    wd_write(f, g_wear_cross ? g_wear : g_wear_alt, "x");
+}
 
 // ---- The editor's wardrobe pages
 struct WdPage {

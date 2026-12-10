@@ -388,6 +388,19 @@ always agree.
   This needs a ViceNet build that has an interface for other mods, which ViceNet's releases do not have yet; until
   then nothing changes, and typing an `n` in the editor's search box can start ViceNet's push-to-talk. The log
   says which case applies ("ViceNet runs in this game ...").
+- Fixed in 0.25.3: the jaw, chin, cheek, nose and lip sliders did nothing while a look was on (they went into the
+  character's own head, which nobody showed): they now shape the head the body in the editor really wears, also
+  after the look changes; tall bodies standing with slightly bent knees (the lift left out the height of the ankle,
+  and caught up too slowly on bodies the game poses seldom, like the editor's stand-in); a tall body raised off the
+  seat of a motorbike or a car (no lift in or on a vehicle now); and, with a look on Jason, the whole look going on
+  again each time nails, makeup or a similar piece was picked (tattoos, face colour and body shape jumped).
+- New in 0.25.3: a look of the other sex (a woman's on Jason, a man's on Lucia) brings that person's own clothes
+  and has a wardrobe of its own. The picks made for the character's own body (a jacket, a beard) wait until the
+  look is off, what is picked with the look on is kept for it, and the character's own clothes come back with a
+  look of their own sex or their own look. On every wardrobe page the new switch "Pieces for this body |
+  Everything, both sexes" also lists the pieces made for the other sex (a beard on a woman, a dress on a man); how
+  those sit is the game's doing: some sit loosely or cut into the body, a few do not show. Little tested so far:
+  a man's look on Lucia, and her way back to her own clothes.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

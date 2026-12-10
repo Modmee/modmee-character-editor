@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.25.2"
+#define CORE_VERSION "0.25.3"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -1238,7 +1238,21 @@ struct Config {
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
 bool src_default() { return g_cfg.src_model == DEFAULT_SOURCE_MODEL; }
-bool src_clothes() { return g_cfg.source_clothes && !src_default(); }
+int wd_sex_of_model(uint64_t m);  // wear_ui.inc: the people list's person of that model - 1 a woman, 2 a man, 0 not known
+void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body the edited character shows now
+// The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
+// body), as with source_clothes; her own are kept for the way back (g_src_cloth).
+bool src_cross()
+{
+    static uint64_t model = 0;
+    static int sex = 0;
+    static double at = -1e9;
+    const uint64_t m = g_cfg.src_model ? g_cfg.src_model : DEFAULT_SOURCE_MODEL;
+    if (m != model || (!sex && g_now - at > 1.0))
+        model = m, sex = wd_sex_of_model(m), at = g_now;
+    return g_cfg.enabled && sex == 2;
+}
+bool src_clothes() { return (g_cfg.source_clothes || src_cross()) && !src_default(); }
 bool ol_clothing(uint32_t h);  // other_look.inc: clothing, also pieces that are in no table
 // A person's clothing piece that stays off her: her clothes are the game wardrobe's, as with any played character.
 bool src_cloth_off(uint32_t h) { return !src_default() && !src_clothes() && ol_clothing(h); }
@@ -1797,17 +1811,119 @@ std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare);
 bool wd_main_set_piece(uint32_t h, uint32_t who);  // wear_ui.inc: a piece of the wardrobe set wd_on_main lays over the look
 bool wd_main_set_kind(uint32_t h, uint32_t who);   // wear_ui.inc: a worn piece in one of the kinds that set picks or takes off
 bool un_manual_on();  // naked.inc: Naked is on for the played one
-std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
+// A man's look on Lucia (src_cross): what she wore of her own when it went on - her clothes and the look pieces she
+// chose in the game - is kept here and in modmee_owncloth.txt, with that man's pieces. When her look is no longer a
+// man's (a woman's look, or her own), his pieces still on her come off and her own go back on.
+struct SrcCloth {
+    bool loaded = false;
+    uint64_t model = 0;         // the man whose look went on her
+    std::vector<Item> theirs;   // his pieces
+    std::vector<Item> mine;     // hers from before
+} g_src_cloth;
+void src_cloth_save()
 {
+    const auto file = g_dir / L"modmee_owncloth.txt";
+    if (!g_src_cloth.model) {
+        DeleteFileW(file.c_str());
+        return;
+    }
+    if (FILE* f = _wfopen(file.c_str(), L"wb")) {
+        fprintf(f, "model %016llx\n", (unsigned long long)g_src_cloth.model);
+        for (const auto& i : g_src_cloth.theirs)
+            fprintf(f, "theirs %08x %08x\n", i.h, i.v);
+        for (const auto& i : g_src_cloth.mine)
+            fprintf(f, "mine %08x %08x\n", i.h, i.v);
+        fclose(f);
+    }
+}
+void src_cloth_load()
+{
+    if (g_src_cloth.loaded)
+        return;
+    g_src_cloth.loaded = true;
+    if (FILE* f = _wfopen((g_dir / L"modmee_owncloth.txt").c_str(), L"rb")) {
+        char line[128];
+        while (fgets(line, sizeof line, f)) {
+            unsigned a = 0, b = 0;
+            unsigned long long m = 0;
+            if (sscanf(line, "model %llx", &m) == 1)
+                g_src_cloth.model = m;
+            else if (sscanf(line, "theirs %x %x", &a, &b) == 2 && g_src_cloth.theirs.size() < 400)
+                g_src_cloth.theirs.push_back({a, b});
+            else if (sscanf(line, "mine %x %x", &a, &b) == 2 && g_src_cloth.mine.size() < 400) {
+                if (!std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), a))  // never a child's piece (fail-closed)
+                    g_src_cloth.mine.push_back({a, b});
+            }
+        }
+        fclose(f);
+    }
+}
+// A man's look is on her now (its list is g_src_items): his pieces are noted, and what she wears of her own is kept
+// once - not while she wears the last such look's pieces.
+void src_cloth_note(const std::vector<Item>& lucia)
+{
+    src_cloth_load();
+    const uint64_t m = g_cfg.src_model ? g_cfg.src_model : DEFAULT_SOURCE_MODEL;
+    if (g_src_cloth.model == m && g_src_cloth.theirs.size() == g_src_items.size())
+        return;
+    std::vector<Item> mine;
+    bool his_on = false;
+    for (const auto& l : lucia) {
+        if (contains(g_src_cloth.theirs, l.h) && !contains(g_src_cloth.mine, l.h))
+            his_on = true;
+        else if (!contains(g_src_items, l.h) && (is_wearable(l.h) || ol_clothing(l.h) || is_custom_look(l.h, look_sub(l.h))))
+            mine.push_back(l);
+    }
+    if (!his_on || g_src_cloth.mine.empty())
+        g_src_cloth.mine = std::move(mine);
+    g_src_cloth.model = m;
+    g_src_cloth.theirs = g_src_items;
+    src_cloth_save();
+    logf("clothes: a man's look on her - his own clothes go with it; %zu pieces of her own (clothes, choices made in the game) are kept for the way back", g_src_cloth.mine.size());
+}
+// Her look is not a man's (any more): his pieces still on her come off and her own go back on. True: `list` changed.
+// look: the pieces of the look that is on her now (they stay), or null when none is.
+bool src_cloth_back(std::vector<Item>& list, const std::vector<Item>* look)
+{
+    src_cloth_load();
+    if (!g_src_cloth.model)
+        return false;
+    const size_t n0 = list.size();
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&](const Item& i) { return contains(g_src_cloth.theirs, i.h) && !contains(g_src_cloth.mine, i.h) && !(look && contains(*look, i.h)); }),
+               list.end());
+    const bool had = list.size() != n0;
+    if (had)
+        for (const auto& i : g_src_cloth.mine)
+            if (!contains(list, i.h))
+                list.push_back(i);
+    return had;
+}
+std::vector<Item> want_from_plain(const std::vector<Item>& lucia_in)
+{
+    // a man's look: nothing she wears of her own goes with it (see below); after one: his pieces off, her own back
+    const bool cross = src_cross() && !src_default();
+    std::vector<Item> lucia_fixed;
+    if (cross)
+        src_cloth_note(lucia_in);
+    else {
+        lucia_fixed = lucia_in;
+        if (src_cloth_back(lucia_fixed, &g_src_items)) {
+            static double said = -1e9;
+            if (g_now - said > 5.0)
+                said = g_now, logf("clothes: the man's look is off her - his pieces come off, %zu of her own go back on", g_src_cloth.mine.size());
+        }
+    }
+    const std::vector<Item>& lucia = cross ? lucia_in : lucia_fixed;
     std::vector<Item> w;
     uint64_t custom_subs = 0;  // sub-pages in which the player made a choice: the person's piece steps aside
     for (const auto& l : lucia) {
         const int sub = look_sub(l.h);
-        if (!g_cfg.remove.count(l.h) && !is_old(l.h) && !contains(g_src_items, l.h) && is_custom_look(l.h, sub))
+        if (!cross && !g_cfg.remove.count(l.h) && !is_old(l.h) && !contains(g_src_items, l.h) && is_custom_look(l.h, sub))
             custom_subs |= 1ull << sub;
     }
     std::unordered_set<uint32_t> aside;  // pieces of the person's that one of her own pieces took the place of
-    if (g_cfg.custom_looks)
+    if (g_cfg.custom_looks && !cross)
         for (const auto& l : lucia) {
             const auto it = g_rep.find(l.h);
             if (it != g_rep.end() && !g_cfg.remove.count(l.h) && !is_old(l.h))
@@ -1821,6 +1937,8 @@ std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
         bool keep;
         if (g_cfg.remove.count(l.h) || is_old(l.h)) keep = false;
         else if (g_cfg.keep.count(l.h)) keep = true;
+        else if (cross && is_body_mesh(l.h) && !g_cfg.body_meshes) keep = true;
+        else if (cross) keep = false;  // a man's look: his pieces and clothes only (re-added from his list below)
         else if (is_wearable(l.h)) keep = !src_clothes() || contains(g_src_items, l.h);  // their clothes too: hers go
         else if (src_cloth_off(l.h)) keep = true;  // clothing she wears: the wardrobe's business
         else if (is_body_mesh(l.h) && !g_cfg.body_meshes) keep = true;
@@ -1918,6 +2036,10 @@ void own_learn(const std::vector<Item>& now)
             prev = g_subj.on ? std::vector<Item>{} : now;
             return;
         }
+    }
+    if (src_cross()) {  // a man's look: nothing she shows with it is a choice of her own (12-10: a "Beard colour" was learnt as hers)
+        prev.clear();
+        return;
     }
     if (g_cfg.custom_looks && !prev.empty() && contains(now, g_src_head) && contains(prev, g_src_head)) {
         std::vector<uint32_t> fresh;
@@ -4163,6 +4285,8 @@ void VISE_CALL on_tick(void*, double dt)
             for (const auto& i : g_lucia_orig)
                 if (!is_wearable(i.h) && !contains(back, i.h) && !contains(g_src_items, i.h) && !g_old.count(i.h))
                     back.push_back(i);
+            if (src_cloth_back(back, nullptr))  // a man's look was on her: his clothes come off, her own go back on
+                logf("clothes: the man's look is off her - his pieces come off, %zu of her own go back on", g_src_cloth.mine.size());
             if (!cur.empty()) {
                 logf("Lucia's own look: %s", dump(back).c_str());
                 dress(ped, back, "disabled: Lucia's own look back");

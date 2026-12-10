@@ -159,6 +159,14 @@ struct HlBody {
     uintptr_t ped = 0;  // bodies 1..: whose it is (game thread)
     float own = 0;
     double want_at = 0;
+    vise::NativeHandle h{};     // bodies 1..: its handle, when the caller had one (game thread)
+    std::atomic<int> seat{0};  // 1: in or on a vehicle - its seat carries the body, the hips are where they belong
+    // the last pass, millimetres in the skeleton's own space: hips over the lower ankle, lift the legs' reach allows,
+    // legs' reach, lift wanted, root z, lower ankle z, lower thigh joint z (before the lift), how straight the straighter
+    // leg ends (thousandths of its full length), standing (thousandths), lift given; and passes begun / ended with a lift
+    std::atomic<int> geo[10] = {};
+    std::atomic<uint32_t> passes{0}, lifted{0};
+    std::atomic<long long> last_qpc{0};  // when this body's lift was last worked out (the rate limit is per time)
 };
 constexpr int HL_N = 25;  // 0 the played body, then up to 24 other people standing taller than their own size
 HlBody g_hlb[HL_N];
@@ -544,18 +552,51 @@ void hl_pose(uintptr_t skel)
         return;
     // 0 seated ... 1 standing. Judged on the hips where the lift would put them: the game holds the hips at the rig's own
     // height, so a larger body squats by exactly its size share and the plain ratio would call every tall body "seated".
-    const float up = std::clamp((hip * (1.f + off) / legs - 0.62f) / 0.14f, 0.f, 1.f);
+    float up = std::clamp((hip * (1.f + off) / legs - 0.62f) / 0.14f, 0.f, 1.f);
+    // In or on a vehicle the seat carries the body, also with a foot on the ground at a stop: there the hips looked
+    // "standing" and were raised off the seat, the hands off the bars with them (12-10, a body of 1.25 on a small bike).
+    // Not raised; a lift that is on goes down at the usual few millimetres a pass.
+    if (B.seat.load(std::memory_order_relaxed))
+        up = 0;
     // The reach of the stretched leg changes abruptly within a stride (tens of millimetres from one pass to the next), and
     // a lift that followed it made the whole body judder. The lift moves towards its target by a few millimetres per pass;
     // for the passes in between the stretched leg simply ends a little short of its foot's place.
-    float lift = std::min(off * hip * up * up * (3 - 2 * up), cap);
+    // The hips are measured from the ankle, and a larger body also stands higher on its feet: its ankle is over the
+    // ground by its size share more as well. Without that the lift came out short by the ankle's share - about 40 mm at
+    // 1.25 (12-10: "tall people are still bending their knees a bit"), 6 mm at 1.0 on Lucia. Never past the legs' reach.
+    constexpr float HL_ANKLE = 0.09f;  // the rig's ankle over the ground, sole and all
+    float lift = std::min(off * (hip + HL_ANKLE * (1.f + off)) * up * up * (3 - 2 * up), cap);
     {
-        const float prev = g_hl_now.load(std::memory_order_relaxed), step = g_hl_rate.load(std::memory_order_relaxed);
+        const auto mm = [](float v) { return std::isfinite(v) ? static_cast<int>(std::clamp(v, -1e5f, 1e5f) * 1000) : -1; };
+        B.geo[0].store(mm(hip), std::memory_order_relaxed), B.geo[1].store(mm(cap), std::memory_order_relaxed);
+        B.geo[2].store(mm(legs), std::memory_order_relaxed);
+        B.geo[3].store(mm(off * (hip + HL_ANKLE * (1.f + off))), std::memory_order_relaxed);
+        B.geo[4].store(mm(G(slot)[6]), std::memory_order_relaxed);
+        B.geo[5].store(mm(std::min(F[0][2], F[1][2])), std::memory_order_relaxed);
+        B.geo[6].store(mm(std::min(T0[0][2], T0[1][2])), std::memory_order_relaxed);
+        B.geo[8].store(static_cast<int>(up * 1000), std::memory_order_relaxed);
+        B.passes.fetch_add(1, std::memory_order_relaxed);
+    }
+    {
+        // The step is the rate's share of the time since this body's last pass (the rate is per pass at 60 passes a
+        // second). A step per pass left a body that is posed seldom low for a long time: the editor's stand-in is posed
+        // about 3 times a second and stood with bent knees for 15 s and more, people of the world about 10 times.
+        static const double qf = [] {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            return double(f.QuadPart);
+        }();
+        LARGE_INTEGER t;
+        QueryPerformanceCounter(&t);
+        const long long was = B.last_qpc.exchange(t.QuadPart, std::memory_order_relaxed);
+        const double dt = was ? std::clamp(double(t.QuadPart - was) / qf, 1.0 / 240.0, 0.5) : 0.5;
+        const float prev = g_hl_now.load(std::memory_order_relaxed), step = g_hl_rate.load(std::memory_order_relaxed) * static_cast<float>(dt * 60.0);
         if (step > 0 && std::isfinite(lift))
             lift = prev + std::clamp(lift - prev, -step, step);
     }
     g_hl_up.store(static_cast<int>(up * 1000), std::memory_order_relaxed);
     g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
+    B.geo[9].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
     if (!std::isfinite(lift) || lift < 0.002f || lift > 0.5f) {
         g_hl_seen = false;
         return;
@@ -647,6 +688,18 @@ void hl_pose(uintptr_t skel)
         g_hl_dbg[2 + k].store(err[k] ? static_cast<int>(hl_len(dv) * 1000) : -1, std::memory_order_relaxed);
     }
     g_hl_dbg[1].store(static_cast<int>((G(g_hl_leg[0][0])[6] - T0[0][2]) * 1000), std::memory_order_relaxed);
+    {
+        float best = 0;
+        for (int k = 0; k < 2; ++k) {
+            const float *t = G(g_hl_leg[k][0]) + 4, *c = G(g_hl_leg[k][1]) + 4, *e = G(g_hl_leg[k][2]) + 4;
+            const float a[3] = {c[0] - t[0], c[1] - t[1], c[2] - t[2]}, b[3] = {e[0] - c[0], e[1] - c[1], e[2] - c[2]}, te[3] = {e[0] - t[0], e[1] - t[1], e[2] - t[2]};
+            const float full = hl_len(a) + hl_len(b);
+            if (full > 0.05f)
+                best = std::max(best, hl_len(te) / full);
+        }
+        B.geo[7].store(static_cast<int>(best * 1000), std::memory_order_relaxed);
+        B.lifted.fetch_add(1, std::memory_order_relaxed);
+    }
     g_hl_hits.fetch_add(1, std::memory_order_relaxed);
 }
 void hl_fault();
@@ -833,7 +886,7 @@ bool g_hl_said = false;
 // Other people standing taller than their own size (the main character you are not playing, edited people of the
 // world): the same lift, on their bodies. hl_want is called for each of them on every scan; one that is no longer
 // asked for is let go. Game thread.
-void hl_want(uintptr_t ped, float own)
+void hl_want(uintptr_t ped, float own, vise::NativeHandle h = {})
 {
     if (!ped || own < 0.5f)
         return;
@@ -842,13 +895,26 @@ void hl_want(uintptr_t ped, float own)
         HlBody& b = g_hlb[i];
         if (b.ped == ped) {
             b.own = own, b.want_at = g_now;
+            if (h.valid())
+                b.h = h;
             return;
         }
         if (!b.ped && !free_b)
             free_b = &b;
     }
-    if (free_b)
-        free_b->ped = ped, free_b->own = own, free_b->want_at = g_now;
+    if (free_b) {
+        free_b->ped = ped, free_b->own = own, free_b->want_at = g_now, free_b->h = h;
+        free_b->seat.store(0, std::memory_order_relaxed);
+    }
+}
+// In or on a vehicle? (game thread; -1: not known)
+int hl_in_vehicle(vise::NativeHandle h)
+{
+    if (!h.valid() || !exists(h))
+        return -1;
+    vise::NativeCall nc{};
+    nc.push_handle(h);
+    return call(0xE2DA35F466854298ULL, nc) && nc.return_bool() ? 1 : 0;  // IS_PED_IN_ANY_VEHICLE
 }
 void hl_others_tick()
 {
@@ -873,9 +939,10 @@ void hl_others_tick()
             g_hl_skel.store(0);
             g_hl_owner.store(0);
             if (g_now - B.want_at >= 1.5)
-                B.ped = 0;
+                B.ped = 0, B.h = {};
             continue;
         }
+        B.seat.store(hl_in_vehicle(B.h) == 1 ? 1 : 0, std::memory_order_relaxed);  // seated in a vehicle: not raised
         ++live;
         StSkel s;
         if (want == g_hl_off.load() && st_open(B.ped, s) && s.obj == g_hl_skel.load())
@@ -896,6 +963,13 @@ void hl_others_tick()
 void hl_tick()
 {
     HlBody& B = g_hlb[0];
+    {  // in or on a vehicle (looked at four times a second): its seat carries the body, the hips are not raised
+        static double seat_next = 0;
+        if (g_now >= seat_next) {
+            seat_next = g_now + 0.25;
+            B.seat.store(g_hl_off.load() > 0 && hl_in_vehicle(player_ped()) == 1 ? 1 : 0, std::memory_order_relaxed);
+        }
+    }
     static double next = 0;
     if (g_now < next)
         return;
@@ -1073,6 +1147,56 @@ bool jg_cmd(const std::string& op)
         }
         else if (v == "auto")
             g_hl_manual = -1;
+        else if (v == "geo") {  // every raised body's leg geometry, and where the ground is under it
+            int said = 0;
+            for (int i = 0; i < HL_N; ++i) {
+                HlBody& b = g_hlb[i];
+                const uintptr_t pp = i ? b.ped : player_ptr();
+                if (!pp || (i && b.off.load() <= 0))
+                    continue;
+                const vise::NativeHandle hh = i ? b.h : player_ped();
+                vise::Vec3 at{};
+                alignas(16) float gz = 0;
+                alignas(16) float nrm[4] = {};
+                bool have = false;
+                int veh = -1;
+                if (hh.valid() && exists(hh)) {
+                    at = coords_of(hh);
+                    veh = hl_in_vehicle(hh);
+                    vise::NativeCall nc{};
+                    nc.push_vec3(vise::Vec3{at.x, at.y, at.z + 0.5f});
+                    nc.push_u64(reinterpret_cast<uint64_t>(&gz));
+                    nc.push_u64(reinterpret_cast<uint64_t>(nrm));
+                    have = call(0x9CE61954D5D63565ULL, nc) && nc.return_bool() && std::isfinite(gz);  // GET_GROUND_Z_AND_NORMAL
+                }
+                float m[16] = {};
+                const bool hm = safe_read(pp + 0x40, m, sizeof m);
+                std::string bones;
+                StSkel sk;
+                if (site_ok(S_BONE_ID_TO_IDX) && st_open(pp, sk))
+                    for (const char* nm : {"skel_root", "skel_l_thigh", "skel_r_thigh", "skel_l_calf", "skel_l_foot", "skel_r_foot", "skel_l_toe0", "skel_r_toe0", "skel_l_hand", "skel_r_hand",
+                                           "skel_head"}) {
+                        const int bi = un_bone_idx(sk.obj, st_bone_id(nm));
+                        int16_t sl = -1;
+                        char t[96];
+                        float g[12] = {};
+                        if (bi < 0 || bi >= static_cast<int>(sk.count) || !rd(sk.slot_tab() + size_t(bi) * 2, sl) || sl < 0 || sl >= sk.n || !safe_read(sk.global(sl), g, sizeof g))
+                            snprintf(t, sizeof t, " %s none;", nm + 5);
+                        else
+                            snprintf(t, sizeof t, " %s %.3f;", nm + 5, g[6]);
+                        bones += t;
+                    }
+                ++said;
+                logf("hip geo: body %d share %.3f own %.3f size %.4f, in a vehicle %d (flag %d); hips over the lower ankle %d mm, reach allows %d, legs %d, lift wanted %d, given %d (now %.0f), "
+                     "standing %d/1000, straightest leg %d/1000; root z %d, ankle z %d, thigh z %d; passes %u, with a lift %u; body at z %.3f, ground %s %.3f (origin %.3f over it); now z:%s",
+                     i, b.off.load(), i ? b.own : 0.f, hm ? 1.f + m[7] : -9.f, veh, b.seat.load(), b.geo[0].load(), b.geo[1].load(), b.geo[2].load(), b.geo[3].load(), b.geo[9].load(),
+                     b.now.load() * 1000, b.geo[8].load(), b.geo[7].load(), b.geo[4].load(), b.geo[5].load(), b.geo[6].load(), b.passes.load(), b.lifted.load(), at.z,
+                     have ? "at" : "not found", gz, have ? at.z - gz : 0.f, bones.c_str());
+            }
+            if (!said)
+                logf("hip geo: no body to show");
+            return true;
+        }
         else if (v != "show")
             g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, HL_MAX);
         logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm, standing %d/1000 (%u pose passes); frame %s: written %u, no frame %u, frame differs %u, came raised %u; copies %s: seen %u, raised %u, already raised %u, taken out of the input %u; largest lift change per pass %.2f mm", g_hl_manual < 0 ? "automatic" : "by hand",

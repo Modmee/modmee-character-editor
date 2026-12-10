@@ -32,6 +32,10 @@ int wd_body_sex()
         return cc_sex(g_people[look].first, cc_tag(g_people[look].first));
     return g_cc_who == PERSCHAR_JASON ? 2 : !cc_other() ? 1 : 0;
 }
+// "Everything, both sexes" on the wardrobe pages: also the pieces made for the other sex's body (a beard on a woman, a
+// dress on a man). They are put on like any other piece; how they sit is the game's doing.
+bool g_wd_all = false;
+int wd_ui_sex() { return g_wd_all ? 0 : wd_body_sex(); }
 // a kind's pieces, by name (made once)
 const std::vector<uint16_t>& wd_kind_list(int k)
 {
@@ -115,7 +119,7 @@ bool wd_main_set_piece(uint32_t h, uint32_t who)
 void wd_build(CcView& v, int page)
 {
     const WdPage& P = WD_PAGES[page];
-    const int sex = wd_body_sex();
+    const int sex = wd_ui_sex();
     const auto kinds = wd_page_kinds(page, sex);
     const WearSet& w = wd_cur();
     const std::string who = wd_who();
@@ -134,6 +138,9 @@ void wd_build(CcView& v, int page)
     cc_row(v, 4, "Pick a kind, then a piece: it goes on at once and stays - in every look and through the story. What you choose in a shop or at a barber's is kept too.");
     if (g_pe.on)
         cc_row(v, 4, "Save puts it on every " + g_pe.label + " in the world.");
+    cc_row(v, 5, "Pieces for this body|Everything, both sexes", A_WD_ALL, 0, g_wd_all ? "01" : "10");
+    if (g_wd_all)
+        cc_row(v, 4, "Pieces made for the other sex's body go on too. Some sit loosely or cut into the body, and a few do not show at all.");
     if (kinds.empty()) {
         cc_row(v, 4, "The game has nothing of this for " + who + "'s body.");
         return;
@@ -205,11 +212,17 @@ void wd_press(int act, int arg, int chip)
     switch (act) {
     case A_WD_KIND: {
         const int page = arg / 100, c = arg % 100 + std::max(chip, 0);
-        const auto kinds = wd_page_kinds(page, wd_body_sex());
+        const auto kinds = wd_page_kinds(page, wd_ui_sex());
         if (page >= 0 && page < WD_NPAGES && c >= 0 && c < static_cast<int>(kinds.size()))
             g_wd_sel[page] = kinds[c], ++g_cc.top;
         return;
     }
+    case A_WD_ALL:
+        g_wd_all = chip >= 0 && chip < 2 ? chip == 1 : !g_wd_all;
+        g_cc.search.clear();
+        ++g_cc.top;
+        g_cc_note = g_wd_all ? "The wardrobe lists the pieces of both sexes now." : "The wardrobe lists the pieces made for this body.";
+        return;
     case A_WD_PIECE: {
         if (arg < 0 || arg >= static_cast<int>(std::size(wd::PIECES)))
             return;
@@ -290,6 +303,46 @@ int wd_sex_of_model(uint64_t m)
         if (hs[i] == m)
             return cc_sex(g_people[i].first, cc_tag(g_people[i].first));
     return 0;
+}
+// The body main character `who` shows now: 1 a woman's, 2 a man's - their own, or that of the person whose look is on
+// them (Jason: from the moment the look is put together).
+int wd_main_sex(uint32_t who)
+{
+    if (who == PERSCHAR_JASON) {
+        if (g_ol.who == who && g_ol.model && (g_ol.st == OlState::Hold || g_ol.st == OlState::Apply || g_ol.st == OlState::On))
+            if (const int s = wd_sex_of_model(g_ol.model))
+                return s;
+        return 2;
+    }
+    if (who == PERSCHAR_LUCIA || !who) {
+        if (g_cfg.enabled)
+            if (const int s = wd_sex_of_model(g_cfg.src_model ? g_cfg.src_model : DEFAULT_SOURCE_MODEL))
+                return s;
+        return 1;
+    }
+    return 0;
+}
+// g_wear is the set for the body the edited character shows now: with a look of the other sex on, that body's own set
+// (wear.inc: g_wear_alt, g_wear_cross). Looked at every tick, and whenever a look machine puts its list together.
+void wd_sex_sync()
+{
+    if (!g_cc.loaded)
+        return;
+    const uint32_t who = g_cc_who ? g_cc_who : PERSCHAR_LUCIA;
+    if (who != PERSCHAR_JASON && who != PERSCHAR_LUCIA)
+        return;
+    // Jason while a look is fetched: he still shows what he showed - decided when the look is put together
+    if (who == PERSCHAR_JASON && g_ol.who == who && ol_busy() && g_ol.st != OlState::Hold && g_ol.st != OlState::Apply && g_ol.st != OlState::Back)
+        return;
+    const int sex = wd_main_sex(who);
+    const bool cross = who == PERSCHAR_JASON ? sex == 1 : sex == 2;
+    if (cross == g_wear_cross)
+        return;
+    std::swap(g_wear, g_wear_alt);
+    g_wear_cross = cross;
+    ++g_wd_gen;
+    logf("wardrobe: %s shows a %s body now - the wardrobe set for that body is in place (%zu kinds picked; the set for %s body waits, %zu kinds)",
+         who == PERSCHAR_JASON ? "Jason" : "Lucia", sex == 1 ? "woman's" : "man's", g_wear.kinds.size(), cross ? "their own" : "the other", g_wear_alt.kinds.size());
 }
 // Jason with someone's look on: that person's model with their outfit stays in memory while his set is laid over the
 // look - the game refuses their pieces without it (12-09: 5 of Abe Gonzales' pieces refused once his hidden copy was
@@ -529,10 +582,14 @@ void wd_copy_tick(CcDoll& d)
 // ---- The played Lucia or Jason: their set stays on, in every look and through the story. The game's own changes in a
 // shop or at a barber's (a piece of a picked kind that is new, neither the set's nor what was worn before) go into the set.
 WdPut g_wd_keep;
+bool bs_body_ours_now();  // bodyswap.inc: the played one is on the other body, and this tick runs in the script that made it
 void wd_keep_tick()
 {
-    if (g_bs_on)
-        return;  // bodyswap.inc: the played one is on another body
+    // bodyswap.inc: the played one is on the body of their look's person. The set for that body (picked with the look
+    // on: nails, hair, clothes) goes onto it too (12-10: nails picked for Jason as a woman showed in the editor only) -
+    // from the body's own script, the only one that may dress it.
+    if (g_bs_on && !bs_body_ours_now())
+        return;
     static double next = 0, fail_at = 0;
     static int fails = 0;  // put on (or asked) without the set showing afterwards
     static std::map<uint32_t, double> fresh_since;  // a new piece of a picked kind: since when it is worn
@@ -568,7 +625,13 @@ void wd_keep_tick()
         if (rush && held_said != why)
             held_said = why, logf("wardrobe: %s's new set waits - %s", wd_who().c_str(), why);
     };
-    if (!g_who_played || g_cc_who != g_who_played || g_wear.empty() || g_subj.on) {
+    if (!g_who_played || g_cc_who != g_who_played || g_subj.on) {
+        held("the set is not the played character's");
+        return;
+    }
+    if (g_who_played == PERSCHAR_JASON && g_ol.who != g_who_played)
+        return;  // his look is not read yet: which body he shows (and so which set is his now) is not known
+    if (g_wear.empty()) {
         held("the set is not the played character's");
         return;
     }
@@ -636,8 +699,9 @@ void wd_keep_tick()
     // picked) and stays on for 4 s with the player in control is the player's choice: it goes into the set
     bool took = false, waiting = false;
     for (const auto& i : cur) {
-        if (gate)
+        if (gate || g_wear_cross)
             break;  // the game's own choices are known from its outfits: they give way by themselves
+                    // (and with a look of the other sex on, the game's shops sell for the character's own body: nothing is taken in)
         const wd::Piece* p = wd_find(i.h);
         if (!p || !g_wear.has(p->cat) || wd_item_in(g_wear.kinds.at(p->cat), i.h) || (g_wear.was.count(p->cat) && wd_item_in(g_wear.was.at(p->cat), i.h)))
             continue;

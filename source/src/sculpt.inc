@@ -295,10 +295,21 @@ void fs_mesh_tick()
     const bool any = fs_mesh_any();
     if (w < 0)
         return;
-    FmHead& h = g_fmh[w];
     const bool check = g_now >= next_check;
     if (check)
         next_check = g_now + 1.0;
+    if (check && !g_fm_blobs.empty()) {
+        // whose head: the one the body in the editor (or the played body) wears, found from that body
+        const uintptr_t at = fm_ped_head(player_ptr());
+        static uintptr_t said_none = 1;
+        if (!at && any && said_none != player_ptr()) {
+            said_none = player_ptr();
+            logf("face mesh: the body %s shows wears no head of the kind the jaw, chin, cheek, nose and lip sliders can shape (%zu such heads in memory) - those sliders rest", FM_WHO[w],
+                 g_fm_blobs.size());
+        }
+        fm_head_route(w, at);
+    }
+    FmHead& h = g_fmh[w];
     if (!h.at) {
         if (any && g_now >= next_find) {  // not found yet (or the game loaded it somewhere else): look again, at most every 10 s
             next_find = g_now + 10.0;
@@ -343,9 +354,18 @@ void fs_mesh_tick()
         next_find = 0;
         return;
     }
+    if (fm_ped_head(player_ptr()) != h.at)
+        return;  // the body does not wear this head at this moment (a look just changed): the next look at it sorts it out
+    if (!fm_holds(h, h.mine ? h.cur : h.orig)) {  // not exactly what was left there: never written over (looked at again)
+        logf("face mesh: the head %s shows (%p) does not hold what was left in it - nothing written, taken anew", FM_WHO[w], reinterpret_cast<void*>(h.at));
+        g_fm_ours.erase(h.at);
+        h = FmHead{};
+        return;
+    }
     if (!any) {  // all at the start: the game's own words, exactly
         if (h.mine && fm_write(h.at + 0x80, reinterpret_cast<const uint8_t*>(h.orig.data()), bytes))
             logf("face mesh: %s's face is back as the game made it", FM_WHO[w]);
+        g_fm_ours.erase(h.at);
         h.mine = false;
         h.cur.clear();
         h.applied = want;
@@ -386,6 +406,7 @@ void fs_mesh_tick()
     h.cur = std::move(out);
     h.mine = true;
     h.applied = want;
+    g_fm_ours[h.at] = FmOurs{h.orig, h.cur};
     static double next_log = 0;
     if (g_now >= next_log) {
         next_log = g_now + 2.0;
