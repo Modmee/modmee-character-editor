@@ -199,7 +199,8 @@ The editor leaves <kbd>X</kbd>, <kbd>Y</kbd>, the triggers, the left stick, Star
 it is open, the D-pad, <kbd>A</kbd>, <kbd>B</kbd>, <kbd>LB</kbd> and <kbd>RB</kbd> work only the editor, so
 your character does not act on them, when the game's input layer offers the trainer controller hold (the log
 says `pad: the trainer page is there`). Without it (`pad: no trainer page` in the log), only XInput
-controllers (Xbox controllers and pads that act as one) work the editor, and the game gets their presses too.
+controllers (the usual PC controllers, and pads that a driver or Steam presents as one) work the editor, and the
+game gets their presses too.
 
 **Another button combination:** set `pad_open` in `modmee.ini`, for example `pad_open=LB+RIGHT` or
 `pad_open=L3+R3`: hold the first buttons, then press the last one (at least two buttons; names: A B X Y LB
