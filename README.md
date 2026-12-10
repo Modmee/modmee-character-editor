@@ -12,15 +12,16 @@
 
 <p align="center">
   <b>An in-game character editor for GTA VI.</b><br>
-  Press <kbd>F5</kbd> and reshape the character you play: body sliders with the game's own names,<br>
-  size, bounce, clothes fit, skin tone, the game's own hair, makeup, tattoos, clothes and jewellery,<br>
-  or the whole look of another adult of the game. People of the world too.
+  Press <kbd>F5</kbd> (on a controller: hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd>) and reshape the character you play:<br>
+  body sliders with the game's own names, size, bounce, clothes fit, skin tone, the game's own hair,<br>
+  makeup, tattoos, clothes and jewellery, or the whole look of another adult of the game. People of the world too.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#what-it-does">Features</a> ·
   <a href="#the-f5-panel">The F5 panel</a> ·
+  <a href="#with-a-controller">Controller</a> ·
   <a href="#settings">Settings</a> ·
   <a href="#found-a-bug">Report a bug</a> ·
   <a href="#build-from-source">Build</a> ·
@@ -58,7 +59,7 @@
 | **Naked switch** | One click takes the clothes off while you adjust the body, one click puts them back. |
 | **Bounce** | Breast and butt bounce on springs, with softness and settling. Clothes swing along. |
 | **Clothes fit** | Move the clothes outward or inward at chest, waist, hips, legs and shoulders, in centimetres. |
-| **Controller** | Hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd> to open or close the editor. The D-pad moves and changes, A picks (hold A on a slider to reset it), B goes back, LB and RB change the page, the right stick turns and zooms, R3 changes the view. |
+| **Controller** | Hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd> to open or close the editor. The D-pad moves and changes, A picks (hold A on a slider to reset it), B closes, LB and RB change the page, the right stick turns and zooms, R3 changes the view. [Every button](#with-a-controller). |
 | **Safe to install** | No game file is changed. Lucia stays Lucia until you choose something. On another game version, each part whose game code is different is switched off before it touches anything. |
 | **No restart needed** | Settings are read again whenever you save them, and what you set on F5 comes back after loading a save. |
 
@@ -91,7 +92,7 @@ says (its bundle comes with an installer, `Install-VISE.cmd`). Start the game on
 3. In the unpacked zip, open the folder that holds `modmee.asi`. Copy **everything** in it (the
    `modmee` files and the folder `modmee_core`) into VISE's `plugins` folder, so that `modmee.asi`
    sits next to `vise-menu.asi`.
-4. Start the game and press <kbd>F5</kbd>.
+4. Start the game and press <kbd>F5</kbd>, or on a controller hold <kbd>RB</kbd> and press D-pad <kbd>Right</kbd>.
 
 Not sure where your VISE folder is? Search your PC for `vise-menu.asi`: the folder it is in is the
 `plugins` folder you need.
@@ -122,7 +123,8 @@ and save again.
 
 ## The F5 panel
 
-<kbd>F5</kbd> opens the Modmee panel on the left side of the screen, in the style of the game's own
+<kbd>F5</kbd> opens the Modmee panel on the left side of the screen (on a controller: <kbd>RB</kbd> + D-pad
+<kbd>Right</kbd>, see [With a controller](#with-a-controller)), in the style of the game's own
 shops. While it is open the game gets no keys. At the top right you choose who you edit: **Lucia**,
 **Jason** or **Any person** (an adult of the world, see below). The pages sit in a strip of tabs at the top
 of the panel (<kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>LB</kbd>/<kbd>RB</kbd> or a click; dots under an end mean
@@ -166,6 +168,48 @@ expression system instead of bones, so those have no sliders. Head and eye size 
 small steps.
 
 **No set-up needed:** the slider lists for Lucia and Jason come with the mod, so the body pages work from the first start.
+
+### With a controller
+
+The editor works with a controller, with nothing to set up (which controllers: see below the table).
+
+**Open and close: hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd>.** The same again closes it, and so
+does <kbd>B</kbd>. Press them in that order: <kbd>RB</kbd> first, then <kbd>Right</kbd>. The other way round
+(D-pad Right held first, then RB) belongs to the game and does not open the editor. The game window has to
+be in front.
+
+| Button | In the editor |
+|---|---|
+| D-pad <kbd>Up</kbd> / <kbd>Down</kbd> | Move through the rows. Hold to keep going. |
+| D-pad <kbd>Left</kbd> / <kbd>Right</kbd> | On a slider: move it (hold to keep going). On a switch or a row of choices: the previous or next choice. On a wardrobe list: the previous or next kind (hair, beards, eyebrows and so on). |
+| <kbd>A</kbd> | Pick the row. On a wardrobe piece you rest on: keep it (tattoos, makeup, nails, jewellery and piercings: add it or take it off). Hold <kbd>A</kbd> for half a second on a slider to put it back to its start. |
+| <kbd>B</kbd> | Close the editor. With text in the search box, the first press empties the search. |
+| <kbd>LB</kbd> / <kbd>RB</kbd> | The previous or next page. |
+| Right stick | Left and right turn the camera around the character; up and down zoom in and out. |
+| <kbd>R3</kbd> (press the right stick) | The next camera view: Face, Upper body, Legs, Feet, Whole body. |
+
+Once you use the controller, the button hints at the bottom of the panel show controller buttons; touch the
+keyboard and they show keys again.
+
+Still on the keyboard or mouse: typing in the search box, Undo and Redo (<kbd>Ctrl</kbd>+<kbd>Z</kbd> /
+<kbd>Ctrl</kbd>+<kbd>Y</kbd> or the buttons at the top), "Hold: before", the dots on the body, and deleting a
+saved character or outfit (kept off the controller on purpose, so a slipped button cannot delete one).
+
+The editor leaves <kbd>X</kbd>, <kbd>Y</kbd>, the triggers, the left stick, Start and View to the game. While
+it is open, the D-pad, <kbd>A</kbd>, <kbd>B</kbd>, <kbd>LB</kbd> and <kbd>RB</kbd> work only the editor, so
+your character does not act on them, when the game's input layer offers the trainer controller hold (the log
+says `pad: the trainer page is there`). Without it (`pad: no trainer page` in the log), only XInput
+controllers (Xbox controllers and pads that act as one) work the editor, and the game gets their presses too.
+
+**Another button combination:** set `pad_open` in `modmee.ini`, for example `pad_open=LB+RIGHT` or
+`pad_open=L3+R3`: hold the first buttons, then press the last one (at least two buttons; names: A B X Y LB
+RB L3 R3 UP DOWN LEFT RIGHT START VIEW). `pad_open=off` leaves only <kbd>F5</kbd>, and `pad=0` switches the
+controller off in the editor. The file is read again when you save it, so no restart is needed.
+
+**The controller does nothing?** Check that it is connected (a Bluetooth controller can drop off without
+notice) and that the game window is in front. Then look in `modmee.log` for the lines that start with `pad:`.
+`pad: first buttons seen` means the mod sees your controller, and `pad: RB+RIGHT opens and closes the
+editor` shows the combination in use. Still stuck: [open an issue](#found-a-bug) with the log.
 
 ### Drag on the body
 
@@ -343,8 +387,8 @@ always agree.
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
 | `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default in a release, keeps it on your character's own body. Test builds have 1 as the default. |
-| `pad` | 1 (the default): the editor works with a controller. 0 switches that off. |
-| `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
+| `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
+| `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
 ## In this repository
@@ -433,7 +477,7 @@ always agree.
 - The face sliders change the close-up head only; at a distance the game draws a simpler head without the change.
 - With a controller, the D-pad, A, B, LB and RB work only the editor while it is open when the game's input layer
   offers the trainer controller hold (the log says "the trainer page is there"); otherwise the game gets those
-  presses too.
+  presses too (see [With a controller](#with-a-controller)).
 - A hair style that a story mission gives Lucia counts as a choice of yours and replaces the person's
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.
