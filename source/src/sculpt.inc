@@ -1,35 +1,47 @@
 // ------------------------------------------------------------------------------------------------
-// Modmee face shape: sliders that move and scale the played character's OWN head bones (head, jaw,
-// chin, cheeks, eyes, ears, teeth, neck). Nobody's look is copied. The offsets are written on top of the
-// game's pose each time the game poses the skeleton (the pose hook), so animation keeps working.
+// Modmee face shape. The face skin is not on bones: the game shapes it on the graphics card from the head mesh's own
+// positions. So the jaw, chin, cheek, nose and lip sliders reshape the head mesh itself in the game's memory
+// (facemesh.inc finds it; Lucia's and Jason's heads), and the game's face animation keeps working on top. The head
+// size, eye, ear, teeth and neck sliders move and scale the character's OWN head bones, written on top of the game's
+// pose each time the game poses the skeleton (the pose hook). Nobody's look is copied.
 //
 // ADULTS ONLY, fixed in code: the ranges are small and the head and the eyes can only grow a little
-// (FS_HEAD_MAX, FS_EYE_MAX); with the size floor of the creator (CC_MIN_SIZE) no child-like
-// proportions can be made. Do not widen these or add a switch.
+// (FS_HEAD_MAX, FS_EYE_MAX); the mesh sliders move the skin a few millimetres at most; with the size floor of the
+// creator (CC_MIN_SIZE) no child-like proportions can be made. Do not widen these or add a switch.
 // ------------------------------------------------------------------------------------------------
 enum { FS_SW, FS_SU, FS_SF, FS_SA, FS_MS, FS_MU, FS_MF, FS_MB };  // scale side/up/forward/all, move side (mirrored)/up/forward/back
 constexpr float FS_HEAD_MAX = 0.10f, FS_EYE_MAX = 0.12f;
+// the face skin's shapes (the head mesh): see fs_field
+enum { FM_JAW_S, FM_JAW_W, FM_JAW_F, FM_JAW_U, FM_CHIN_S, FM_CHIN_W, FM_CHIN_F, FM_CHIN_U, FM_CHEEK_S, FM_CHEEK_O, FM_CHEEK_U,
+       FM_NOSE_W, FM_NOSE_L, FM_NOSE_U, FM_NOSE_B, FM_LIP_F, FM_MOUTH_W };
 struct FsCtl {
     const char *key, *label, *sect, *bone[2];
-    int kind;
+    int kind;  // the bones' move, and for the mesh sliders how the value reads: FS_SW..FS_SA percent, else millimetres
     float lo, hi;
-    bool rnd;  // "Surprise me" moves it
+    bool rnd;       // "Surprise me" moves it
+    int mesh = -1;  // >= 0: a shape of the face skin (FM_*), no bones
 };
 const FsCtl FS_CTLS[] = {
     {"head_w", "Head width", "Head", {"bm_head", nullptr}, FS_SW, -0.15f, FS_HEAD_MAX, true},
     {"head_h", "Head height", "Head", {"bm_head", nullptr}, FS_SU, -0.15f, FS_HEAD_MAX, true},
     {"head_d", "Head depth", "Head", {"bm_head", nullptr}, FS_SF, -0.15f, FS_HEAD_MAX, true},
-    {"jaw_s", "Jaw size", "Jaw and chin", {"fb_jaw", nullptr}, FS_SA, -0.12f, 0.12f, true},
-    {"jaw_w", "Jaw width", "Jaw and chin", {"fb_jaw", nullptr}, FS_SW, -0.25f, 0.25f, true},
-    {"jaw_f", "Jaw forward", "Jaw and chin", {"fb_jaw", nullptr}, FS_MF, -0.012f, 0.012f, true},
-    {"jaw_u", "Jaw height", "Jaw and chin", {"fb_jaw", nullptr}, FS_MU, -0.012f, 0.012f, true},
-    {"chin_s", "Chin size", "Jaw and chin", {"bm_chin", nullptr}, FS_SA, -0.30f, 0.30f, true},
-    {"chin_w", "Chin width", "Jaw and chin", {"bm_chin", nullptr}, FS_SW, -0.30f, 0.30f, true},
-    {"chin_f", "Chin forward", "Jaw and chin", {"bm_chin", nullptr}, FS_MF, -0.012f, 0.012f, true},
-    {"chin_u", "Chin height", "Jaw and chin", {"bm_chin", nullptr}, FS_MU, -0.012f, 0.012f, true},
-    {"cheek_s", "Cheek fullness", "Cheeks", {"bm_l_cheek", "bm_r_cheek"}, FS_SA, -0.30f, 0.30f, true},
-    {"cheek_o", "Cheeks out", "Cheeks", {"bm_l_cheek", "bm_r_cheek"}, FS_MS, -0.010f, 0.010f, true},
-    {"cheek_u", "Cheek height", "Cheeks", {"bm_l_cheek", "bm_r_cheek"}, FS_MU, -0.010f, 0.010f, true},
+    {"jaw_s", "Jaw size", "Jaw and chin", {nullptr, nullptr}, FS_SA, -0.12f, 0.12f, true, FM_JAW_S},
+    {"jaw_wm", "Jaw width", "Jaw and chin", {nullptr, nullptr}, FS_MS, -0.010f, 0.012f, true, FM_JAW_W},  // not "jaw_w": that was a bone scale
+    {"jaw_f", "Jaw forward", "Jaw and chin", {nullptr, nullptr}, FS_MF, -0.008f, 0.008f, true, FM_JAW_F},
+    {"jaw_u", "Jaw length", "Jaw and chin", {nullptr, nullptr}, FS_MU, -0.008f, 0.008f, true, FM_JAW_U},
+    {"chin_s", "Chin size", "Jaw and chin", {nullptr, nullptr}, FS_SA, -0.30f, 0.30f, true, FM_CHIN_S},
+    {"chin_w", "Chin width", "Jaw and chin", {nullptr, nullptr}, FS_SW, -0.30f, 0.30f, true, FM_CHIN_W},
+    {"chin_f", "Chin forward", "Jaw and chin", {nullptr, nullptr}, FS_MF, -0.010f, 0.010f, true, FM_CHIN_F},
+    {"chin_u", "Chin height", "Jaw and chin", {nullptr, nullptr}, FS_MU, -0.008f, 0.008f, true, FM_CHIN_U},
+    {"cheek_s", "Cheek fullness", "Cheeks", {nullptr, nullptr}, FS_SA, -0.30f, 0.30f, true, FM_CHEEK_S},
+    {"cheek_o", "Cheekbones out", "Cheeks", {nullptr, nullptr}, FS_MS, -0.008f, 0.010f, true, FM_CHEEK_O},
+    {"cheek_u", "Cheekbone height", "Cheeks", {nullptr, nullptr}, FS_MU, -0.006f, 0.006f, true, FM_CHEEK_U},
+    {"nose_w", "Nose width", "Nose", {nullptr, nullptr}, FS_SW, -0.30f, 0.30f, true, FM_NOSE_W},
+    {"nose_l", "Nose length (shorter)", "Nose", {nullptr, nullptr}, FS_MF, -0.006f, 0.f, true, FM_NOSE_L},
+    {"nose_u", "Nose tip height", "Nose", {nullptr, nullptr}, FS_MU, -0.005f, 0.005f, true, FM_NOSE_U},
+    {"nose_b", "Nose bridge", "Nose", {nullptr, nullptr}, FS_MF, -0.005f, 0.005f, true, FM_NOSE_B},
+    {"lip_f", "Lip fullness", "Lips", {nullptr, nullptr}, FS_SA, -0.30f, 0.30f, true, FM_LIP_F},
+    {"mouth_w", "Mouth width", "Lips", {nullptr, nullptr}, FS_SW, -0.25f, 0.25f, true, FM_MOUTH_W},
     {"eye_s", "Eye size", "Eyes", {"fb_l_eyeball", "fb_r_eyeball"}, FS_SA, -0.12f, FS_EYE_MAX, true},
     {"eye_o", "Eyes apart", "Eyes", {"fb_l_eyeball", "fb_r_eyeball"}, FS_MS, -0.004f, 0.004f, true},
     {"eye_u", "Eye height", "Eyes", {"fb_l_eyeball", "fb_r_eyeball"}, FS_MU, -0.004f, 0.004f, true},
@@ -102,10 +114,245 @@ void fs_pose(uintptr_t skel)
     reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva)(skel);
     g_fs_hits.fetch_add(1, std::memory_order_relaxed);
 }
-bool fs_any()
+
+// ---- the face skin: the head mesh (facemesh.inc) ----
+float fs_ss(float e0, float e1, float x)  // smoothstep; e0 > e1 runs the other way
 {
-    for (float v : g_fs_v)
-        if (v != 0)
+    float t = (x - e0) / (e1 - e0);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return t * t * (3 - 2 * t);
+}
+struct FsLm {
+    float tipY = 0, tipZ = 0, mZ = 0, mouthZ = 0, pogZ = 0, subZ = 0;
+};
+// Landmarks from the head's own shape: the nose tip is the most forward point, the chin's lowest front point on the
+// middle line below it (menton); mouth, chin point and the base of the nose lie at fixed parts of that height.
+bool fs_landmarks(const FmHead& h, FsLm& m)
+{
+    if (h.n < 1000 || h.P.size() != size_t(h.n) * 3)
+        return false;
+    uint32_t t = 0;
+    for (uint32_t i = 1; i < h.n; ++i)
+        if (h.P[3 * i + 1] < h.P[3 * t + 1])
+            t = i;
+    m.tipY = static_cast<float>(h.P[3 * t + 1]), m.tipZ = static_cast<float>(h.P[3 * t + 2]);
+    float mZ = 1e9f;
+    for (uint32_t i = 0; i < h.n; ++i) {
+        const float x = static_cast<float>(h.P[3 * i]), y = static_cast<float>(h.P[3 * i + 1]), z = static_cast<float>(h.P[3 * i + 2]);
+        if (std::fabs(x) < 0.006f && y < m.tipY + 0.035f && z < m.tipZ && z < mZ)
+            mZ = z;
+    }
+    const float L = m.tipZ - mZ;
+    if (!(L > 0.05f && L < 0.13f))
+        return false;
+    m.mZ = mZ, m.mouthZ = m.tipZ - 0.43f * L, m.pogZ = m.tipZ - 0.80f * L, m.subZ = m.tipZ - 0.21f * L;
+    return true;
+}
+// How far one vertex (model X, Y, Z; the face looks to -Y) moves for one shape at value v. Kept the same as
+// facemesh/tools/fields.py, where the shapes were checked on both heads.
+void fs_field(int f, float v, const float* p, const FsLm& m, float* d)
+{
+    const float X = p[0], Y = p[1], Z = p[2];
+    const float ax = std::fabs(X), sx = X < 0 ? -1.f : X > 0 ? 1.f : 0.f, ry = Y - m.tipY;
+    const float jy = 1 - fs_ss(0.104f, 0.144f, ry);
+    auto jz = [&] { return fs_ss(m.mZ - 0.03f, m.mZ, Z) * (1 - fs_ss(m.mouthZ - 0.005f, m.mouthZ + 0.03f, Z)); };
+    auto chin = [&] {
+        return fs_ss(m.mZ - 0.03f, m.mZ - 0.005f, Z) * (1 - fs_ss(m.pogZ + 0.004f, m.mouthZ - 0.007f, Z)) * (1 - fs_ss(0.022f, 0.04f, ax)) * (1 - fs_ss(0.06f, 0.09f, ry));
+    };
+    auto zyg = [&] {
+        return fs_ss(m.tipZ - 0.015f, m.tipZ, Z) * (1 - fs_ss(m.tipZ + 0.012f, m.tipZ + 0.024f, Z)) * fs_ss(0.035f, 0.055f, ax) * (1 - fs_ss(0.09f, 0.12f, ry));
+    };
+    auto tip = [&] {
+        const float r = std::sqrt(X * X + (Z - m.tipZ) * (Z - m.tipZ));
+        return (1 - fs_ss(0.006f, 0.026f, r)) * (1 - fs_ss(0.012f, 0.03f, ry));
+    };
+    switch (f) {
+    case FM_JAW_W:
+        d[0] += sx * v * jz() * jy * fs_ss(0.015f, 0.05f, ax);
+        break;
+    case FM_JAW_F:
+        d[1] += -v * fs_ss(m.mZ - 0.03f, m.mZ, Z) * (1 - fs_ss(m.subZ - 0.008f, m.subZ + 0.012f, Z)) * jy;
+        break;
+    case FM_JAW_U:
+        d[2] += -v * (1 - fs_ss(m.mZ + 0.005f, m.mouthZ - 0.004f, Z)) * fs_ss(m.mZ - 0.035f, m.mZ - 0.005f, Z) * jy;
+        break;
+    case FM_JAW_S: {
+        const float w = v * jz() * jy;
+        d[0] += w * X, d[1] += w * (Y - (m.tipY + 0.06f)), d[2] += w * (Z - m.mouthZ);
+        break;
+    }
+    case FM_CHIN_S: {
+        const float w = v * chin();
+        d[0] += w * X, d[1] += w * (Y - (m.tipY + 0.035f)), d[2] += w * (Z - m.pogZ);
+        break;
+    }
+    case FM_CHIN_W:
+        d[0] += X * v * chin();
+        break;
+    case FM_CHIN_F:
+        d[1] += -v * chin();
+        break;
+    case FM_CHIN_U:
+        d[2] += v * chin();
+        break;
+    case FM_CHEEK_S: {
+        const float w = fs_ss(m.mouthZ - 0.02f, m.mouthZ, Z) * (1 - fs_ss(m.tipZ + 0.005f, m.tipZ + 0.02f, Z)) * fs_ss(0.024f, 0.04f, ax) *
+                        (1 - fs_ss(0.066f, 0.08f, ax)) * (1 - fs_ss(0.08f, 0.11f, ry));
+        d[0] += sx * 0.75f * 0.02f * v * w, d[1] += -0.66f * 0.02f * v * w;
+        break;
+    }
+    case FM_CHEEK_O:
+        d[0] += sx * v * zyg();
+        break;
+    case FM_CHEEK_U:
+        d[2] += v * zyg();
+        break;
+    case FM_NOSE_W:
+        d[0] += X * v * fs_ss(m.subZ - 0.006f, m.subZ, Z) * (1 - fs_ss(m.tipZ + 0.004f, m.tipZ + 0.016f, Z)) * (1 - fs_ss(0.018f, 0.03f, ax)) *
+                (1 - fs_ss(0.025f, 0.045f, ry));
+        break;
+    case FM_NOSE_L:
+        d[1] += -v * tip();
+        break;
+    case FM_NOSE_U:
+        d[2] += v * tip();
+        break;
+    case FM_NOSE_B:
+        d[1] += -v * fs_ss(m.tipZ + 0.006f, m.tipZ + 0.014f, Z) * (1 - fs_ss(m.tipZ + 0.026f, m.tipZ + 0.034f, Z)) * (1 - fs_ss(0.006f, 0.012f, ax)) *
+                (1 - fs_ss(0.025f, 0.035f, ry));
+        break;
+    case FM_LIP_F: {
+        const float w = fs_ss(m.mouthZ - 0.018f, m.mouthZ - 0.010f, Z) * (1 - fs_ss(m.mouthZ + 0.008f, m.mouthZ + 0.016f, Z)) * (1 - fs_ss(0.018f, 0.028f, ax)) *
+                        (1 - fs_ss(0.015f, 0.03f, ry));
+        const float dz = Z - m.mouthZ;
+        d[1] += -v * 0.012f * w;
+        d[2] += (dz < 0 ? -1.f : dz > 0 ? 1.f : 0.f) * v * 0.008f * w * fs_ss(0.002f, 0.006f, std::fabs(dz));  // the lips' line stays shut
+        break;
+    }
+    case FM_MOUTH_W:
+        d[0] += X * v * fs_ss(m.mouthZ - 0.02f, m.mouthZ - 0.01f, Z) * (1 - fs_ss(m.mouthZ + 0.01f, m.mouthZ + 0.02f, Z)) * (1 - fs_ss(0.032f, 0.045f, ax)) *
+                (1 - fs_ss(0.03f, 0.05f, ry));
+        break;
+    }
+}
+bool fs_mesh_any()
+{
+    for (int c = 0; c < FS_N; ++c)
+        if (FS_CTLS[c].mesh >= 0 && g_fs_v[c] != 0)
+            return true;
+    return false;
+}
+// The head of whose choices are loaded (creator.inc): 0 Lucia, 1 Jason, -1 nobody with such a head.
+int fs_mesh_who();
+// Puts the mesh sliders' shape into that head; checks every second that it is still in (the game may load the head again).
+void fs_mesh_tick()
+{
+    static double next_check = 0, next_find = 0, next_say = 0;
+    static int puts_back = 0;
+    fm_tick();  // a finished search: which head is whose
+    const int w = fs_mesh_who();
+    std::vector<float> want;
+    for (int c = 0; c < FS_N; ++c)
+        if (FS_CTLS[c].mesh >= 0)
+            want.push_back(std::clamp(g_fs_v[c], FS_CTLS[c].lo, FS_CTLS[c].hi));
+    const bool any = fs_mesh_any();
+    if (w < 0)
+        return;
+    FmHead& h = g_fmh[w];
+    const bool check = g_now >= next_check;
+    if (check)
+        next_check = g_now + 1.0;
+    if (!h.at) {
+        if (any && g_now >= next_find) {  // not found yet (or the game loaded it somewhere else): look again, at most every 10 s
+            next_find = g_now + 10.0;
+            fm_find_start(false);
+        }
+        return;
+    }
+    if (check && !fm_head_there(h)) {
+        logf("face mesh: %s's head is gone from %p (the game unloaded it) - looking for it again", FM_WHO[w], reinterpret_cast<void*>(h.at));
+        h = FmHead{};
+        next_find = 0;
+        return;
+    }
+    const size_t bytes = size_t(h.n) * 8;
+    if (check && (h.mine || !h.applied.empty())) {  // still what we left there?
+        std::vector<uint64_t> now(h.n);
+        if (fm_read(h.at + 0x80, now.data(), bytes)) {
+            const std::vector<uint64_t>& expect = h.mine ? h.cur : h.orig;
+            if (memcmp(now.data(), expect.data(), bytes) != 0) {
+                if (h.mine && !memcmp(now.data(), h.orig.data(), bytes))
+                    ++puts_back;  // the game put its own back: ours goes in again below
+                else {           // other words: the game loaded the head again, maybe changed. That is its own now.
+                    h.orig = now;
+                    fm_decode_all(h);
+                    logf("face mesh: %s's head has new words from the game - taken as its own", FM_WHO[w]);
+                }
+                h.mine = false;
+                h.applied.clear();
+            }
+        }
+    }
+    if (puts_back && g_now >= next_say) {
+        next_say = g_now + 30.0;
+        logf("face mesh: the game put %s's own head back %d times (put on again each time)", FM_WHO[w], puts_back);
+        puts_back = 0;
+    }
+    if (want == h.applied)
+        return;
+    if (!any) {  // all at the start: the game's own words, exactly
+        if (h.mine && fm_write(h.at + 0x80, reinterpret_cast<const uint8_t*>(h.orig.data()), bytes))
+            logf("face mesh: %s's face is back as the game made it", FM_WHO[w]);
+        h.mine = false;
+        h.cur.clear();
+        h.applied = want;
+        return;
+    }
+    FsLm m;
+    if (!fs_landmarks(h, m)) {
+        if (h.applied.empty() || h.applied.size() != want.size())
+            logf("face mesh: %s's head does not have the expected face shape - nothing changed", FM_WHO[w]);
+        h.applied = want;
+        return;
+    }
+    std::vector<uint64_t> out(h.orig);
+    uint32_t moved = 0;
+    float most = 0;
+    for (uint32_t i = 0; i < h.n; ++i) {
+        const float p[3] = {static_cast<float>(h.P[3 * i]), static_cast<float>(h.P[3 * i + 1]), static_cast<float>(h.P[3 * i + 2])};
+        float d[3] = {0, 0, 0};
+        size_t k = 0;
+        for (int c = 0; c < FS_N; ++c)
+            if (FS_CTLS[c].mesh >= 0) {
+                if (want[k] != 0)
+                    fs_field(FS_CTLS[c].mesh, want[k], p, m, d);
+                ++k;
+            }
+        const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (!(len > 1e-6f) || !std::isfinite(len))
+            continue;  // untouched: the game's own word
+        out[i] = fm_encode(h, h.P[3 * i] + d[0], h.P[3 * i + 1] + d[1], h.P[3 * i + 2] + d[2]);
+        ++moved;
+        most = std::max(most, len);
+    }
+    if (!fm_write(h.at + 0x80, reinterpret_cast<const uint8_t*>(out.data()), bytes)) {
+        logf("face mesh: writing %s's head faulted - left alone", FM_WHO[w]);
+        h = FmHead{};
+        return;
+    }
+    h.cur = std::move(out);
+    h.mine = true;
+    h.applied = want;
+    static double next_log = 0;
+    if (g_now >= next_log) {
+        next_log = g_now + 2.0;
+        logf("face mesh: %s's face reshaped - %u of %u vertices moved, at most %.1f mm", FM_WHO[w], moved, h.n, most * 1000.f);
+    }
+}
+bool fs_any()  // a bone slider is off its start
+{
+    for (int c = 0; c < FS_N; ++c)
+        if (FS_CTLS[c].mesh < 0 && g_fs_v[c] != 0)
             return true;
     return !g_fs_raw_bone.empty() && g_fs_raw_v != 0;
 }
@@ -266,6 +513,9 @@ void fs_bind(bool say)
 }
 void fs_tick()
 {
+    if (g_bs_on)
+        return;  // bodyswap.inc: the played one is on another body
+    fs_mesh_tick();
     static uintptr_t last_skel = 0;
     static double next_look = 0;
     FsSet* live = g_fs_live.load();

@@ -285,6 +285,9 @@ bool wd_fits(const wd::Piece& p, int sex) { return p.sex == 0 || sex == 0 || (se
 struct WearSet {
     std::map<int, std::vector<Item>> kinds;  // kind -> its pieces (empty: that kind taken off)
     std::map<int, std::vector<Item>> was;        // Lucia, Jason: what they wore in a kind before it was first picked
+    std::map<int, std::vector<Item>> base;       // Lucia, Jason: what the game showed in a kind (and the kinds sharing its places)
+                                                 // when it was last picked - a piece of the game's beyond those is its own new
+                                                 // choice (a shop's, the wardrobe's, a cutscene's) and wins there (dressgate.inc)
     bool empty() const { return kinds.empty() && was.empty(); }
     bool has(int k) const { return kinds.count(k) != 0; }
     bool any_on(bool (*f)(int)) const
@@ -390,21 +393,27 @@ void wd_write(FILE* f, const WearSet& w)
             fprintf(f, " %08x:%08x", x.h, x.v);
         fprintf(f, "\n");
     }
+    for (const auto& [k, v] : w.base) {
+        fprintf(f, "wearbase %d", k);
+        for (const auto& x : v)
+            fprintf(f, " %08x:%08x", x.h, x.v);
+        fprintf(f, "\n");
+    }
 }
 // one line of a file: true if it was a wardrobe line. Picks are the catalog's pieces of that kind, or what the one
 // wore in it (a stacking kind keeps what was on); "was" lists any pieces. "piece" alone means the base variant.
 bool wd_read_line(const char* line, WearSet& w)
 {
-    const bool was = !strncmp(line, "wearwas ", 8);
-    if (!was && strncmp(line, "wear ", 5))
+    const bool was = !strncmp(line, "wearwas ", 8), base = !strncmp(line, "wearbase ", 9);
+    if (!was && !base && strncmp(line, "wear ", 5))
         return false;
-    const char* p = line + (was ? 8 : 5);
+    const char* p = line + (was ? 8 : base ? 9 : 5);
     char* e = nullptr;
     const long k = strtol(p, &e, 10);
     if (e == p || k < 0 || k >= WD_N)
         return true;
     std::vector<Item> v;
-    for (p = e; *p && v.size() < 64;) {
+    for (p = e; *p && v.size() < (base ? 128u : 64u);) {
         while (*p == ' ' || *p == '\t')
             ++p;
         if (!*p || *p == '\r' || *p == '\n')
@@ -425,6 +434,8 @@ bool wd_read_line(const char* line, WearSet& w)
     }
     if (was)
         w.was[static_cast<int>(k)] = std::move(v);
+    else if (base)
+        w.base[static_cast<int>(k)] = std::move(v);
     else
         w.kinds[static_cast<int>(k)] = std::move(v);
     return true;

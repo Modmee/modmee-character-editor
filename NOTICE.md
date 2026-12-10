@@ -23,6 +23,13 @@ The skin tone slider rests on **SixNG** too: its reading of the game's skin over
 (`crates/sixng-core/src/skinoverlay.rs` and its tool for the game's data files, GPL-3.0) showed how the
 game's overlay presets, layers and materials are laid out and how the skin shader uses them.
 
+The dress fix (the game's own outfit changes get the look before they show) works with the game's dress routine
+and outfit composer, which the protagonist-swap mod by **Sweet-Victory** (GPL-3.0) mapped first. No code of it
+is used.
+
+The controller support reads the trainer page of **Z-ROX** (Zettrox's controller hold, GPL-3.0): its layout and
+its menu-open flag. No code of it is used.
+
 Licence of this mod: GPL-3.0-or-later (see `LICENSE`). The full source is in `source/`.
 
 This package contains no game files, no game audio and no game animations.
