@@ -43,7 +43,15 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.25.1-test1"
+#define CORE_VERSION "0.26.0-test1"
+// A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
+constexpr bool core_test_build()
+{
+    for (const char* v = CORE_VERSION; *v; ++v)
+        if (*v == '-')
+            return true;
+    return false;
+}
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -333,11 +341,27 @@ bool in_load()
 void cc_cam_lamp();
 struct Subj {
     bool on = false, tick = false;
+    // The stand-in is a body of the look's own person (creator.inc: a look of the other sex is on the character, so the
+    // copy is made of that person's model, as bodyswap.inc does for the played one). Nothing of the character's own body
+    // goes onto it and nothing is read from it as theirs: sliders, size, face, bounce, clothes fit, skin tone.
+    bool cross = false;
     uintptr_t ptr = 0, owner = 0;
     vise::NativeHandle h{};
     uint32_t who = 0;       // the character the stand-in is
     uint32_t real_who = 0;  // who the game really plays (kept while the subject is on)
     double seen = 0;        // last tick inside the owner script
+    double since = 0;       // when the stand-in became the subject
+    // When the stand-in's body may be read as the character's (creator.inc subj_body_ready). A copy comes into the world
+    // in its model's own body; the look brings more body controls a moment later, with the game's values in them; and
+    // the game puts its own values back at every change of clothes. So: the look is in place on it (look_in, set by
+    // the step), and the shape passes over it (do_shape) have written nothing, with the same controls on the body, for a
+    // calm second (0.2 s once that was reached) - shaped. held/let: what the last pass held and what it left to the
+    // game, so a reader can check the body it reads against them.
+    bool look_in = false, shaped = false, settled_once = false;
+    double calm_since = 0, pass_at = 0;
+    int present = -1;
+    std::vector<std::pair<uint32_t, float>> held;
+    std::vector<uint32_t> let;
 } g_subj;
 vise::NativeHandle real_player_ped();
 vise::NativeHandle player_ped()
@@ -1223,12 +1247,28 @@ struct Config {
     bool pad = true;              // the editor works with a pad (creator.inc cc_pad_*)
     std::string pad_open = "RB+RIGHT";  // the pad buttons that open and close the editor together ("off": none)
     bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
-    bool body_swap = true;        // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it)
+    // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it); on in a test
+    // build, off in a release until body_swap=1
+    bool body_swap = core_test_build();
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
 bool src_default() { return g_cfg.src_model == DEFAULT_SOURCE_MODEL; }
-bool src_clothes() { return g_cfg.source_clothes && !src_default(); }
+int wd_sex_of_model(uint64_t m);  // wear_ui.inc: the people list's person of that model - 1 a woman, 2 a man, 0 not known
+void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body the edited character shows now
+// The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
+// body), as with source_clothes; her own are kept for the way back (g_src_cloth).
+bool src_cross()
+{
+    static uint64_t model = 0;
+    static int sex = 0;
+    static double at = -1e9;
+    const uint64_t m = g_cfg.src_model ? g_cfg.src_model : DEFAULT_SOURCE_MODEL;
+    if (m != model || (!sex && g_now - at > 1.0))
+        model = m, sex = wd_sex_of_model(m), at = g_now;
+    return g_cfg.enabled && sex == 2;
+}
+bool src_clothes() { return (g_cfg.source_clothes || src_cross()) && !src_default(); }
 bool ol_clothing(uint32_t h);  // other_look.inc: clothing, also pieces that are in no table
 // A person's clothing piece that stays off her: her clothes are the game wardrobe's, as with any played character.
 bool src_cloth_off(uint32_t h) { return !src_default() && !src_clothes() && ol_clothing(h); }
@@ -1382,6 +1422,9 @@ void load_cfg(bool force)
     logf("config: enabled=%d body_meshes=%d shape=%d skip_noise=%d keep_unknown=%d apply_mode=%d period=%.2f capture_shape=%d add=%zu remove=%zu keep=%zu skip=%zu",
          g_cfg.enabled, g_cfg.body_meshes, g_cfg.shape, g_cfg.skip_noise, g_cfg.keep_unknown, g_cfg.apply_mode, g_cfg.period,
          g_cfg.capture_shape, g_cfg.add.size(), g_cfg.remove.size(), g_cfg.keep.size(), g_cfg.skip.size());
+    logf("config: frame=%d glasses=%d stand=%d custom_looks=%d source_clothes=%d dress_gate=%d body_swap=%d pad=%d pad_open=%s",
+         g_cfg.frame, g_cfg.glasses, g_cfg.stand, g_cfg.custom_looks, g_cfg.source_clothes, g_cfg.dress_gate, g_cfg.body_swap,
+         g_cfg.pad, g_cfg.pad_open.c_str());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1782,18 +1825,121 @@ std::string g_custom_text;  // what the last want_from kept as the player's own 
 // The wardrobe set of the one in the editor's file laid over a main character's list (creator.inc / wear_ui.inc).
 std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare);
 bool wd_main_set_piece(uint32_t h, uint32_t who);  // wear_ui.inc: a piece of the wardrobe set wd_on_main lays over the look
+bool wd_main_set_kind(uint32_t h, uint32_t who);   // wear_ui.inc: a worn piece in one of the kinds that set picks or takes off
 bool un_manual_on();  // naked.inc: Naked is on for the played one
-std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
+// A man's look on Lucia (src_cross): what she wore of her own when it went on - her clothes and the look pieces she
+// chose in the game - is kept here and in modmee_owncloth.txt, with that man's pieces. When her look is no longer a
+// man's (a woman's look, or her own), his pieces still on her come off and her own go back on.
+struct SrcCloth {
+    bool loaded = false;
+    uint64_t model = 0;         // the man whose look went on her
+    std::vector<Item> theirs;   // his pieces
+    std::vector<Item> mine;     // hers from before
+} g_src_cloth;
+void src_cloth_save()
 {
+    const auto file = g_dir / L"modmee_owncloth.txt";
+    if (!g_src_cloth.model) {
+        DeleteFileW(file.c_str());
+        return;
+    }
+    if (FILE* f = _wfopen(file.c_str(), L"wb")) {
+        fprintf(f, "model %016llx\n", (unsigned long long)g_src_cloth.model);
+        for (const auto& i : g_src_cloth.theirs)
+            fprintf(f, "theirs %08x %08x\n", i.h, i.v);
+        for (const auto& i : g_src_cloth.mine)
+            fprintf(f, "mine %08x %08x\n", i.h, i.v);
+        fclose(f);
+    }
+}
+void src_cloth_load()
+{
+    if (g_src_cloth.loaded)
+        return;
+    g_src_cloth.loaded = true;
+    if (FILE* f = _wfopen((g_dir / L"modmee_owncloth.txt").c_str(), L"rb")) {
+        char line[128];
+        while (fgets(line, sizeof line, f)) {
+            unsigned a = 0, b = 0;
+            unsigned long long m = 0;
+            if (sscanf(line, "model %llx", &m) == 1)
+                g_src_cloth.model = m;
+            else if (sscanf(line, "theirs %x %x", &a, &b) == 2 && g_src_cloth.theirs.size() < 400)
+                g_src_cloth.theirs.push_back({a, b});
+            else if (sscanf(line, "mine %x %x", &a, &b) == 2 && g_src_cloth.mine.size() < 400) {
+                if (!std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), a))  // never a child's piece (fail-closed)
+                    g_src_cloth.mine.push_back({a, b});
+            }
+        }
+        fclose(f);
+    }
+}
+// A man's look is on her now (its list is g_src_items): his pieces are noted, and what she wears of her own is kept
+// once - not while she wears the last such look's pieces.
+void src_cloth_note(const std::vector<Item>& lucia)
+{
+    src_cloth_load();
+    const uint64_t m = g_cfg.src_model ? g_cfg.src_model : DEFAULT_SOURCE_MODEL;
+    if (g_src_cloth.model == m && g_src_cloth.theirs.size() == g_src_items.size())
+        return;
+    std::vector<Item> mine;
+    bool his_on = false;
+    for (const auto& l : lucia) {
+        if (contains(g_src_cloth.theirs, l.h) && !contains(g_src_cloth.mine, l.h))
+            his_on = true;
+        else if (!contains(g_src_items, l.h) && (is_wearable(l.h) || ol_clothing(l.h) || is_custom_look(l.h, look_sub(l.h))))
+            mine.push_back(l);
+    }
+    if (!his_on || g_src_cloth.mine.empty())
+        g_src_cloth.mine = std::move(mine);
+    g_src_cloth.model = m;
+    g_src_cloth.theirs = g_src_items;
+    src_cloth_save();
+    logf("clothes: a man's look on her - his own clothes go with it; %zu pieces of her own (clothes, choices made in the game) are kept for the way back", g_src_cloth.mine.size());
+}
+// Her look is not a man's (any more): his pieces still on her come off and her own go back on. True: `list` changed.
+// look: the pieces of the look that is on her now (they stay), or null when none is.
+bool src_cloth_back(std::vector<Item>& list, const std::vector<Item>* look)
+{
+    src_cloth_load();
+    if (!g_src_cloth.model)
+        return false;
+    const size_t n0 = list.size();
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&](const Item& i) { return contains(g_src_cloth.theirs, i.h) && !contains(g_src_cloth.mine, i.h) && !(look && contains(*look, i.h)); }),
+               list.end());
+    const bool had = list.size() != n0;
+    if (had)
+        for (const auto& i : g_src_cloth.mine)
+            if (!contains(list, i.h))
+                list.push_back(i);
+    return had;
+}
+std::vector<Item> want_from_plain(const std::vector<Item>& lucia_in)
+{
+    // a man's look: nothing she wears of her own goes with it (see below); after one: his pieces off, her own back
+    const bool cross = src_cross() && !src_default();
+    std::vector<Item> lucia_fixed;
+    if (cross)
+        src_cloth_note(lucia_in);
+    else {
+        lucia_fixed = lucia_in;
+        if (src_cloth_back(lucia_fixed, &g_src_items)) {
+            static double said = -1e9;
+            if (g_now - said > 5.0)
+                said = g_now, logf("clothes: the man's look is off her - his pieces come off, %zu of her own go back on", g_src_cloth.mine.size());
+        }
+    }
+    const std::vector<Item>& lucia = cross ? lucia_in : lucia_fixed;
     std::vector<Item> w;
     uint64_t custom_subs = 0;  // sub-pages in which the player made a choice: the person's piece steps aside
     for (const auto& l : lucia) {
         const int sub = look_sub(l.h);
-        if (!g_cfg.remove.count(l.h) && !is_old(l.h) && !contains(g_src_items, l.h) && is_custom_look(l.h, sub))
+        if (!cross && !g_cfg.remove.count(l.h) && !is_old(l.h) && !contains(g_src_items, l.h) && is_custom_look(l.h, sub))
             custom_subs |= 1ull << sub;
     }
     std::unordered_set<uint32_t> aside;  // pieces of the person's that one of her own pieces took the place of
-    if (g_cfg.custom_looks)
+    if (g_cfg.custom_looks && !cross)
         for (const auto& l : lucia) {
             const auto it = g_rep.find(l.h);
             if (it != g_rep.end() && !g_cfg.remove.count(l.h) && !is_old(l.h))
@@ -1807,6 +1953,8 @@ std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
         bool keep;
         if (g_cfg.remove.count(l.h) || is_old(l.h)) keep = false;
         else if (g_cfg.keep.count(l.h)) keep = true;
+        else if (cross && is_body_mesh(l.h) && !g_cfg.body_meshes) keep = true;
+        else if (cross) keep = false;  // a man's look: his pieces and clothes only (re-added from his list below)
         else if (is_wearable(l.h)) keep = !src_clothes() || contains(g_src_items, l.h);  // their clothes too: hers go
         else if (src_cloth_off(l.h)) keep = true;  // clothing she wears: the wardrobe's business
         else if (is_body_mesh(l.h) && !g_cfg.body_meshes) keep = true;
@@ -1895,12 +2043,27 @@ void own_learn(const std::vector<Item>& now)
 {
     static std::vector<Item> prev;
     own_load();
+    {  // The editor's copy is never dressed by a shop: what changes on it is the editor's doing (12-10, log: a hair piece
+       // picked in the wardrobe was "learned" as put on by the game, on the copy). Nothing is learnt there, and nothing
+       // from the step between her and her copy either (two bodies: not a change of one).
+        static bool on_copy = false;
+        if (g_subj.on || on_copy) {
+            on_copy = g_subj.on;
+            prev = g_subj.on ? std::vector<Item>{} : now;
+            return;
+        }
+    }
+    if (src_cross()) {  // a man's look: nothing she shows with it is a choice of her own (12-10: a "Beard colour" was learnt as hers)
+        prev.clear();
+        return;
+    }
     if (g_cfg.custom_looks && !prev.empty() && contains(now, g_src_head) && contains(prev, g_src_head)) {
         std::vector<uint32_t> fresh;
         std::vector<int> gone;            // kinds (sub-pages) that went
         std::vector<uint32_t> gone_item;  // pieces of the look of no known kind that went
-        for (const auto& n : now)
-            if (!contains(prev, n.h) && !is_known_identity(n.h) && !contains(g_src_items, n.h) && !g_own.count(n.h) && !g_rep.count(n.h))
+        for (const auto& n : now)  // (a piece of her wardrobe set, or one the game shows for it, is the editor's choice: not a shop's)
+            if (!contains(prev, n.h) && !is_known_identity(n.h) && !contains(g_src_items, n.h) && !g_own.count(n.h) && !g_rep.count(n.h) &&
+                !wd_main_set_piece(n.h, PERSCHAR_LUCIA) && !wd_main_set_kind(n.h, PERSCHAR_LUCIA))
                 fresh.push_back(n.h);
         for (const auto& p : prev)
             if (!contains(now, p.h)) {
@@ -1960,17 +2123,113 @@ void glasses_watch(const std::vector<Item>& now, uintptr_t pptr)
     s_at = g_now;
 }
 
-// Converged: every wanted look/extra item is worn and none of the dropped Lucia items is.
-bool converged(const std::vector<Item>& now, const std::vector<Item>& want, std::vector<Item>* missing = nullptr, std::vector<Item>* extra = nullptr)
+// Pieces of a person's look the game never shows on her (asked for, and not on her after three tries). Kept per look and
+// across starts (modmee_noshow.txt), so they are not missed again: before, every new copy in the editor, every other
+// look picked and every setting written dressed her three more times for the same pieces (12-10: "clothes are wiggling
+// again" - 34 of 324 looks in the log ended that way, all but two for pieces of no known kind).
+// Only pieces of no known kind are kept: never a head, a body part or clothing. One that does show is forgotten again.
+// Kept apart for her own body and for the editor's copy: 12-10 two pieces of a look showed on her and not on her copy.
+std::map<std::pair<uint64_t, int>, std::vector<uint32_t>> g_noshow;  // (the look's model, 0 her body / 1 the editor's copy) -> pieces
+bool g_noshow_loaded = false;
+bool noshow_ok(uint32_t h) { return h && !is_wearable(h) && !is_known_identity(h); }
+void noshow_load()
 {
+    g_noshow_loaded = true;
+    FILE* f = _wfopen((g_dir / L"modmee_noshow.txt").c_str(), L"rb");
+    if (!f)
+        return;
+    char line[96];
+    size_t n = 0;
+    while (fgets(line, sizeof line, f) && n < 4000) {
+        unsigned long long m = 0;
+        unsigned h = 0;
+        int body = 0;
+        if (sscanf(line, "%llx %x %d", &m, &h, &body) < 2 || !m || !noshow_ok(h) || body < 0 || body > 1)
+            continue;
+        auto& v = g_noshow[{m, body}];
+        if (v.size() < 48 && std::find(v.begin(), v.end(), h) == v.end())
+            v.push_back(h), ++n;
+    }
+    fclose(f);
+    for (auto it = g_noshow.begin(); it != g_noshow.end();)  // a line that added nothing leaves no empty entry
+        it = it->second.empty() ? g_noshow.erase(it) : std::next(it);
+}
+void noshow_save()
+{
+    const auto tmp = g_dir / L"modmee_noshow.tmp", file = g_dir / L"modmee_noshow.txt";
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return;
+    fprintf(f, "# Modmee: pieces of a look the game does not show on Lucia (the look's model, the piece, 0 her body / 1 the editor's copy).\n");
+    fprintf(f, "# Rebuilt by itself if deleted.\n");
+    for (const auto& [k, v] : g_noshow)
+        for (uint32_t h : v)
+            fprintf(f, "%016llx %08x %d\n", static_cast<unsigned long long>(k.first), h, k.second);
+    if (fclose(f) == 0)
+        MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+// Before her look is compared: the pieces known not to show are not missed; one that is on her now is forgotten.
+void noshow_seed(uint64_t model, int body, const std::vector<Item>& now)
+{
+    if (!g_noshow_loaded)
+        noshow_load();
+    const auto it = g_noshow.find({model, body});
+    if (!model || it == g_noshow.end())
+        return;
+    auto& v = it->second;
+    const size_t was = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [&](uint32_t h) { return contains(now, h); }), v.end());
+    for (uint32_t h : v)
+        g_nostick.insert(h);
+    if (v.size() != was) {
+        logf("look: %zu of the pieces that did not show on %s do now - no longer left out", was - v.size(), body ? "her copy" : "her");
+        if (v.empty())
+            g_noshow.erase(it);
+        noshow_save();
+    }
+}
+// Three tries did not put them on her: kept for this look.
+void noshow_note(uint64_t model, int body, const std::vector<Item>& missing)
+{
+    if (!model)
+        return;
+    if (!g_noshow_loaded)
+        noshow_load();
+    size_t added = 0;
+    for (const auto& m : missing) {
+        if (!noshow_ok(m.h))
+            continue;
+        auto& v = g_noshow[{model, body}];
+        if (v.size() < 48 && std::find(v.begin(), v.end(), m.h) == v.end())
+            v.push_back(m.h), ++added;
+    }
+    if (added) {
+        logf("look: %zu pieces of this look do not show on %s - kept in modmee_noshow.txt, she is not dressed again for them", added, body ? "her copy" : "her");
+        noshow_save();
+    }
+}
+
+// Converged: every wanted look/extra item is worn and none of the dropped Lucia items is.
+// keeper: her look machine's own check. While her own wardrobe stays, clothing is the wardrobe's business - also a piece
+// that is in none of the tables (the game's own word for it: ol_clothing, as want_from_plain goes by) - and so is a piece
+// of her wardrobe set, which wear_ui.inc puts on and takes off (Jason's look machine leaves those out the same way),
+// and whatever else she wears in a kind that set picks (what the game shows for the pick: wd_main_set_kind).
+// 12-10: on the editor's copy the look machine dressed her again after every piece picked in the wardrobe.
+bool converged(const std::vector<Item>& now, const std::vector<Item>& want, std::vector<Item>* missing = nullptr, std::vector<Item>* extra = nullptr,
+               bool keeper = false)
+{
+    const bool own = !src_clothes();
+    const auto cloth = [&](uint32_t h) { return own && is_wearable(h); };                                                     // clothing the tables know
+    const auto cloth2 = [&](uint32_t h) { return own && keeper && !src_default() && !is_wearable(h) && ol_clothing(h); };  // the game's own word
     bool ok = true;
     for (const auto& w : want)
-        if (!contains(now, w.h) && (!is_wearable(w.h) || src_clothes()) && !g_nostick.count(w.h)) {
+        if (!contains(now, w.h) && !cloth(w.h) && !cloth2(w.h) && !g_nostick.count(w.h) && !(keeper && wd_main_set_piece(w.h, PERSCHAR_LUCIA))) {
             ok = false;
             if (missing) missing->push_back(w);
         }
-    for (const auto& n : now)
-        if (!contains(want, n.h) && (!is_wearable(n.h) || src_clothes()) && !g_stuck.count(n.h)) {
+    for (const auto& n : now)  // (a piece the settings take off her, or one of the look used before, still counts: it is dressed off)
+        if (!contains(want, n.h) && !cloth(n.h) && !(cloth2(n.h) && !g_cfg.remove.count(n.h) && !is_old(n.h)) && !g_stuck.count(n.h) &&
+            !(keeper && wd_main_set_kind(n.h, PERSCHAR_LUCIA))) {
             ok = false;
             if (extra) extra->push_back(n);
         }
@@ -1998,6 +2257,20 @@ uintptr_t g_other_frame_ped = 0;  // his ped while the creator's size is held on
 float g_other_want = 0;
 uint32_t g_who_played = 0;  // the story character played now (0: not known yet); the creator keeps one file per character
 bool g_bs_on = false;  // bodyswap.inc: the played one is on the body of their look's person now (the parts that work on the played character hold still)
+// g_who_played is what the last full step saw, and that step does not run on every tick. True while the game still plays
+// that character on the played body (asked of the game now). False right after a switch of the game's, until the next
+// full step has seen it: whatever dresses or shapes "the played character" holds still meanwhile - the body is already
+// the other one's (12-10, from the log of 12-09 23:23: Jason's look and wardrobe set, his body hair with them, were put
+// on the played Lucia, and her look kept part of it). The editor's copy is the character it stands for, and on the body
+// of a look's person (bodyswap.inc) nothing is switched without the controls going back first: nothing to ask there.
+bool who_fresh()
+{
+    if (g_subj.on || g_bs_on)
+        return true;
+    vise::NativeCall nc{};
+    nc.push_i32(0);
+    return call(nat::GET_PLAYER_CHARACTER_HASH, nc) && static_cast<uint32_t>(nc.return_u64()) == g_who_played;
+}
 float cc_frame(float base) { return g_cc_size > 0 ? std::clamp(g_cc_size, CC_MIN_SIZE, CC_MAX_SIZE) : base; }
 double g_frame_check_at = 0;
 bool wr_float(uintptr_t a, float v)
@@ -2272,7 +2545,7 @@ void do_shape(uintptr_t ped, bool copy = false)
         wrote_who = g_who_played;
         wrote_ped = ped;
     }
-    int n = 0;
+    int n = 0, present = 0;
     std::string what;
     // A control the game sets back again and again is one its animation drives (head, face ...): holding it
     // makes her twitch (seen 12-08 walking in the prologue). More than 45 rewrites in 3 s: let the game have it.
@@ -2300,6 +2573,7 @@ void do_shape(uintptr_t ped, bool copy = false)
         auto it = std::find_if(cur.begin(), cur.end(), [&](const Dof& d) { return d.id == id; });
         if (it == cur.end())
             continue;
+        ++present;
         if (!it->has || std::fabs(it->value - v) > 1e-4f) {
             auto& f = fights[id];
             if (g_now - f.second > 3.0)
@@ -2319,6 +2593,25 @@ void do_shape(uintptr_t ped, bool copy = false)
                 wrote[id] = v;
             ++n;
         }
+    }
+    // The editor's copy: is its body the character's yet (see Subj)? Anything written, another number of the held values
+    // on the body, the look not in place, a gap in the passes, or under half of the held values on it: the calm starts
+    // again. (Seen 12-10: a copy read 0.6 s after it came still had the game's values in the controls its look had just
+    // brought, and they went into the record of the one standing in the world. A pass 0.03 s after it came had found
+    // nothing to write: those controls were not on the body yet.)
+    if (!copy && g_subj.on && !g_subj.cross && ped == g_subj.ptr) {
+        if (n > 0 || present != g_subj.present || !g_subj.look_in || g_now - g_subj.pass_at > 0.25 || static_cast<size_t>(present) * 2 < eff.size())
+            g_subj.calm_since = g_now;
+        g_subj.present = present, g_subj.pass_at = g_now;
+        g_subj.held = eff;
+        g_subj.let.assign(let_go.begin(), let_go.end());
+        const bool calm = g_now - g_subj.calm_since >= (g_subj.settled_once ? 0.2 : 1.0);
+        if (calm && !g_subj.settled_once)
+            logf("shape: the editor's copy has the character's body %.2f s after it came (%d of %zu held values are on it; the look is in place and nothing was written for a second)",
+                 g_now - g_subj.since, present, eff.size());
+        g_subj.shaped = calm;
+        if (calm)
+            g_subj.settled_once = true;
     }
     if (!copy) {  // the truth about the body it is written on, every 10 s: what the editor has against what the body has
         static double chk = 0;
@@ -2945,7 +3238,7 @@ void source_reset()
             added = g_old.insert(i.h).second || added;
     if (added)
         old_save();
-    if (const uintptr_t pp = player_ptr(); pp && !g_lucia_dofs.empty() && !g_src_dofs.empty())
+    if (const uintptr_t pp = player_ptr(); pp && !g_lucia_dofs.empty() && !g_src_dofs.empty() && !(g_subj.on && g_subj.cross))  // (never onto the body of a look's own person)
         restore_shape(pp);
     logf("become: the look now comes from model %016llx (was %016llx)%s", (unsigned long long)g_cfg.src_model, (unsigned long long)g_src_active,
          src_default() ? " - the built-in person" : "");
@@ -3337,6 +3630,7 @@ void menu_shutdown()
 #include "skin.inc"
 #include "dressgate.inc"
 #include "bodyswap.inc"
+#include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
     // dressgate.inc: the tick holds the dress gate's lock while it runs - the gate never reads the mod's state while a
@@ -3349,6 +3643,7 @@ void VISE_CALL on_tick(void*, double dt)
     if (dt > 0 && dt < 5)
         g_now += dt;
     prog_note();
+    vn::tick();  // vn.inc: ViceNet, when it runs in the same game
     if (g_subj.on) {
         g_subj.tick = in_owner_script(g_subj.owner);
         if (g_subj.tick)
@@ -3502,6 +3797,7 @@ void VISE_CALL on_tick(void*, double dt)
         logf("character played now %08x%s", who, who == PERSCHAR_LUCIA ? " (Lucia)" : "");
         last_who = who;
     }
+    cc_who_sync();  // creator.inc: this character's own sliders, size and wardrobe set, before anything below uses them
     const bool is_lucia = g_cfg.player_model ? model == g_cfg.player_model : (who == g_cfg.character || model == g_lucia_model);
 
     // request-mode apply finishing
@@ -3879,7 +4175,9 @@ void VISE_CALL on_tick(void*, double dt)
         static std::vector<std::pair<uint32_t, float>> other;
         static uint32_t other_who = 0;
         const uintptr_t op = player_ptr();
-        if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok) {
+        // (Never on a stand-in that is the body of the look's own person, g_subj.cross: his sliders and his size are not
+        // hers, and nothing read from her body is his base or his own size.)
+        if (op && who && g_cc_who == who && g_cfg.shape && g_shape_ok && !(g_subj.on && g_subj.cross)) {
             if (other_who != who && g_subj.on && (who == PERSCHAR_LUCIA || who == 0x072B3FF4u)) {
                 // the editor's stand-in of a main character: only with their own base already on file (never measured from
                 // a copy). A person from the world is measured on their fresh copy: that is their base.
@@ -3933,6 +4231,8 @@ void VISE_CALL on_tick(void*, double dt)
                 logf("shape: character %08x - %zu of his own body-control values are the base for the sliders (%ls)", who, other.size(), fn);
             }
             g_shape_base = ol_shape(other);
+            if (g_subj.on && op == g_subj.ptr)  // the editor's copy: his look (if he wears one) is on it and at rest
+                g_subj.look_in = !g_ol_kick && (g_ol.who != who || !ol_busy());
             do_shape(op);
             g_shape_hold = op;
             if (g_cfg.frame && g_other_size > 0) {  // the creator's size: only upward from his own
@@ -3957,6 +4257,12 @@ void VISE_CALL on_tick(void*, double dt)
         }
         return;
     }
+    // The editor's stand-in is the body of her look's own person (creator.inc, g_subj.cross: a man's look is on her and
+    // the copy is made of his model, as the body swap plays her in the world). It is not her body: nothing of Lucia's
+    // own is read from it (her pieces, her body values) and nothing of her look, her shape or her size is put on it.
+    // The wardrobe dresses it in his record with her set (wear_ui.inc, wd_copy_tick).
+    if (g_subj.on && g_subj.cross)
+        return;
     const uintptr_t pptr = player_ptr();
 
     // shape capture: wear the person's whole kit for a moment and read the body controls it brings
@@ -4039,6 +4345,8 @@ void VISE_CALL on_tick(void*, double dt)
             for (const auto& i : g_lucia_orig)
                 if (!is_wearable(i.h) && !contains(back, i.h) && !contains(g_src_items, i.h) && !g_old.count(i.h))
                     back.push_back(i);
+            if (src_cloth_back(back, nullptr))  // a man's look was on her: his clothes come off, her own go back on
+                logf("clothes: the man's look is off her - his pieces come off, %zu of her own go back on", g_src_cloth.mine.size());
             if (!cur.empty()) {
                 logf("Lucia's own look: %s", dump(back).c_str());
                 dress(ped, back, "disabled: Lucia's own look back");
@@ -4051,6 +4359,8 @@ void VISE_CALL on_tick(void*, double dt)
         }
         // the character creator works on Lucia herself too: her own values with the sliders on top
         g_shape_base = &g_lucia_dofs;
+        if (g_subj.on && pptr == g_subj.ptr)
+            g_subj.look_in = true;  // the editor's copy: no look to wait for
         if (g_lucia_dofs.empty()) {  // loaded with "Lucia" chosen and nothing to repair: her values were never read (0.11.0: sliders did nothing)
             static bool tried = false;
             if (!tried) {
@@ -4137,7 +4447,12 @@ void VISE_CALL on_tick(void*, double dt)
         }
     }
     std::vector<Item> missing, extra;
-    if (!converged(now, want, &missing, &extra)) {
+    const uint64_t look_model = g_src_active ? g_src_active : g_cfg.src_model;
+    const int look_body = g_subj.on ? 1 : 0;  // her own body, or the editor's copy of her
+    noshow_seed(look_model, look_body, now);  // what this look never shows on her is not missed (modmee_noshow.txt)
+    if (g_subj.on && pptr == g_subj.ptr)
+        g_subj.look_in = false;  // the editor's copy: until this step finds the look in place on it
+    if (!converged(now, want, &missing, &extra, true)) {
         const std::string d = dump(want);
         if (d != g_last_want_dump) {
             logf("Lucia now: %s", dump(now).c_str());
@@ -4159,6 +4474,8 @@ void VISE_CALL on_tick(void*, double dt)
             }
             for (const auto& e : extra)
                 g_stuck.insert(e.h);
+            if (!head)  // (with the head missing the look is not on her at all: nothing is learnt from that)
+                noshow_note(look_model, look_body, missing);  // the ones of no known kind: not tried again for this look, in any start
             const double gap = std::min(30.0, 5.0 * static_cast<double>(1 << std::min(head_rounds, 3)));
             logf("3 tries did not stick; giving up on: missing %s| stays on %s%s", dump(missing).c_str(), dump(extra).c_str(),
                  head ? (" - the head is not given up on: again in " + std::to_string(static_cast<int>(gap)) + " s").c_str() : "");
@@ -4176,6 +4493,8 @@ void VISE_CALL on_tick(void*, double dt)
         g_applied_once = true;
         g_next = g_now + 1.5;
     } else {
+        if (g_subj.on && pptr == g_subj.ptr)
+            g_subj.look_in = true;
         head_rounds = 0;
         if (g_fail_streak) {
             logf("look is in place: %s", dump(now).c_str());

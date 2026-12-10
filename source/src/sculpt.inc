@@ -244,12 +244,49 @@ bool fs_mesh_any()
 }
 // The head of whose choices are loaded (creator.inc): 0 Lucia, 1 Jason, -1 nobody with such a head.
 int fs_mesh_who();
+bool bs_game_switching();  // bodyswap.inc
 // Puts the mesh sliders' shape into that head; checks every second that it is still in (the game may load the head again).
 void fs_mesh_tick()
 {
     static double next_check = 0, next_find = 0, next_say = 0;
     static int puts_back = 0;
     fm_tick();  // a finished search: which head is whose
+    // 12-10: the game crashed twice as it switched Lucia -> Jason. A switch (and a load) unloads and moves the
+    // protagonists' heads, and the new character's shape was written at once into the head found before the switch -
+    // memory the game was already using for something else. So: nothing is written while a switch or a load runs, nor
+    // for 8 s after the played character changed or the mod's ticks stopped (a load, the pause menu); then the heads
+    // are searched again, and only after that search is a head written to. Each write also checks the head first.
+    {
+        static uint32_t who_seen = 0;
+        static double last_tick = 0, quiet_until = 0;
+        static int refind = 0;  // 1: a search has to start, 2: that search runs
+        const bool gap = last_tick > 0 && g_now - last_tick > 1.0;
+        last_tick = g_now;
+        const bool switching = g_load_now || bs_game_switching();
+        if (switching || gap || g_who_played != who_seen) {
+            if (g_now >= quiet_until && (g_fmh[0].at || g_fmh[1].at))
+                logf("face mesh: %s - the heads are left alone until 8 s after it, then looked for again",
+                     switching ? "the game switches the played character or loads" : gap ? "the mod's ticks stopped (a load or a pause)"
+                                                                                  : "the played character changed");
+            who_seen = g_who_played;
+            quiet_until = g_now + 8.0;
+            refind = 1;
+        }
+        if (g_now < quiet_until)
+            return;
+        if (refind == 1) {
+            if (g_fmf.state.load() == 0) {  // an older search ends first (fm_tick takes it)
+                fm_find_start(false);
+                refind = 2;
+            }
+            return;
+        }
+        if (refind == 2) {
+            if (g_fmf.state.load() != 0)
+                return;  // ours runs, or fm_tick takes it at the next tick
+            refind = 0;
+        }
+    }
     const int w = fs_mesh_who();
     std::vector<float> want;
     for (int c = 0; c < FS_N; ++c)
@@ -258,10 +295,21 @@ void fs_mesh_tick()
     const bool any = fs_mesh_any();
     if (w < 0)
         return;
-    FmHead& h = g_fmh[w];
     const bool check = g_now >= next_check;
     if (check)
         next_check = g_now + 1.0;
+    if (check && !g_fm_blobs.empty()) {
+        // whose head: the one the body in the editor (or the played body) wears, found from that body
+        const uintptr_t at = fm_ped_head(player_ptr());
+        static uintptr_t said_none = 1;
+        if (!at && any && said_none != player_ptr()) {
+            said_none = player_ptr();
+            logf("face mesh: the body %s shows wears no head of the kind the jaw, chin, cheek, nose and lip sliders can shape (%zu such heads in memory) - those sliders rest", FM_WHO[w],
+                 g_fm_blobs.size());
+        }
+        fm_head_route(w, at);
+    }
+    FmHead& h = g_fmh[w];
     if (!h.at) {
         if (any && g_now >= next_find) {  // not found yet (or the game loaded it somewhere else): look again, at most every 10 s
             next_find = g_now + 10.0;
@@ -300,9 +348,24 @@ void fs_mesh_tick()
     }
     if (want == h.applied)
         return;
+    if (!fm_head_there(h)) {  // right before a write: still the same head there
+        logf("face mesh: %s's head is gone from %p (the game unloaded it) - nothing written, looking for it again", FM_WHO[w], reinterpret_cast<void*>(h.at));
+        h = FmHead{};
+        next_find = 0;
+        return;
+    }
+    if (fm_ped_head(player_ptr()) != h.at)
+        return;  // the body does not wear this head at this moment (a look just changed): the next look at it sorts it out
+    if (!fm_holds(h, h.mine ? h.cur : h.orig)) {  // not exactly what was left there: never written over (looked at again)
+        logf("face mesh: the head %s shows (%p) does not hold what was left in it - nothing written, taken anew", FM_WHO[w], reinterpret_cast<void*>(h.at));
+        g_fm_ours.erase(h.at);
+        h = FmHead{};
+        return;
+    }
     if (!any) {  // all at the start: the game's own words, exactly
         if (h.mine && fm_write(h.at + 0x80, reinterpret_cast<const uint8_t*>(h.orig.data()), bytes))
             logf("face mesh: %s's face is back as the game made it", FM_WHO[w]);
+        g_fm_ours.erase(h.at);
         h.mine = false;
         h.cur.clear();
         h.applied = want;
@@ -343,6 +406,7 @@ void fs_mesh_tick()
     h.cur = std::move(out);
     h.mine = true;
     h.applied = want;
+    g_fm_ours[h.at] = FmOurs{h.orig, h.cur};
     static double next_log = 0;
     if (g_now >= next_log) {
         next_log = g_now + 2.0;
@@ -515,6 +579,13 @@ void fs_tick()
 {
     if (g_bs_on)
         return;  // bodyswap.inc: the played one is on another body
+    if (g_subj.on && g_subj.cross) {  // the editor's stand-in is the body of the look's own person: her face is not his to shape
+        if (g_fs_live.load()) {
+            g_fs_live.store(nullptr, std::memory_order_release);  // the game writes its own values again on the next pose
+            g_fs_dirty = true;                                    // bound again once his own body is the one worked on
+        }
+        return;
+    }
     fs_mesh_tick();
     static uintptr_t last_skel = 0;
     static double next_look = 0;

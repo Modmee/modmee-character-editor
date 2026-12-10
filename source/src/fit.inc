@@ -365,6 +365,13 @@ void cf_tick()
 {
     if (g_bs_on)
         return;  // bodyswap.inc: the played one is on another body
+    if (g_subj.on && g_subj.cross) {  // the editor's stand-in is the body of the look's own person: her clothes fit as they are
+        if (g_cf_live.load()) {
+            g_cf_live.store(nullptr, std::memory_order_release);  // the game writes its own values again on the next pose
+            g_cf_dirty = true;                                    // bound again once his own body is the one worked on
+        }
+        return;
+    }
     static uintptr_t last_skel = 0;
     static int last_slots = 0;
     static double next_look = 0;

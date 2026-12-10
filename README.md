@@ -31,35 +31,39 @@
 > `modmee.log` into it. The log shows what the mod did and why, and that is usually what it takes to fix it:
 > [where to find it and what to include](#found-a-bug).
 
-> **Test build 0.25.1-test1 (branch `testing`), not a release.** Fixes for the other body from 0.25.0-test1: when
-> your character's own body takes the controls again, it no longer walks off by itself or gets into a car standing
-> nearby (the game had given the waiting body things to do), and it no longer stays frozen on the spot when the
-> game handed the controls back from another of its scripts. Also tested now as Lucia in a man's look: walking, the
-> weapon wheel, the editor and changing the look. `body_swap=0` in `modmee.ini` switches the other body off.
+> **Test build 0.26.0-test1 (branch `testing`), not a release.** The F5 editor is rebuilt in the style of the
+> game's own clothes shops:
 >
-> From 0.25.0-test1: a whole look of the other sex (a woman's look on Jason, a man's on Lucia) plays on that
-> person's own body, so hair, nails and clothes fit instead of floating off the wrong skeleton. Your character's own
-> body waits hidden where you stood and takes over again for cutscenes, loading screens, the editor and the weapon
-> wheel (the weapons stay with it). Tested as Jason in a woman's look: walking, the phone, getting in and out of a
-> car, the pause menu, the weapon wheel and saves. Not tested yet: driving, fights, shops, missions and story
-> cutscenes on the other body.
+> - One panel on the left. The pages sit in a strip of tabs (<kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>LB</kbd>/<kbd>RB</kbd>
+>   or a click), with a second strip for the kinds of a wardrobe page or the parts of the body. The keys for what
+>   you can do are at the bottom right, as keyboard keys or controller buttons.
+> - **Try on like in a shop:** rest on a piece and it goes on the character. A jacket, hoodie, dress or pair of
+>   shoes worn over it comes off while you look. <kbd>Enter</kbd> (<kbd>A</kbd>) keeps it; moving off it or
+>   closing the editor puts back what was on. Tattoos, makeup and jewellery still stack.
+> - The camera frames what you are choosing: face, upper body, legs, feet or the whole body (<kbd>R3</kbd> goes
+>   through the five views). Wardrobe pages open on what is worn, and a search with no hits lists the kinds on the
+>   page that have some.
+> - Resets and removing a saved character ask twice ("PRESS AGAIN", 4 seconds). A removed saved character is
+>   moved into `modmee_saved\removed` instead of being deleted.
+> - A Settings page with the three look switches of the menu. Body sliders show the change from the base look
+>   ("+0.30"). Sharp at 4K, and the same layout from 720p up.
 >
-> From 0.24.1-test1: a person of the world you changed
-> keeps the new look in every outfit the game gives them (a cutscene's, a mission's, a change of clothes): the
-> chosen person's face, hair, skin and body, in the game's clothes, with your wardrobe picks on top. Before, the
-> game's next outfit brought their own head back. Not seen in a story cutscene yet.
+> Also in it, the fixes made after 0.25.3: with the other body on, the editor shows the look's own body (hair and
+> clothes sit as made there too; the shape sliders say they do not change that body); switching character no
+> longer carries the other character's pieces along; trying a piece on no longer makes the look jump back; a
+> person of the world left before their new body was on no longer saves a half-built one.
 >
-> From 0.24.0-test1: when the game dresses your character itself
-> (a shop's preview or purchase, the wardrobe, the bed, a cutscene), your look and your wardrobe picks go into the
-> game's outfit before it shows, so the character no longer flashes back to their own head and a piece you buy
-> stays on. The jaw, chin, cheek, nose and lip sliders now reshape the face itself, there is a wet skin slider, and
-> the editor works with a controller (hold <kbd>RB</kbd>, then press D-pad <kbd>Right</kbd>). Tested on one save:
-> shops, the game's wardrobe, sleeping, the mirror, the pause menu and the face sliders. Not tested yet: story
-> cutscenes, playing as Lucia, wet skin and the controller. Report what breaks, with `modmee.log`.
+> Tested in the game as Jason in a woman's look with the other body on: every page, try-on, keep and give back,
+> the person editor, and runs of opening and closing and of random keys and character switches, with no faults.
+> This public build itself was loaded into the game: every page drawn, a piece tried on and given back. Not tested
+> yet: Lucia in a man's look in the editor, and the controller by hand (its buttons were sent by test tools).
+> The game's minimap stays on screen behind the panel. As in every test build, the other body for a look of the
+> other sex is on by default here (`body_swap=0` in `modmee.ini` switches it off). Report what breaks, with
+> `modmee.log`.
 
 <p align="center">
-  <img src="assets/editor.jpg" alt="The F5 editor: the pages on the left, the character in the middle, the choices of the page on the right" width="920">
-  <br><sub>Press <kbd>F5</kbd>: the pages on the left, your character in the middle, the choices on the right. Every change shows on the character at once.</sub>
+  <img src="assets/editor.jpg" alt="The F5 editor: the pages and their choices in a shop-style panel on the left, the character on the right, a tank top being tried on" width="920">
+  <br><sub>Press <kbd>F5</kbd>: the pages and their choices on the left, your character on the right. Rest on a piece to try it on, <kbd>Enter</kbd> keeps it. Every change shows on the character at once.</sub>
 </p>
 
 ---
@@ -68,13 +72,13 @@
 
 | | |
 |---|---|
-| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game: the camera turns onto the character (Face, Upper body and Whole body views, its own lamps), the pages are on the left and the choices on the right. Undo, redo and a before/after button on every page. |
+| **The F5 editor** | <kbd>F5</kbd> opens the editor over the game, in the style of the game's own shops: the camera turns onto the character (Face, Upper body, Legs, Feet and Whole body views, its own lamps) and frames what you are choosing; the pages and their choices are in one panel on the left. Rest on a piece to try it on. Undo, redo and a before/after button on every page. |
 | **Wardrobe** | Over 6,000 of the game's own pieces on five pages: hair, beards, eyebrows and chest hair; makeup and nails; tattoos; clothes; jewellery, hats, glasses and accessories. Search by name, narrow by kind, "None" for a kind, and the character's own pieces back with one click. Tattoos, makeup, nails, jewellery and piercings stack: click a piece again to take it off. |
 | **Body sliders, properly named** | The game's own body controls: fat and muscle per body part, chest, belly, hips, butt, legs, arms, back and neck. Each one says what it does ("Butt fat: more", "Belly muscle", "Hip width"). |
 | **Skin tone and wet skin** | One slider on the page "Body" makes the skin darker or lighter, through the game's own skin shading (face, body, arms and hands together). It stays on the character in the world and is saved with the character; for a person of the world it goes onto everyone of that person. A second slider makes the skin wet. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. Jaw, chin, cheeks, nose and lips reshape the face itself (up close: at a distance the game draws a simpler head without the change). |
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
-| **The other sex on their own body** | A woman's whole look on Jason, or a man's on Lucia, plays on that person's own body: hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
+| **The other sex on their own body** | New and off by default (`body_swap=1` in `modmee.ini` turns it on): a woman's whole look on Jason, or a man's on Lucia, plays on that person's own body, so hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
 | **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
@@ -146,14 +150,16 @@ and save again.
 
 ## The F5 panel
 
-<kbd>F5</kbd> opens the Modmee panel on the right side of the screen. While it is open the game
-gets no keys. At the top you choose who you edit: **Lucia**, **Jason** or **Any person** (an adult of
-the world, see below). The pages on the left go in the order you build a character: a person, the face,
-the wardrobe, the body, fit, saving.
+<kbd>F5</kbd> opens the Modmee panel on the left side of the screen, in the style of the game's own
+shops. While it is open the game gets no keys. At the top right you choose who you edit: **Lucia**,
+**Jason** or **Any person** (an adult of the world, see below). The pages sit in a strip of tabs at the top
+of the panel (<kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>LB</kbd>/<kbd>RB</kbd> or a click; dots under an end mean
+more tabs that way), in the order you build a character: a person, the face, the wardrobe, the body, fit,
+saving. The keys for what you can do are at the bottom right.
 
 | Page | What is on it |
 |---|---|
-| **1 Pick a person** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
+| **1 Someone's look** | The look of another adult of the game, for Lucia or Jason (Jason keeps his own clothes). Type to search by name, narrow the list with the buttons (women or men, age group, skin), or press "Surprise me". The look that is on now is marked. If the look comes with sunglasses, a row takes them off or puts them back. **Experimental, Lucia only:** with a person's look on, the row "Head from another person" puts a second person's head (face, hair, make-up) on that body: click it, then click the person. The list then shows people of the body's skin type so that head and neck match. Click the row again to take the head off. |
 | **2 Face** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck, in sections (jaw, chin, cheeks, nose and lips reshape the face itself), plus "Surprise me: a random face shape" and a reset. |
 | **3 Hair and beard** | Hair styles, hair colour, beards, beard colour, eyebrows and chest hair. |
 | **4 Makeup and nails** | Makeup and nails (they stack). |
@@ -162,17 +168,25 @@ the wardrobe, the body, fit, saving.
 | **7 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
 | **8 Body** | "Body fat" and "Muscle" for the whole body at once, body size, skin tone, wet skin, a random body and a reset. Under it one page per part: Chest, Belly and waist, Hips and butt, Legs, Arms and shoulders, Back, Neck and head. |
 | **9 Fit, naked and motion** | The naked switch, bounce, clothes fit and build. |
-| **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or delete it. Lucia and Jason each have their own list. |
+| **10 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or remove it (it asks twice and moves the file into `modmee_saved\removed`). Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
+| **11 Settings** | The three look switches of the menu (a person's look, keep shop haircuts and tattoos, naked), each with a line on what it does. |
 
-On every wardrobe page: the buttons at the top pick a kind, the search box finds a piece by name,
-"<name>'s own" puts back what the character wore in that kind before you picked anything, and "None"
-takes that kind off. A piece goes onto the character at once; the panel marks what is worn.
+On every wardrobe page the kinds sit in a strip at the top (click one, or <kbd>Left</kbd>/<kbd>Right</kbd>);
+a gold mark shows the kinds you picked something in. **Rest on a piece to try it on**, as on a shop's rack:
+a jacket, hoodie, dress or pair of shoes worn over it comes off while you look, <kbd>Enter</kbd> (<kbd>A</kbd>)
+keeps the piece, and moving off it or closing the editor puts back what was on. Tattoos, makeup, nails,
+jewellery and piercings stack: <kbd>Enter</kbd> on a piece adds it or takes it off. The search box finds a
+piece by name; with no hits it lists the kinds on the page that have some. "<name>'s own" puts back what the
+character wore in that kind before you picked anything, and "None" takes that kind off. The page opens on
+what is worn, and the panel marks it.
 
 Keys and mouse: drag a slider or use <kbd>Left</kbd>/<kbd>Right</kbd>; <kbd>Del</kbd> puts a slider
 back to its start (the small mark on the bar); <kbd>Ctrl</kbd>+<kbd>Z</kbd> and
 <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo (also buttons at the top); hold "Hold: before" to see the
-character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes.
+character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes. The view buttons at the bottom right
+(Face, Upper body, Legs, Feet, Whole body) move the camera; dragging turns the character and the wheel zooms.
+Resets ask twice: the first press shows "PRESS AGAIN" and says what would be lost, and after 4 seconds it lapses.
 
 The face is shaped through the bones of the head. The game moves nose, lips and brows with its
 expression system instead of bones, so those have no sliders. Head and eye size are limited to
@@ -189,7 +203,7 @@ arms and legs. Hover a dot to see what it changes, then drag it:
 - Hold <kbd>Shift</kbd> while you grab a dot for its second pair of sliders.
 - Right-click a dot to reset everything it controls.
 
-The button "Body dots" at the top of the panel turns the dots off and on. It starts on.
+The button "Dots" at the top right turns the dots off and on. It starts on.
 
 <details>
 <summary><b>Body sliders in detail</b></summary>
@@ -255,13 +269,15 @@ restart the character is dressed. It works on the played adult character only.
   changes. Clothes stay Lucia's own: wardrobe, shops and saves work as for any played character. The menu switch "Wear their clothes too" (off by default) holds the person's clothes on her instead; the wardrobe cannot change them while it is on.
 - If a person cannot be put on (refused, or the model does not load), the character goes back to
   Lucia's own look.
-- **A look of the other sex** (a woman's on Jason, a man's on Lucia) plays on that person's own body: once you
-  stand still on foot for 2 seconds, the game hands you a body of that person in their look, and your
-  character's own body waits hidden where you stood. Your own body takes over again, where you are, for
-  cutscenes, loading screens, the editor (F5), the game's own character switch and an arrest, and when you
-  reach for a weapon (the weapon wheel or aiming): the weapons stay with it. The other body comes back once you
-  stand still for 2 seconds again with no weapon in hand. Health goes over and back; if the other body dies,
-  your character takes the death. `body_swap=0` keeps every look on your character's own body.
+- **A look of the other sex** (a woman's on Jason, a man's on Lucia) goes on your character's own body by
+  default, where hair, nails and clothes made for the other body can sit off. With `body_swap=1` in
+  `modmee.ini` (new in 0.25.0, off by default) it plays on that person's own body instead: once you stand still
+  on foot for 2 seconds, the game hands you a body of that person in their look, and your character's own body
+  waits hidden where you stood. Your own body takes over again, where you are, for cutscenes, loading screens,
+  the editor (F5), the game's own character switch and an arrest, and when you reach for a weapon (the weapon
+  wheel or aiming): the weapons stay with it. The other body comes back once you stand still for 2 seconds
+  again with no weapon in hand. Health goes over and back; if the other body dies, your character takes the
+  death.
 - **With a person's look on, haircuts, hair colours, make-up, nails and tattoos from the game's shops
   stay.** Lucia's stock hair means "no choice made" and shows the person's hair; any other hair style
   you pick replaces it, and a piece of the person's steps aside only for a piece of the same kind.
@@ -350,7 +366,7 @@ always agree.
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
-| `body_swap` | 1 (the default): a whole look of the other sex plays on that person's own body (see Whole looks). 0 keeps it on your character's own body, as before 0.25.0. |
+| `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default in a release, keeps it on your character's own body. Test builds have 1 as the default. |
 | `pad` | 1 (the default): the editor works with a controller. 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
@@ -388,19 +404,43 @@ always agree.
   ([#2](https://github.com/Modmee/modmee-character-editor/issues/2)), and a hairstyle picked on F5 that falls out
   after the menu closes ([#3](https://github.com/Modmee/modmee-character-editor/issues/3)). If either happens to
   you, add your `modmee.log` to the issue.
-- New in 0.24.0 (test build): the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on
-  the face itself, wet skin and the controller. Not tested yet: story cutscenes, playing as Lucia, wet skin
-  and the controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
-- New in 0.24.1 (test build): changed people of the world keep their look in every outfit the game gives them.
+- New in 0.24.0: the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on the face
+  itself, wet skin and the controller. Not tested yet: story cutscenes, Lucia in shops, wet skin and the
+  controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
+- New in 0.24.1: changed people of the world keep their look in every outfit the game gives them.
   Not yet seen in a story cutscene. `dress_gate=0` switches the outfit hook off; the mod's once-a-second check
   stays and puts the look back (at most 4 times a minute a person).
-- New in 0.25.0 (test build): the other body for a look of the other sex. Tested as Jason in a woman's look:
+- New in 0.25.0, off by default (`body_swap=1`): the other body for a look of the other sex. Tested as Jason in a woman's look:
   walking, running, the phone, getting in and out of a car, the pause menu, the weapon wheel, the editor and
   saves (a save made on the other body loads as Jason, with his own body, clothes, weapons and health); as Lucia
   in a man's look (0.25.1): walking, the weapon wheel, the editor and changing the look. Not tested yet: driving,
   fights, shops and the game's wardrobe, missions and story cutscenes on the other body. While your own body has the controls (a few seconds after the weapon wheel or the
   editor, or in a vehicle until you get out), it shows the look on your own body. Shops and the game's wardrobe
-  may dress the other body in your character's clothes. `body_swap=0` switches it off.
+  may dress the other body in your character's clothes. `body_swap=0` switches it off again.
+- Fixed in 0.25.2: a crash a few seconds after a save loaded, or after the played character changed, while face
+  sliders were set (the face was written into a head the game had already unloaded: the mod now waits 8 s and
+  finds the head again); body and clothes twitching in the F5 editor (a look was put on again and again for
+  pieces the game does not show on that body: those are now remembered in `modmee_noshow.txt`, and pieces picked
+  on the wardrobe pages are left to the wardrobe); and, after the editor's Lucia | Jason switch, one moment in
+  which a character took the other one's sliders and wardrobe.
+- New in 0.25.2, for players who also run ViceNet (AI people): the mod can tell ViceNet which people are its own
+  (the editor's stand-in, the hidden body of a body swap) and ask it to rest its keys while the F5 editor is open.
+  This needs a ViceNet build that has an interface for other mods, which ViceNet's releases do not have yet; until
+  then nothing changes, and typing an `n` in the editor's search box can start ViceNet's push-to-talk. The log
+  says which case applies ("ViceNet runs in this game ...").
+- Fixed in 0.25.3: the jaw, chin, cheek, nose and lip sliders did nothing while a look was on (they went into the
+  character's own head, which nobody showed): they now shape the head the body in the editor really wears, also
+  after the look changes; tall bodies standing with slightly bent knees (the lift left out the height of the ankle,
+  and caught up too slowly on bodies the game poses seldom, like the editor's stand-in); a tall body raised off the
+  seat of a motorbike or a car (no lift in or on a vehicle now); and, with a look on Jason, the whole look going on
+  again each time nails, makeup or a similar piece was picked (tattoos, face colour and body shape jumped).
+- New in 0.25.3: a look of the other sex (a woman's on Jason, a man's on Lucia) brings that person's own clothes
+  and has a wardrobe of its own. The picks made for the character's own body (a jacket, a beard) wait until the
+  look is off, what is picked with the look on is kept for it, and the character's own clothes come back with a
+  look of their own sex or their own look. On every wardrobe page the new switch "Pieces for this body |
+  Everything, both sexes" also lists the pieces made for the other sex (a beard on a woman, a dress on a man); how
+  those sit is the game's doing: some sit loosely or cut into the body, a few do not show. Little tested so far:
+  a man's look on Lucia, and her way back to her own clothes.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character

@@ -31,6 +31,8 @@ struct OlState {
     std::vector<Item> last_cap;
     std::vector<Item> items;  // the person's pieces that go onto him (no clothes)
     std::vector<Item> own;    // his own pieces that came off (no clothes)
+    std::vector<Item> own_cloth;  // a look of the other sex: the clothes he wore when its person's clothes went on
+    uint64_t cloth_model = 0;     // ... and the person whose clothes went on him (they come off with that look)
     std::vector<Item> settled;  // what he showed after the look went on: only a change from this is put right
     std::vector<uint32_t> shown;  // the look's own pieces (head, hair, skin ...) he showed after it went on (of shown_model)
     uint64_t shown_model = 0;
@@ -46,6 +48,13 @@ struct OlState {
     uint32_t hold = 0xFFFFFFFF, coll = 0xFFFFFFFF;
     std::pair<uint64_t, uint64_t> hold_id{}, id{};
     bool was_on = false;      // a look was on when another was asked for
+    // ... and whose it was, while that pick is under way: if the new look cannot be taken, the one he wears is still that
+    // person's (ol_fail). Until 12-10 a pick that failed left the new person's model and name with the old pieces - the
+    // other body (bodyswap.inc), the wardrobe's sex and the clothes of a look of the other sex all go by the model.
+    uint64_t prev_model = 0, prev_cloth_model = 0;
+    std::string prev_label;
+    std::vector<Item> prev_items;
+    std::vector<std::pair<uint32_t, float>> prev_dofs;
     bool cached = false;      // the pieces come from an earlier read of this person: no hidden copy
     bool read_only = false;   // "Read everyone": the person is read and kept in a file, nothing is put on anyone
     int read_result = 0;      // read_only: 1 read, -1 refused or failed
@@ -79,6 +88,11 @@ bool g_ol_kick = false;  // the editor's stand-in came up: a look he wears is pu
 bool g_ol_back_real = false;       // the editor closed with his own look chosen: off the played character as well
 bool g_ol_backing_real = false;    // that is running now (a failure leaves the machine off, not "on" with nothing)
 std::vector<Item> g_ol_real_own;   // his own pieces, as the look machine had them for the played character
+// ... and, when that look is one of the other sex: whose clothes came with it, and his own clothes put aside then. Until
+// 12-10 these were lost when the copy got his own look back, and at the close the played one kept her clothes on his
+// own body.
+uint64_t g_ol_real_cloth_model = 0;
+std::vector<Item> g_ol_real_own_cloth;
 uintptr_t cc_doll_ptr();  // creator.inc: the editor's copy, 0 when none
 // His own look as the game gives a fresh body of his (the editor's copy before anything of ours goes on it): his head,
 // face and body pieces, no clothes. The way back to his own look uses these, not a list read off him while a look was
@@ -148,6 +162,10 @@ void ol_save()
             fprintf(f, "item %08x %08x\n", i.h, i.v);
         for (const auto& i : g_ol.own)
             fprintf(f, "own %08x %08x\n", i.h, i.v);
+        if (g_ol.cloth_model)
+            fprintf(f, "clothmodel %016llx\n", (unsigned long long)g_ol.cloth_model);
+        for (const auto& i : g_ol.own_cloth)
+            fprintf(f, "owncloth %08x %08x\n", i.h, i.v);
         for (const auto& [id, v] : g_ol.dofs)
             fprintf(f, "dof %08x %.6f\n", id, v);
         fclose(f);
@@ -195,6 +213,12 @@ void ol_load(uint32_t who)
             g_ol.items.push_back({a, b});
         else if (sscanf(line, "own %x %x", &a, &b) == 2 && g_ol.own.size() < 400)
             g_ol.own.push_back({a, b});
+        else if (sscanf(line, "clothmodel %llx", &m) == 1)
+            g_ol.cloth_model = m;
+        else if (sscanf(line, "owncloth %x %x", &a, &b) == 2 && g_ol.own_cloth.size() < 200) {
+            if (!std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), a))  // never a child's piece (fail-closed)
+                g_ol.own_cloth.push_back({a, b});
+        }
         else if (sscanf(line, "dof %x %f", &a, &v) == 2 && g_ol.dofs.size() < 2000)
             g_ol.dofs.emplace_back(a, v);
     }
@@ -219,6 +243,13 @@ void ol_load(uint32_t who)
 }
 bool g_ol_bare = false;
 std::vector<Item> g_ol_dress;  // the clothes he wore when Naked went on
+void ol_prev_drop()
+{
+    g_ol.prev_model = 0, g_ol.prev_cloth_model = 0;
+    g_ol.prev_label.clear();
+    g_ol.prev_items.clear();
+    g_ol.prev_dofs.clear();
+}
 void ol_fail(const char* why)
 {
     g_ol_bare = false;  // Naked asked for through the look: not on after a failure (the clothes list stays for the next time the look goes on)
@@ -239,6 +270,18 @@ void ol_fail(const char* why)
     }
     ol_word_drop(g_ol.word);
     if (g_ol.was_on && !g_ol.own.empty()) {  // the look he wore before stays on
+        if (g_ol.prev_model) {  // ... and it is that person's again: the one asked for never went on him
+            const bool other = g_ol.model != g_ol.prev_model;
+            g_ol.model = g_ol.prev_model, g_ol.cloth_model = g_ol.prev_cloth_model;
+            g_ol.label = g_ol.prev_label;
+            g_ol.items = g_ol.prev_items;
+            g_ol.dofs = g_ol.prev_dofs;
+            g_ol.merged.clear();
+            if (other) {
+                ol_hold_make();  // their pieces are the ones kept in memory again
+                logf("whole look: he still wears the look of %s (%zu pieces)", g_ol.label.c_str(), g_ol.items.size());
+            }
+        }
         g_ol.word = g_ol.word_old;
         g_ol.word_old = 0;
         g_ol.st = OlState::On;
@@ -248,6 +291,7 @@ void ol_fail(const char* why)
         ol_drop(g_ol.hold);
         g_ol.st = OlState::Off;
     }
+    ol_prev_drop();
 }
 // The pieces of a person that go onto him: no clothes, body meshes only when the setting says so.
 std::vector<Item> ol_pieces(const std::vector<Item>& all)
@@ -329,6 +373,7 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
         return;
     }
     g_ol.was_on = g_ol.st == OlState::On;
+    const std::string label_was = g_ol.label;
     g_ol.pick = {};
     g_ol_own_asked = false;
     if (g_subj.on)
@@ -365,6 +410,13 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
         }
         g_ol.label = label;
     }
+    ol_prev_drop();
+    if (g_ol.was_on) {  // whose look he wears now: it stays that person's if this one cannot be taken (ol_fail)
+        g_ol.prev_model = g_ol.model, g_ol.prev_cloth_model = g_ol.cloth_model;
+        g_ol.prev_label = label_was;
+        g_ol.prev_items = g_ol.items;
+        g_ol.prev_dofs = g_ol.dofs;
+    }
     g_ol.model = model;
     g_ol.st = OlState::Find;
     g_ol.t0 = g_ol.at = g_now;
@@ -381,11 +433,33 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
 // Naked with a person's look on (12-08): the look is put on again from the start without the clothes, and again
 // with them when Naked goes off. Only that path has the person's model in memory; an outfit built straight from
 // what he wears lost the head (the game's read leaves pieces out) or was refused (nobody of that model there).
+// The clothes of the person of `model` as read before (their record, checked again when read): what a look of the
+// other sex brings along. Empty when there is no record yet (looked for again a second later).
+const std::vector<Item>& person_cloth(uint64_t model)
+{
+    static std::map<uint64_t, std::pair<std::vector<Item>, double>> cache;
+    auto& e = cache[model];
+    if (!model || !e.first.empty() || g_now < e.second)
+        return e.first;
+    e.second = g_now + 1.0;
+    PersonRead r;
+    if (person_load(model, r))
+        for (const auto& i : r.items)
+            if (ol_clothing(i.h) && !std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), i.h))
+                e.first.push_back(i);
+    return e.first;
+}
+std::vector<Item> gt_game_cloth(uint32_t who);  // dressgate.inc: the clothes of the game's last own outfit for a main character
+bool wd_at_work();                              // wear_ui.inc: the wardrobe is putting the body his look machine looks at right just now
+// A look of the other sex is on him (or is being put on): a woman's on Jason.
+bool ol_cross() { return g_ol.who == OL_JASON && g_ol.model && wd_sex_of_model(g_ol.model) == 1; }
 std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>& pieces)
 {
     // The person's pieces first, his clothes after: where both have a piece for the same place the game keeps
     // the later one (seen on Lucia 12-08: asked for first, her trousers lost to the person's bare legs).
     // His wardrobe set (hair, beard, tattoos, clothes ...) is laid over it last: wd_on_main.
+    wd_sex_sync();  // the set for the body he shows with this list (a look of the other sex has its own)
+    const bool look = &pieces == &g_ol.items;  // the look itself; else the way back to his own pieces
     std::vector<Item> w;
     for (const auto& i : pieces)
         if (!ol_clothing(i.h) || !contains(cur, i.h))
@@ -393,9 +467,34 @@ std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>&
     if (g_ol_bare) {  // Naked is on: the look goes on without the clothes
         return wd_on_main(std::move(w), g_ol.who, true);
     }
-    for (const auto& i : cur)
-        if (ol_clothing(i.h) && !contains(w, i.h))
+    // A look of the other sex brings its person's own clothes: his are made for his own body (12-10: a man's jacket
+    // and beard on a woman's body in the editor, her chest through his shirt). His own, as he wore them when hers went
+    // on, are kept and go back on with the next look of his own sex or his own look.
+    const std::vector<Item>* theirs = look && ol_cross() ? &person_cloth(g_ol.model) : nullptr;
+    if (theirs && !theirs->empty()) {
+        g_ol.cloth_model = g_ol.model;
+        for (const auto& i : *theirs)
+            if (!contains(w, i.h))
+                w.push_back(i);
+    } else {
+        const std::vector<Item>* was = g_ol.cloth_model ? &person_cloth(g_ol.cloth_model) : nullptr;
+        bool had = false;
+        for (const auto& i : cur) {
+            if (!ol_clothing(i.h) || contains(w, i.h))
+                continue;
+            if (was && contains(*was, i.h)) {
+                had = true;  // the clothes of the look of the other sex that was on: they come off with it
+                continue;
+            }
             w.push_back(i);
+        }
+        if (had) {
+            const std::vector<Item> game = g_ol.own_cloth.empty() ? gt_game_cloth(g_ol.who) : std::vector<Item>{};
+            for (const auto& i : g_ol.own_cloth.empty() ? game : g_ol.own_cloth)
+                if (!contains(w, i.h))
+                    w.push_back(i);
+        }
+    }
     for (const auto& i : g_ol_dress)  // the clothes Naked took off go back on
         if (!contains(w, i.h))
             w.push_back(i);
@@ -409,8 +508,8 @@ bool ol_naked_fill(std::vector<Item>& worn)
     if (g_ol.st != OlState::On || g_ol.who != g_who_played || g_ol.items.empty() || worn.empty())
         return false;
     auto w = ol_want(worn, g_ol.items);
-    if (w.size() == worn.size())
-        return false;
+    if (w.size() == worn.size() && std::all_of(w.begin(), w.end(), [&](const Item& i) { return contains(worn, i.h); }))
+        return false;  // (the same pieces: with a look of the other sex the count alone can agree while the clothes differ)
     worn = std::move(w);
     return true;
 }
@@ -604,12 +703,18 @@ void ol_tick()
         }
     }
     hv_tick();
+    if (!who_fresh())
+        return;  // the game plays the other character already (plugin.cpp: who_fresh): his look is not this body's
     if (g_ol_back_real && !g_subj.on) {  // his own look was chosen in the editor: now off the played character himself
         g_ol_back_real = false;
         ol_base_load();
         if (who == OL_JASON && o.st == OlState::Off && (!g_ol_real_own.empty() || !g_ol_base_own.empty())) {
             if (!g_ol_real_own.empty())
                 o.own = g_ol_real_own;
+            if (g_ol_real_cloth_model) {  // the clothes of a look of the other sex come off him with it, his own go back on
+                o.cloth_model = g_ol_real_cloth_model, o.own_cloth = g_ol_real_own_cloth;
+                g_ol_real_cloth_model = 0, g_ol_real_own_cloth.clear();
+            }
             o.st = OlState::Back, o.at = g_now, o.tries = 0;
             g_ol_backing_real = true;
             logf("whole look: the editor closed with his own look - it goes back on the played character himself");
@@ -628,11 +733,19 @@ void ol_tick()
     {  // the body watched changed (the editor's copy came or went): what it shows is learnt anew, no retry is counted
         // (each switch used to count as "his pieces changed", and after four he was left as he was)
         static uintptr_t watched = 0;
+        static bool watched_hers = false;
         const uintptr_t body = player_ptr();
         if (body != watched) {
             watched = body;
             if (o.st == OlState::On)
                 o.settled.clear(), o.tries = 0;  // a kick (g_ol_kick, g_ol_kick_real) still forces it on, below
+        }
+        // To or from a stand-in that is the body of the look's own person (g_subj.cross): on her own body the look shows
+        // other pieces than on his. Which of them show is learnt anew from the body watched now - none of them counts as
+        // "gone from him", and the look is not put on again just for that.
+        if (const bool hers = g_subj.on && g_subj.cross; hers != watched_hers) {
+            watched_hers = hers;
+            o.shown_model = 0, o.drop_seen.clear();
         }
     }
     switch (o.st) {
@@ -847,11 +960,29 @@ void ol_tick()
             ol_fail("what he wears could not be read");
             return;
         }
-        if (!o.was_on || o.own.empty()) {  // his own pieces, put aside once: never those of a look he already wears
+        // (Nothing of his own is read off a stand-in that is the body of the look's own person, g_subj.cross: what she
+        // wears is hers.)
+        const bool hers = g_subj.on && g_subj.cross;
+        if ((!o.was_on || o.own.empty()) && !hers) {  // his own pieces, put aside once: never those of a look he already wears
             o.own.clear();
             for (const auto& i : cur)
                 if (!ol_clothing(i.h))
                     o.own.push_back(i);
+        }
+        if (!hers) {  // his own clothes as he wears them now, for the way back from a look of the other sex - unless what he
+                      // wears is such a look's (then the ones kept before stand)
+            const std::vector<Item>* was = o.cloth_model ? &person_cloth(o.cloth_model) : nullptr;
+            std::vector<Item> mine;
+            bool theirs_on = false;
+            for (const auto& i : cur)
+                if (ol_clothing(i.h)) {
+                    if (was && contains(*was, i.h))
+                        theirs_on = true;
+                    else
+                        mine.push_back(i);
+                }
+            if (!theirs_on)
+                o.own_cloth = std::move(mine);
         }
         const auto want = ol_want(cur, o.items);
         o.coll = coll_new();
@@ -928,10 +1059,10 @@ void ol_tick()
         if (o.st == OlState::Back) {
             logf("whole look: his own look back=%d after %.2f s%s", ok, g_now - o.at, g_subj.on ? " (on the editor's copy)" : "");
             if (ok) {
-                if (g_subj.on && g_ol_real_model)
-                    g_ol_real_own = o.own;  // the played one still wears the look: his own pieces are kept for the close
+                if (g_subj.on && g_ol_real_model)  // the played one still wears the look: his own pieces are kept for the close
+                    g_ol_real_own = o.own, g_ol_real_cloth_model = o.cloth_model, g_ol_real_own_cloth = o.own_cloth;
                 else if (!g_subj.on)
-                    g_ol_real_model = 0, g_ol_real_own.clear();
+                    g_ol_real_model = 0, g_ol_real_own.clear(), g_ol_real_cloth_model = 0, g_ol_real_own_cloth.clear();
                 g_ol_backing_real = false;
                 ol_drop(o.hold);
                 ol_reset(o.who);
@@ -954,6 +1085,7 @@ void ol_tick()
         ol_word_drop(o.word_old);
         if (!o.cached)
             ol_word_drop(o.word);
+        ol_prev_drop();  // it is on: no earlier look to fall back to
         o.st = OlState::On;
         o.was_on = false;
         if (!g_ol_bare)
@@ -964,7 +1096,7 @@ void ol_tick()
         ol_save();
         g_cc_note = "He now wears the look of " + o.label + ".";
         if (!g_subj.on)
-            g_ol_real_model = o.model, g_ol_real_own = o.own;
+            g_ol_real_model = o.model, g_ol_real_own = o.own, g_ol_real_cloth_model = 0, g_ol_real_own_cloth.clear();
         return;
     }
     case OlState::On: {
@@ -1025,14 +1157,19 @@ void ol_tick()
             if (!back && o.shown.size() > o.shown_best.size())
                 o.shown_best = o.shown;
         };
-        // the same pieces, but for his clothes, the flaky ones and his wardrobe set's (the keeper's: wear_ui.inc)
+        // the same pieces, but for his clothes, the flaky ones and his wardrobe set's (the keeper's: wear_ui.inc).
+        // Also every piece in a kind the set picks or takes off: what the game shows for a picked piece is not always
+        // that piece (12-10, a woman's look on him in the editor: nails "90s Neutral" showed as four other pieces and
+        // took the look's own nails off - "his pieces changed", and the whole look went on again with every pick: the
+        // person's body controls written anew, tattoos and face colour gone for a moment).
+        auto set_biz = [&](uint32_t h) { return wd_main_set_piece(h, o.who) || wd_main_set_kind(h, o.who); };
         auto same = [&](const std::vector<Item>& a, const std::vector<Item>& b) {
             std::vector<uint32_t> x, y;
             for (const auto& i : a)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !wd_main_set_piece(i.h, o.who))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
                     x.push_back(i.h);
             for (const auto& i : b)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !wd_main_set_piece(i.h, o.who))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
                     y.push_back(i.h);
             std::sort(x.begin(), x.end());
             std::sort(y.begin(), y.end());
@@ -1093,7 +1230,41 @@ void ol_tick()
         // asks for (his wardrobe set may have taken a place, as hair does).
         size_t gone = back;
         for (uint32_t h : o.shown)
-            gone += !flaky(h) && contains(want0, h) && !contains(cur, h);
+            gone += !flaky(h) && contains(want0, h) && !contains(cur, h) && !wd_main_set_kind(h, o.who);
+        // A look of the other sex: its person's clothes belong to it. His own clothes on him with it (the look was on
+        // before this build, or the game's wardrobe, a shop or a cut dressed him) are put right like the look itself -
+        // three times between loads at most (a piece the body never shows must not keep him changing).
+        // Not what his wardrobe set has there (set_biz): a picked piece is a kit, and the body is read to wear the kit's
+        // own parts, not the piece asked for (12-10: pants picked in the editor counted as "his own clothes", and the
+        // whole look went on again over the pick). A kind the set picks is the wardrobe keeper's to put right.
+        {
+            static uint32_t cloth_load = 0;
+            static uint64_t cloth_for = 0;
+            static int cloth_tries = 0;
+            if (cloth_load != g_load_over_gen || cloth_for != o.model)
+                cloth_load = g_load_over_gen, cloth_for = o.model, cloth_tries = 0;
+            // Not while the wardrobe is at it: the piece of a kind just given back, or of a try-on that ended, is still
+            // on him for a moment, and the wardrobe's own put-on takes it off (wear_ui.inc: wd_cross_left). Asked on
+            // every pass - that is how it notes when the set last changed.
+            const bool at_work = wd_at_work();
+            if (!gone && ol_cross() && !g_ol_bare && cloth_tries < 3 && !at_work) {
+                const auto& theirs = person_cloth(o.model);
+                size_t his = 0;
+                std::string which;  // (for the log: the first few)
+                for (const auto& i : cur)
+                    if (ol_clothing(i.h) && !contains(want0, i.h) && !set_biz(i.h) && !theirs.empty() && his++ < 6) {
+                        char b[16];
+                        snprintf(b, sizeof b, " %08x", i.h);
+                        which += b;
+                    }
+                if (his) {
+                    ++cloth_tries;
+                    gone += his;
+                    logf("whole look: %zu pieces of his own clothes are on him with the look of %s, a person of the other sex - the look goes on again with that person's clothes (%d of 3):%s", his,
+                         o.label.c_str(), cloth_tries, which.c_str());
+                }
+            }
+        }
         if (!gone) {
             if (o.settled.empty()) {
                 o.settled = cur;

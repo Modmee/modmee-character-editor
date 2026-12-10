@@ -764,8 +764,17 @@ void sk_chars_tick()
     static uint32_t who_seen = 0;
     static uint64_t model_seen = 0;
     static double since = 0;
+    // The character and the body that is theirs: with the editor on a copy, g_who_played is the copy's character, so the
+    // model is the copy's too. (Until 12-10 it was always the played body's: with the editor on the other one's copy,
+    // that character's tone went to the played one's model after 2 s, the played one's own entry was dropped, and the
+    // slider did nothing on the copy.) And never while the game already plays another character than the last full
+    // step saw (who_fresh, plugin.cpp).
+    // A stand-in that is the body of the look's own person (g_subj.cross) is not the character's body: that person's
+    // model keeps its own tone, and his tone stays with his own model.
+    if (g_subj.on && g_subj.cross)
+        return;
     const uint32_t who = g_who_played;
-    const uint64_t m = sk_model_of(real_player_ptr());
+    const uint64_t m = who_fresh() ? sk_model_of(g_subj.on ? g_subj.ptr : real_player_ptr()) : 0;
     if (who != who_seen || m != model_seen)
         who_seen = who, model_seen = m, since = g_now;
     if (!who || !m || g_now - since < 2.0 || !g_cc.loaded)

@@ -545,6 +545,17 @@ uint32_t gt_who_of(uintptr_t ped)
 bool g_gt_inside = false;  // the gate's own work is under way on this thread (no second one inside it)
 
 bool gt_active(uint32_t who) { return g_gt_on && who && g_gt_game.count(who) != 0; }
+// the clothes of the game's last own outfit for a main character (other_look.inc: the way back from a look of the other sex)
+std::vector<Item> gt_game_cloth(uint32_t who)
+{
+    std::vector<Item> v;
+    const auto it = g_gt_game.find(who);
+    if (it != g_gt_game.end())
+        for (const auto& i : it->second.pieces)
+            if (ol_clothing(i.h))
+                v.push_back(i);
+    return v;
+}
 // a kind and the kinds it shares a body place with: a one-piece and tops or bottoms, the outer tops among themselves
 // (t-shirt, shirt, sweatshirt, hoodie, jacket, vest: the game's outfit decides the layers), the bottoms among themselves
 // (12-09 17:16, live in a shop: swim shorts the game put on stayed under the set's track pants - pants and shorts are
