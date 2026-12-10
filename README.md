@@ -22,9 +22,14 @@
   <a href="#what-it-does">Features</a> ·
   <a href="#the-f5-panel">The F5 panel</a> ·
   <a href="#settings">Settings</a> ·
+  <a href="#found-a-bug">Report a bug</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#licence-and-credits">Credits</a>
 </p>
+
+> **Found a bug?** [Open an issue](https://github.com/Modmee/modmee-character-editor/issues/new) and drag your
+> `modmee.log` into it. The log shows what the mod did and why, and that is usually what it takes to fix it:
+> [where to find it and what to include](#found-a-bug).
 
 > **Test build 0.25.1-test1 (branch `testing`), not a release.** Fixes for the other body from 0.25.0-test1: when
 > your character's own body takes the controls again, it no longer walks off by itself or gets into a car standing
@@ -366,7 +371,8 @@ always agree.
 
 ## Known limits
 
-- The public build is tested less than its source suggests: report what breaks, with the log.
+- The public build is tested less than its source suggests: report what breaks, with the log (see
+  [Found a bug?](#found-a-bug)).
 - Standing height for taller bodies (`stand`) is new in 0.21.0: checked standing still; walking, chairs and
   cars less so. Set `stand=0` if it looks wrong and report it.
 - "Head from another person" is experimental (new in 0.22.0), for Lucia only, not Jason. Skin tones are not
@@ -378,6 +384,10 @@ always agree.
   outfit that stays on for a few seconds while you have control can be taken for a shop pick; pick the
   kind again to fix it.
 - Known issue since 0.23.0: the wardrobe pages do not always put a piece on yet. A fix follows.
+- Reported, not reproduced yet: a lighter skin tone that reaches only the lower body after F5 closes
+  ([#2](https://github.com/Modmee/modmee-character-editor/issues/2)), and a hairstyle picked on F5 that falls out
+  after the menu closes ([#3](https://github.com/Modmee/modmee-character-editor/issues/3)). If either happens to
+  you, add your `modmee.log` to the issue.
 - New in 0.24.0 (test build): the dress fix for shops, the wardrobe, the bed and cutscenes, the face sliders on
   the face itself, wet skin and the controller. Not tested yet: story cutscenes, playing as Lucia, wet skin
   and the controller. If the dress fix misbehaves, `dress_gate=0` switches it off.
@@ -403,10 +413,20 @@ always agree.
   hair. Put its id (the log names it: "learned as her own (Hair styles)") into `remove=` in
   `modmee.ini`, or set `custom_looks=0`.
 
-## Log
+## Found a bug?
 
-`modmee.log` in your VISE plugins folder says what the mod did and why it refused something. Attach it when
-you report a problem.
+[Open an issue](https://github.com/Modmee/modmee-character-editor/issues/new) and attach your log. A report with
+the log is one that can be fixed: it shows what the mod did, step by step, and why.
+
+1. Make it happen once more if you can.
+2. Find `modmee.log` in your VISE `plugins` folder, next to `modmee.asi`, and drag it into the issue (zip it
+   first if GitHub says it is too big).
+3. Say what you did and what you saw instead: Lucia or Jason, the look or person on, what you changed on F5,
+   and a screenshot if you can.
+
+The log says which version runs, your settings, the look, every piece the mod put on or took off, and why it
+refused something. It also names folders on your PC, which can include your Windows user name: edit that out
+if you like.
 
 ## Build from source
 
