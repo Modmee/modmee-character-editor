@@ -173,7 +173,7 @@ void wd_build(CcView& v, int page)
     if (wd_can_none(k))
         cc_row(v, 6, "None", A_WD_NONE, k, none ? "on now" : "", none);
     const std::string q = wd_lower(g_cc.search);
-    constexpr size_t CAP = 400;
+    constexpr size_t CAP = 1200;  // 12-10 "make it nice": every list whole (the longest, tops of both sexes, has 1082); was 400
     std::vector<uint16_t> rows;
     size_t n = 0;
     for (uint16_t i : wd_kind_list(k)) {
@@ -185,7 +185,7 @@ void wd_build(CcView& v, int page)
             rows.push_back(i);
     }
     char b[128];
-    snprintf(b, sizeof b, "%zu %s%s", n, n == 1 ? "piece" : "pieces", n > CAP ? " - the first 400 are shown: type to find the others" : "");
+    snprintf(b, sizeof b, "%zu %s%s", n, n == 1 ? "piece" : "pieces", n > CAP ? " - the first 1200 are shown: type to find the others" : "");
     cc_row(v, 2, b);
     // shop-ui: pieces with one name (12-10: "Against All Odds" twice) are told apart by a number. The list is in name
     // order, so they sit next to each other: no map needed in a loop that runs every tick.
@@ -658,6 +658,12 @@ void wd_copy_tick(CcDoll& d)
     const WearSet& w = wd_cur();
     if (!g_pe.on && !w.empty() && wd_hold_look(d.who) == 0)
         return;  // the look's person is still coming into memory
+    // A person of the world: their own pieces are the game's only while their model with that outfit is asked for. The
+    // making of the fresh copy asks for it and lets it go: a moment later the game refused the very pieces the copy wore,
+    // and with them the whole put-on (12-10: Alicia from the list - 15 of 45 refused, a try-on showed nothing). Asked for
+    // from the first pick on and kept while the person is in the editor (their look's person: pe_look_step holds that one).
+    if (g_pe.on && !g_pe.look && (!w.empty() || !g_wd_copy_last.empty()) && hold_outfit(g_pe.model, npc_own_kit()) == 0)
+        return;  // their outfit is still coming into memory
     const bool changed = g_wd_copy_gen != g_wd_gen;
     const bool just_put = !changed && g_wd_copy_check;  // the last put-on went through, and this is the first look at the copy since
     g_wd_copy_gen = g_wd_gen;
@@ -726,6 +732,8 @@ void wd_copy_tick(CcDoll& d)
     } else {
         g_wd_copy_next = g_now + 2.0;
         logf("wardrobe: the copy's pieces were refused (%s)", why.c_str());
+        if (g_wd_copy_tries >= 3)  // the last try: said in the panel too (a try-on read "Trying on" over a body that had not changed)
+            g_cc_note = "The game did not take these pieces just now: nothing was put on " + wd_who() + ".";
     }
 }
 

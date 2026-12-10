@@ -31,9 +31,8 @@
 > `modmee.log` into it. The log shows what the mod did and why, and that is usually what it takes to fix it:
 > [where to find it and what to include](#found-a-bug).
 
-> **Test build 0.26.0-test2 (branch `testing`), not a release.** New in test2: the skin tone fix of 0.25.4 (a tone
-> that showed on the legs only, [#2](https://github.com/Modmee/modmee-character-editor/issues/2)); nothing else
-> changed since test1. The F5 editor is rebuilt in the style of the game's own clothes shops:
+> **Test build 0.26.0-test3 (branch `testing`), not a release.** The F5 editor is rebuilt in the style of the
+> game's own clothes shops:
 >
 > - One panel on the left. The pages sit in a strip of tabs (<kbd>PgUp</kbd>/<kbd>PgDn</kbd>, <kbd>LB</kbd>/<kbd>RB</kbd>
 >   or a click), with a second strip for the kinds of a wardrobe page or the parts of the body. The keys for what
@@ -49,25 +48,42 @@
 > - A Settings page with the three look switches of the menu. Body sliders show the change from the base look
 >   ("+0.30"). Sharp at 4K, and the same layout from 720p up.
 >
-> Also in it, the fixes made after 0.25.3: with the other body on, the editor shows the look's own body (hair and
+> New in test3:
+>
+> - **Undo covers clothes too:** a piece kept, "None" or "Jason's own" (or Lucia's) is one step of Undo
+>   (<kbd>Ctrl</kbd>+<kbd>Z</kbd> or the button at the top), and Redo brings it back.
+> - Every wardrobe list is whole (it showed the first 400 pieces; the longest, tops with both sexes shown, has 1,082).
+> - The panel is solid: nothing of the game or of an overlay shows through its words any more.
+> - The Back page shows the character from behind; the next page turns them round again.
+> - The parts of the body come in body order, muscle before fat (Shoulders, Upper arms, Biceps, Triceps, Forearms).
+> - The More page names its sliders in plain words ("Shoulder blade and upper back (right)") instead of the rig's
+>   bone names; the ones whose guess names no part of the body come last, under "Not clear what these move".
+> - Saved characters say how many sliders and pieces they hold (the count was every line of their file).
+> - A person picked from the list ("Any person") takes wardrobe pieces again (they were refused after a few seconds).
+> - A note at the foot of the panel ends with its kind; the Body page's help points at the parts strip at the top.
+>
+> Also in it: the skin tone fix of 0.25.4 (a tone that showed on the legs only,
+> [#2](https://github.com/Modmee/modmee-character-editor/issues/2)), and the fixes made after 0.25.3: with the other
+> body on, the editor shows the look's own body (hair and
 > clothes sit as made there too; the shape sliders say they do not change that body); switching character no
 > longer carries the other character's pieces along; trying a piece on no longer makes the look jump back; a
 > person of the world left before their new body was on no longer saves a half-built one.
 >
 > Tested in the game as Jason in a woman's look with the other body on: every page, try-on, keep and give back,
-> the person editor, and runs of opening and closing and of random keys and character switches, with no faults.
-> The public build of test1 was loaded into the game: every page drawn, a piece tried on and given back; the one
-> of test2 was loaded and ran without faults. The skin tone fix was checked in the game: with three of the game's
+> Undo and Redo of a kept piece, a saved character made and removed, the person editor, and runs of opening and
+> closing and of random keys and character switches, with no faults. The public build of test3 was loaded into the
+> game and its panel driven: pages drawn, a piece tried on, kept and undone, the Back page from behind. The skin
+> tone fix was checked in the game: with three of the game's
 > own tint layers on the head and the upper body, the tone stayed off the face and the arms before the change and
 > covers them after it. Not tested yet: Lucia in a man's look in the editor, and the controller by hand (its
 > buttons were sent by test tools).
-> The game's minimap stays on screen behind the panel. As in every test build, the other body for a look of the
+> The game's minimap and compass stay on screen while the editor is open. As in every test build, the other body for a look of the
 > other sex is on by default here (`body_swap=0` in `modmee.ini` switches it off). Report what breaks, with
 > `modmee.log`.
 
 <p align="center">
-  <img src="assets/editor.jpg" alt="The F5 editor: the pages and their choices in a shop-style panel on the left, the character on the right, a tank top being tried on" width="920">
-  <br><sub>Press <kbd>F5</kbd>: the pages and their choices on the left, your character on the right. Rest on a piece to try it on, <kbd>Enter</kbd> keeps it. Every change shows on the character at once.</sub>
+  <img src="assets/editor.jpg" alt="The F5 editor: the pages and their choices in a shop-style panel on the left, the character on the right in a tank top just kept" width="920">
+  <br><sub>Press <kbd>F5</kbd>: the pages and their choices on the left, your character on the right. Rest on a piece to try it on, <kbd>Enter</kbd> keeps it, Undo takes it back. Every change shows on the character at once.</sub>
 </p>
 
 ---
@@ -181,13 +197,13 @@ a gold mark shows the kinds you picked something in. **Rest on a piece to try it
 a jacket, hoodie, dress or pair of shoes worn over it comes off while you look, <kbd>Enter</kbd> (<kbd>A</kbd>)
 keeps the piece, and moving off it or closing the editor puts back what was on. Tattoos, makeup, nails,
 jewellery and piercings stack: <kbd>Enter</kbd> on a piece adds it or takes it off. The search box finds a
-piece by name; with no hits it lists the kinds on the page that have some. "<name>'s own" puts back what the
+piece by name; with no hits it lists the kinds on the page that have some. "Jason's own" (or Lucia's) puts back what the
 character wore in that kind before you picked anything, and "None" takes that kind off. The page opens on
 what is worn, and the panel marks it.
 
 Keys and mouse: drag a slider or use <kbd>Left</kbd>/<kbd>Right</kbd>; <kbd>Del</kbd> puts a slider
 back to its start (the small mark on the bar); <kbd>Ctrl</kbd>+<kbd>Z</kbd> and
-<kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo (also buttons at the top); hold "Hold: before" to see the
+<kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo, sliders and wardrobe picks alike (also buttons at the top); hold "Hold: before" to see the
 character without your changes; <kbd>F5</kbd> or <kbd>Esc</kbd> closes. The view buttons at the bottom right
 (Face, Upper body, Legs, Feet, Whole body) move the camera; dragging turns the character and the wheel zooms.
 Resets ask twice: the first press shows "PRESS AGAIN" and says what would be lost, and after 4 seconds it lapses.

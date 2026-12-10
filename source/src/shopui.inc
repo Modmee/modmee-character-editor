@@ -74,6 +74,7 @@ CcLay su_lay_of(bool subs)
 CcLay cc_lay() { return su_lay_of(false); }
 CcLay su_lay() { return su_lay_of(!g_ccw.v.kinds.empty() || su_group_has_subs(g_ccw.v, su_group_of(g_ccw.v, g_ccw.v.tab))); }  // panel thread only
 int su_help_h(const std::string& t);  // a line of help: as many lines as its words need (below)
+bool su_help_ready();                 // its font is there (before that every help line counts as one line)
 int cc_row_h(const CcRow& r)
 {
     static const int HGT[8] = {52, 66, 44, 56, 30, 50, 50, 54};
@@ -81,12 +82,25 @@ int cc_row_h(const CcRow& r)
         return su_help_h(r.text);
     return cc_px(HGT[r.kind >= 0 && r.kind < 8 ? r.kind : 0]);
 }
+// where row i starts in the list (panel thread). The rows' tops are added up once per view, size and scale: the paint
+// asks for every row, and with whole wardrobe lists (up to ~1100 pieces, 12-10) adding up from the top each time was n^2
 int cc_row_y(int i)
 {
-    int y = 0;
-    for (int k = 0; k < i && k < static_cast<int>(g_ccw.v.rows.size()); ++k)
-        y += cc_row_h(g_ccw.v.rows[k]);
-    return y;
+    static std::vector<int> top;
+    static uint32_t ver = 0xffffffffu;
+    static size_t cnt = ~size_t(0);
+    static float sc = -1;
+    static int ww = -1, wh = -1;
+    static bool op = false, rd = false;
+    const auto& rows = g_ccw.v.rows;
+    const bool ready = su_help_ready();
+    if (ver != g_ccw.v.ver || cnt != rows.size() || sc != g_ccw.s || ww != g_ccw.W || wh != g_ccw.H || op != g_ccw.v.open || rd != ready) {
+        ver = g_ccw.v.ver, cnt = rows.size(), sc = g_ccw.s, ww = g_ccw.W, wh = g_ccw.H, op = g_ccw.v.open, rd = ready;
+        top.assign(rows.size() + 1, 0);
+        for (size_t k = 0; k < rows.size(); ++k)
+            top[k + 1] = top[k] + cc_row_h(rows[k]);
+    }
+    return top[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(rows.size())))];
 }
 void cc_track(const CcLay& L, int& x0, int& x1)  // a slider's bar, left and right end
 {
@@ -417,6 +431,7 @@ std::string su_keep_tail(SuFont f, const std::string& t, float room)
     memo[key] = out;
     return out;
 }
+bool su_help_ready() { return g_su.dw && g_su.fmt[SF_HELPW]; }
 // a line of help, wrapped to the list's width: its height (remembered per text and width)
 int su_help_h(const std::string& t)
 {
@@ -611,12 +626,13 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
     const CcLay L = su_lay();
     const float PW = static_cast<float>(L.pw);
 
-    // the panel: dark and see-through, darker at the left edge, a soft edge to the picture
+    // the panel: dark, darker at the left edge, a soft edge to the picture. Solid (12-10 "make it nice"): at 0.86-0.965 the
+    // Larp overlay's figures and the minimap still showed through behind the words
     {
         ID2D1LinearGradientBrush* gb = nullptr;
         ID2D1GradientStopCollection* st = nullptr;
-        const D2D1_GRADIENT_STOP gs[3] = {{0.f, D2D1::ColorF(0.035f, 0.04f, 0.055f, 0.965f)}, {0.78f, D2D1::ColorF(0.05f, 0.055f, 0.075f, 0.91f)},
-                                          {1.f, D2D1::ColorF(0.06f, 0.065f, 0.085f, 0.86f)}};  // denser (12-10): the minimap and an fps overlay showed through
+        const D2D1_GRADIENT_STOP gs[3] = {{0.f, D2D1::ColorF(0.035f, 0.04f, 0.055f, 1.f)}, {0.78f, D2D1::ColorF(0.05f, 0.055f, 0.075f, 1.f)},
+                                          {1.f, D2D1::ColorF(0.06f, 0.065f, 0.085f, 1.f)}};
         if (SUCCEEDED(rt->CreateGradientStopCollection(gs, 3, &st)) &&
             SUCCEEDED(rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(PW, 0)), st, &gb)))
             rt->FillRectangle(D2D1::RectF(0, 0, PW, static_cast<float>(H)), gb);
