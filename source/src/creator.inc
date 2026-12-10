@@ -6501,7 +6501,12 @@ void cc_wet_tick()
     was = g_cc_wet;
 }
 int fs_mesh_who() { return g_cc_who == PERSCHAR_JASON ? 1 : (!g_cc_who || g_cc_who == PERSCHAR_LUCIA) ? 0 : -1; }
-void cc_tick()
+// Another story character is played (or the editor's chip went to the other one's copy): their own choices are read,
+// never the other one's used. Also called by the look step the moment it sees who is played, before it dresses and
+// shapes anyone: the editor's tick runs before that step, so for one pass the new body got the sliders, the size and the
+// wardrobe set of the one before (12-10, log: Jason's 26 sliders written onto Lucia's fresh copy, then put back; at the
+// close Lucia's on Jason for a second - "hip lift 0.090" on him, then off).
+void cc_who_sync()
 {
     if (g_cc.loaded && g_who_played && g_who_played != g_cc_who) {  // another story character: their own choices, never the other one's
         if (g_cc_dirty)
@@ -6517,6 +6522,10 @@ void cc_tick()
         g_cc_note = "Another character: this one has their own settings.";
         logf("creator: character %08x is played now - their own file %ls", g_cc_who, cc_char_file().filename().c_str());
     }
+}
+void cc_tick()
+{
+    cc_who_sync();
     if (!g_cc.loaded && (g_who_played || g_now > 8.0)) {  // wait until it is known who is played
         g_cc.loaded = true;
         g_cc_who = g_who_played;

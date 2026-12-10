@@ -140,6 +140,13 @@ bool bs_ask(uint64_t hash)
     vise::NativeCall nc{};
     return call(hash, nc) && nc.return_bool();
 }
+// The game switches who is played now (its switch camera, the swap flag or its own busy byte; unreadable = busy).
+// Script thread only. sculpt.inc: no face-mesh writes meanwhile.
+bool bs_game_switching()
+{
+    uint8_t busy = 1;
+    return bs_ask(bsn::CHARACTER_SWAP_ACTIVE) || bs_ask(bsn::IS_PLAYER_SWITCH_IN_PROGRESS) || !safe_read(g_base + bsn::RVA_SWITCH_BUSY, &busy, 1) || busy;
+}
 void bs_vis(vise::NativeHandle h, bool on)
 {
     ent_call(bsn::SET_ENTITY_VISIBLE, h, on ? 1 : 0);

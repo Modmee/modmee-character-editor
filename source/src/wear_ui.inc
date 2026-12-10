@@ -82,6 +82,20 @@ std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare)
     return wd_merge(w, gt_main_set(who), bare);  // the kinds in which the game shows a new choice of its own give way
 }
 
+// A worn piece in one of the kinds the wardrobe set of a main character picks or takes off: the wardrobe keeper's
+// business as well. What the game shows for a picked piece is not always that piece - a hair colour shows as the tinted
+// hair pieces - and her look machine dressed her again and again to take those off (12-10, log: "stays on" five pieces
+// after "Blonde Balayage" was picked; the keeper already knows such a piece as one the body "does not show").
+bool wd_main_set_kind(uint32_t h, uint32_t who)
+{
+    const uint32_t mine = g_cc_who ? g_cc_who : PERSCHAR_LUCIA;
+    if (!who || who != mine || g_wear.empty())
+        return false;
+    for (const auto& [k, v] : g_wear.kinds)
+        if (wd_in_kind(k, h))
+            return true;
+    return false;
+}
 // a piece of the wardrobe set laid over a main character's look (wd_on_main): his look machine leaves those to the
 // keeper (some never read back off a body, as tattoos: his look was put on again for them)
 bool wd_main_set_piece(uint32_t h, uint32_t who)
@@ -411,12 +425,13 @@ std::vector<Item> g_wd_copy_last;  // a person's copy: what was last put on it
 int g_wd_copy_tries = 0;           // the same pieces put on again because the copy does not show them all
 WdSkip g_wd_copy_skip;             // pieces of the set the copy does not show: no longer missing, until the next change
 bool g_wd_copy_check = false;      // the last put-on went through: what is missing next does not show
+uint32_t g_wd_copy_skip_gen = 0, g_wd_copy_skip_who = 0;  // the set and the character the left-out pieces were noted for
 void wd_copy_reset()
 {
     g_wd_copy.drop();
     g_wd_copy_gen = 0, g_wd_copy_next = 0, g_wd_copy_tries = 0;
     g_wd_copy_last.clear();
-    g_wd_copy_skip.clear(), g_wd_copy_check = false;
+    g_wd_copy_check = false;  // (the pieces a copy does not show stay known for the next copy of the same one: wd_copy_tick)
     g_wd_seen.clear();
 }
 void wd_copy_tick(CcDoll& d)
@@ -439,17 +454,35 @@ void wd_copy_tick(CcDoll& d)
         return;  // his look machine is at work on the copy
     if (g_now < g_wd_copy_next && g_wd_copy_gen == g_wd_gen)
         return;
+    static double look_wait = 0;  // (below) looked at again a moment later, not on every tick
+    if (g_now < look_wait)
+        return;
     g_wd_copy_next = g_now + 1.0;
     const auto cur = capture(d.h);
     if (cur.empty())
         return;
+    // Lucia's fresh copy wears her own look for a moment: her look machine dresses it, with the set laid over the look.
+    // Asked for before that, the copy was dressed twice within a second - first in her own look with the set, then in the
+    // person's (12-10). Waited for at most 4 s from the copy coming in.
+    if (!g_pe.on && d.who == PERSCHAR_LUCIA && g_cfg.enabled && g_stage == Stage::Ready && !g_src_items.empty() && !contains(cur, g_src_head) &&
+        g_now - d.at < 4.0) {
+        look_wait = g_now + 0.15;
+        return;
+    }
     const WearSet& w = wd_cur();
     if (!g_pe.on && !w.empty() && wd_hold_look(d.who) == 0)
         return;  // the look's person is still coming into memory
     const bool changed = g_wd_copy_gen != g_wd_gen;
     g_wd_copy_gen = g_wd_gen;
-    if (changed)
-        g_wd_copy_tries = 0, g_wd_copy_skip.clear(), g_wd_copy_check = false;
+    if (changed) {
+        g_wd_copy_tries = 0, g_wd_copy_check = false;
+        // A new copy of the same character with the same set: the pieces the last copy did not show are not missed on
+        // this one either (12-10: every opening of the editor dressed the copy once more for "Blonde Balayage").
+        const uint32_t skip_who = g_pe.on ? g_pe.who ^ 0x80000000u : d.who;
+        if (g_wd_copy_skip_gen != g_wd_gen || g_wd_copy_skip_who != skip_who)
+            g_wd_copy_skip.clear();
+        g_wd_copy_skip_gen = g_wd_gen, g_wd_copy_skip_who = skip_who;
+    }
     else if (g_wd_copy_check) {  // just put on: a piece of the set not on the copy now does not show on it
         g_wd_copy_check = false;
         const auto left = g_wd_copy_skip.note(g_wd_copy_last, cur, w);

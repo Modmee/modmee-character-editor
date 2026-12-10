@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.25.1"
+#define CORE_VERSION "0.25.2"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -1795,6 +1795,7 @@ std::string g_custom_text;  // what the last want_from kept as the player's own 
 // The wardrobe set of the one in the editor's file laid over a main character's list (creator.inc / wear_ui.inc).
 std::vector<Item> wd_on_main(std::vector<Item> w, uint32_t who, bool bare);
 bool wd_main_set_piece(uint32_t h, uint32_t who);  // wear_ui.inc: a piece of the wardrobe set wd_on_main lays over the look
+bool wd_main_set_kind(uint32_t h, uint32_t who);   // wear_ui.inc: a worn piece in one of the kinds that set picks or takes off
 bool un_manual_on();  // naked.inc: Naked is on for the played one
 std::vector<Item> want_from_plain(const std::vector<Item>& lucia)
 {
@@ -1908,12 +1909,23 @@ void own_learn(const std::vector<Item>& now)
 {
     static std::vector<Item> prev;
     own_load();
+    {  // The editor's copy is never dressed by a shop: what changes on it is the editor's doing (12-10, log: a hair piece
+       // picked in the wardrobe was "learned" as put on by the game, on the copy). Nothing is learnt there, and nothing
+       // from the step between her and her copy either (two bodies: not a change of one).
+        static bool on_copy = false;
+        if (g_subj.on || on_copy) {
+            on_copy = g_subj.on;
+            prev = g_subj.on ? std::vector<Item>{} : now;
+            return;
+        }
+    }
     if (g_cfg.custom_looks && !prev.empty() && contains(now, g_src_head) && contains(prev, g_src_head)) {
         std::vector<uint32_t> fresh;
         std::vector<int> gone;            // kinds (sub-pages) that went
         std::vector<uint32_t> gone_item;  // pieces of the look of no known kind that went
-        for (const auto& n : now)
-            if (!contains(prev, n.h) && !is_known_identity(n.h) && !contains(g_src_items, n.h) && !g_own.count(n.h) && !g_rep.count(n.h))
+        for (const auto& n : now)  // (a piece of her wardrobe set, or one the game shows for it, is the editor's choice: not a shop's)
+            if (!contains(prev, n.h) && !is_known_identity(n.h) && !contains(g_src_items, n.h) && !g_own.count(n.h) && !g_rep.count(n.h) &&
+                !wd_main_set_piece(n.h, PERSCHAR_LUCIA) && !wd_main_set_kind(n.h, PERSCHAR_LUCIA))
                 fresh.push_back(n.h);
         for (const auto& p : prev)
             if (!contains(now, p.h)) {
@@ -1973,17 +1985,113 @@ void glasses_watch(const std::vector<Item>& now, uintptr_t pptr)
     s_at = g_now;
 }
 
-// Converged: every wanted look/extra item is worn and none of the dropped Lucia items is.
-bool converged(const std::vector<Item>& now, const std::vector<Item>& want, std::vector<Item>* missing = nullptr, std::vector<Item>* extra = nullptr)
+// Pieces of a person's look the game never shows on her (asked for, and not on her after three tries). Kept per look and
+// across starts (modmee_noshow.txt), so they are not missed again: before, every new copy in the editor, every other
+// look picked and every setting written dressed her three more times for the same pieces (12-10: "clothes are wiggling
+// again" - 34 of 324 looks in the log ended that way, all but two for pieces of no known kind).
+// Only pieces of no known kind are kept: never a head, a body part or clothing. One that does show is forgotten again.
+// Kept apart for her own body and for the editor's copy: 12-10 two pieces of a look showed on her and not on her copy.
+std::map<std::pair<uint64_t, int>, std::vector<uint32_t>> g_noshow;  // (the look's model, 0 her body / 1 the editor's copy) -> pieces
+bool g_noshow_loaded = false;
+bool noshow_ok(uint32_t h) { return h && !is_wearable(h) && !is_known_identity(h); }
+void noshow_load()
 {
+    g_noshow_loaded = true;
+    FILE* f = _wfopen((g_dir / L"modmee_noshow.txt").c_str(), L"rb");
+    if (!f)
+        return;
+    char line[96];
+    size_t n = 0;
+    while (fgets(line, sizeof line, f) && n < 4000) {
+        unsigned long long m = 0;
+        unsigned h = 0;
+        int body = 0;
+        if (sscanf(line, "%llx %x %d", &m, &h, &body) < 2 || !m || !noshow_ok(h) || body < 0 || body > 1)
+            continue;
+        auto& v = g_noshow[{m, body}];
+        if (v.size() < 48 && std::find(v.begin(), v.end(), h) == v.end())
+            v.push_back(h), ++n;
+    }
+    fclose(f);
+    for (auto it = g_noshow.begin(); it != g_noshow.end();)  // a line that added nothing leaves no empty entry
+        it = it->second.empty() ? g_noshow.erase(it) : std::next(it);
+}
+void noshow_save()
+{
+    const auto tmp = g_dir / L"modmee_noshow.tmp", file = g_dir / L"modmee_noshow.txt";
+    FILE* f = _wfopen(tmp.c_str(), L"wb");
+    if (!f)
+        return;
+    fprintf(f, "# Modmee: pieces of a look the game does not show on Lucia (the look's model, the piece, 0 her body / 1 the editor's copy).\n");
+    fprintf(f, "# Rebuilt by itself if deleted.\n");
+    for (const auto& [k, v] : g_noshow)
+        for (uint32_t h : v)
+            fprintf(f, "%016llx %08x %d\n", static_cast<unsigned long long>(k.first), h, k.second);
+    if (fclose(f) == 0)
+        MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+// Before her look is compared: the pieces known not to show are not missed; one that is on her now is forgotten.
+void noshow_seed(uint64_t model, int body, const std::vector<Item>& now)
+{
+    if (!g_noshow_loaded)
+        noshow_load();
+    const auto it = g_noshow.find({model, body});
+    if (!model || it == g_noshow.end())
+        return;
+    auto& v = it->second;
+    const size_t was = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [&](uint32_t h) { return contains(now, h); }), v.end());
+    for (uint32_t h : v)
+        g_nostick.insert(h);
+    if (v.size() != was) {
+        logf("look: %zu of the pieces that did not show on %s do now - no longer left out", was - v.size(), body ? "her copy" : "her");
+        if (v.empty())
+            g_noshow.erase(it);
+        noshow_save();
+    }
+}
+// Three tries did not put them on her: kept for this look.
+void noshow_note(uint64_t model, int body, const std::vector<Item>& missing)
+{
+    if (!model)
+        return;
+    if (!g_noshow_loaded)
+        noshow_load();
+    size_t added = 0;
+    for (const auto& m : missing) {
+        if (!noshow_ok(m.h))
+            continue;
+        auto& v = g_noshow[{model, body}];
+        if (v.size() < 48 && std::find(v.begin(), v.end(), m.h) == v.end())
+            v.push_back(m.h), ++added;
+    }
+    if (added) {
+        logf("look: %zu pieces of this look do not show on %s - kept in modmee_noshow.txt, she is not dressed again for them", added, body ? "her copy" : "her");
+        noshow_save();
+    }
+}
+
+// Converged: every wanted look/extra item is worn and none of the dropped Lucia items is.
+// keeper: her look machine's own check. While her own wardrobe stays, clothing is the wardrobe's business - also a piece
+// that is in none of the tables (the game's own word for it: ol_clothing, as want_from_plain goes by) - and so is a piece
+// of her wardrobe set, which wear_ui.inc puts on and takes off (Jason's look machine leaves those out the same way),
+// and whatever else she wears in a kind that set picks (what the game shows for the pick: wd_main_set_kind).
+// 12-10: on the editor's copy the look machine dressed her again after every piece picked in the wardrobe.
+bool converged(const std::vector<Item>& now, const std::vector<Item>& want, std::vector<Item>* missing = nullptr, std::vector<Item>* extra = nullptr,
+               bool keeper = false)
+{
+    const bool own = !src_clothes();
+    const auto cloth = [&](uint32_t h) { return own && is_wearable(h); };                                                     // clothing the tables know
+    const auto cloth2 = [&](uint32_t h) { return own && keeper && !src_default() && !is_wearable(h) && ol_clothing(h); };  // the game's own word
     bool ok = true;
     for (const auto& w : want)
-        if (!contains(now, w.h) && (!is_wearable(w.h) || src_clothes()) && !g_nostick.count(w.h)) {
+        if (!contains(now, w.h) && !cloth(w.h) && !cloth2(w.h) && !g_nostick.count(w.h) && !(keeper && wd_main_set_piece(w.h, PERSCHAR_LUCIA))) {
             ok = false;
             if (missing) missing->push_back(w);
         }
-    for (const auto& n : now)
-        if (!contains(want, n.h) && (!is_wearable(n.h) || src_clothes()) && !g_stuck.count(n.h)) {
+    for (const auto& n : now)  // (a piece the settings take off her, or one of the look used before, still counts: it is dressed off)
+        if (!contains(want, n.h) && !cloth(n.h) && !(cloth2(n.h) && !g_cfg.remove.count(n.h) && !is_old(n.h)) && !g_stuck.count(n.h) &&
+            !(keeper && wd_main_set_kind(n.h, PERSCHAR_LUCIA))) {
             ok = false;
             if (extra) extra->push_back(n);
         }
@@ -3350,6 +3458,7 @@ void menu_shutdown()
 #include "skin.inc"
 #include "dressgate.inc"
 #include "bodyswap.inc"
+#include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
     // dressgate.inc: the tick holds the dress gate's lock while it runs - the gate never reads the mod's state while a
@@ -3362,6 +3471,7 @@ void VISE_CALL on_tick(void*, double dt)
     if (dt > 0 && dt < 5)
         g_now += dt;
     prog_note();
+    vn::tick();  // vn.inc: ViceNet, when it runs in the same game
     if (g_subj.on) {
         g_subj.tick = in_owner_script(g_subj.owner);
         if (g_subj.tick)
@@ -3515,6 +3625,7 @@ void VISE_CALL on_tick(void*, double dt)
         logf("character played now %08x%s", who, who == PERSCHAR_LUCIA ? " (Lucia)" : "");
         last_who = who;
     }
+    cc_who_sync();  // creator.inc: this character's own sliders, size and wardrobe set, before anything below uses them
     const bool is_lucia = g_cfg.player_model ? model == g_cfg.player_model : (who == g_cfg.character || model == g_lucia_model);
 
     // request-mode apply finishing
@@ -4150,7 +4261,10 @@ void VISE_CALL on_tick(void*, double dt)
         }
     }
     std::vector<Item> missing, extra;
-    if (!converged(now, want, &missing, &extra)) {
+    const uint64_t look_model = g_src_active ? g_src_active : g_cfg.src_model;
+    const int look_body = g_subj.on ? 1 : 0;  // her own body, or the editor's copy of her
+    noshow_seed(look_model, look_body, now);  // what this look never shows on her is not missed (modmee_noshow.txt)
+    if (!converged(now, want, &missing, &extra, true)) {
         const std::string d = dump(want);
         if (d != g_last_want_dump) {
             logf("Lucia now: %s", dump(now).c_str());
@@ -4172,6 +4286,8 @@ void VISE_CALL on_tick(void*, double dt)
             }
             for (const auto& e : extra)
                 g_stuck.insert(e.h);
+            if (!head)  // (with the head missing the look is not on her at all: nothing is learnt from that)
+                noshow_note(look_model, look_body, missing);  // the ones of no known kind: not tried again for this look, in any start
             const double gap = std::min(30.0, 5.0 * static_cast<double>(1 << std::min(head_rounds, 3)));
             logf("3 tries did not stick; giving up on: missing %s| stays on %s%s", dump(missing).c_str(), dump(extra).c_str(),
                  head ? (" - the head is not given up on: again in " + std::to_string(static_cast<int>(gap)) + " s").c_str() : "");

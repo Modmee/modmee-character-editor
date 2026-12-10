@@ -377,6 +377,17 @@ always agree.
   fights, shops and the game's wardrobe, missions and story cutscenes on the other body. While your own body has the controls (a few seconds after the weapon wheel or the
   editor, or in a vehicle until you get out), it shows the look on your own body. Shops and the game's wardrobe
   may dress the other body in your character's clothes. `body_swap=0` switches it off again.
+- Fixed in 0.25.2: a crash a few seconds after a save loaded, or after the played character changed, while face
+  sliders were set (the face was written into a head the game had already unloaded: the mod now waits 8 s and
+  finds the head again); body and clothes twitching in the F5 editor (a look was put on again and again for
+  pieces the game does not show on that body: those are now remembered in `modmee_noshow.txt`, and pieces picked
+  on the wardrobe pages are left to the wardrobe); and, after the editor's Lucia | Jason switch, one moment in
+  which a character took the other one's sliders and wardrobe.
+- New in 0.25.2, for players who also run ViceNet (AI people): the mod can tell ViceNet which people are its own
+  (the editor's stand-in, the hidden body of a body swap) and ask it to rest its keys while the F5 editor is open.
+  This needs a ViceNet build that has an interface for other mods, which ViceNet's releases do not have yet; until
+  then nothing changes, and typing an `n` in the editor's search box can start ViceNet's push-to-talk. The log
+  says which case applies ("ViceNet runs in this game ...").
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character
