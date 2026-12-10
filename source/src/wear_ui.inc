@@ -576,6 +576,85 @@ WearSet wd_without(const WearSet& w, const WdSkip& s)
             ++it;
     return o;
 }
+// 12-10 (owner: "when i click none for beard it keeps switching between two outfits" - "it switches between removing my
+// outer layer and putting it back on"): two picked pieces the game cannot show together (his T-shirt and a long-sleeve top
+// filed under bras) - after each put-on one of them was left out, but every change of the set (a beard, Surprise me) cleared
+// that and asked for both again, and the game showed the other one each time. A left-out piece stays left out through a
+// change that does not touch its own area: clothing pieces while the clothing picks are the same, a hair or body piece
+// while its own kind is the same.
+void wd_skip_keep(WdSkip& s, const WearSet& was_set, const WearSet& now_set)
+{
+    if (s.skip.empty())
+        return;
+    const auto same_kind = [&](int k) {
+        const auto a = was_set.kinds.find(k), b = now_set.kinds.find(k);
+        const bool ka = a != was_set.kinds.end(), kb = b != now_set.kinds.end();
+        if (ka != kb || (ka && !(a->second == b->second)))
+            return false;
+        const auto c = was_set.was.find(k), d = now_set.was.find(k);
+        const bool wa = c != was_set.was.end(), wb = d != now_set.was.end();
+        return wa == wb && (!wa || c->second == d->second);
+    };
+    bool cloth_same = true;
+    for (int k = 0; k < static_cast<int>(std::size(wd::CATS)) && cloth_same; ++k)
+        if (wd::CATS[k].group == 0)
+            cloth_same = same_kind(k);
+    s.skip.erase(std::remove_if(s.skip.begin(), s.skip.end(),
+                                [&](uint32_t h) {
+                                    const wd::Piece* p = wd_find(h);
+                                    if (!p || p->cat >= std::size(wd::CATS))
+                                        return true;
+                                    return wd::CATS[p->cat].group == 0 ? !cloth_same : !same_kind(p->cat);
+                                }),
+                 s.skip.end());
+}
+// The body area a clothing kind covers (bits: 1 upper body, 2 legs, 4 feet, 8 head); 0 for the rest.
+int wd_area(int k)
+{
+    if ((k >= 0 && k <= 7) || k == 28)
+        return 1;
+    if (k == 8 || k == 9)
+        return 1 | 2;
+    if (k >= 10 && k <= 14)
+        return 2;
+    if (k == 15 || k == 16)
+        return 4;
+    if (k >= 17 && k <= 19)
+        return 8;
+    return 0;
+}
+// Pieces the game swaps with each other: left out pieces of the set not on the body now while another left-out piece of
+// the same area is on it (each has been the one left out in turn, with the same clothing picks). Asked for together, the
+// game shows one or the other at every put-on; the one on now stays and the other is no longer asked for (a piece that
+// shows but is never read back never has such a partner, so it is still asked for).
+WdSkip wd_swapped(const WdSkip& s, const std::vector<Item>& cur)
+{
+    WdSkip out;
+    for (uint32_t x : s.skip) {
+        const wd::Piece* px = wd_find(x);
+        if (!px || contains(cur, x) || wd_area(px->cat) == 0)
+            continue;
+        for (uint32_t y : s.skip) {
+            const wd::Piece* py = wd_find(y);
+            if (y != x && py && contains(cur, y) && (wd_area(py->cat) & wd_area(px->cat))) {
+                out.skip.push_back(x);
+                break;
+            }
+        }
+    }
+    return out;
+}
+// the set with the swapped pieces taken out of their kinds; the kind stays picked (empty: taken off), so the look's own
+// piece of that kind does not come back in their place and swap with the one on
+WearSet wd_without_swapped(const WearSet& w, const WdSkip& s)
+{
+    if (s.skip.empty())
+        return w;
+    WearSet o = w;
+    for (auto& [k, v] : o.kinds)
+        v.erase(std::remove_if(v.begin(), v.end(), [&](const Item& x) { return s.has(x.h); }), v.end());
+    return o;
+}
 bool wd_satisfied_but(const std::vector<Item>& cur, const WearSet& w, bool bare, const WdSkip& s) { return wd_satisfied(cur, wd_without(w, s), bare); }
 std::string wd_names(const std::vector<uint32_t>& hs)
 {
@@ -603,6 +682,7 @@ int g_wd_copy_tries = 0;           // the same pieces put on again because the c
 WdSkip g_wd_copy_skip;             // pieces of the set the copy does not show: no longer missing, until the next change
 bool g_wd_copy_check = false;      // the last put-on went through: what is missing next does not show
 uint32_t g_wd_copy_skip_gen = 0, g_wd_copy_skip_who = 0;  // the set and the character the left-out pieces were noted for
+WearSet g_wd_copy_skip_set;  // the set at that time (wd_skip_keep: a change elsewhere keeps them left out)
 bool g_wd_copy_left_due = false;       // the set changed: clothing it left on the copy comes off with the next put-on (wd_cross_left)
 std::vector<uint32_t> g_wd_copy_kept;  // such pieces that stayed on through a put-on: the game's own on this copy
 bool wd_copy_asking() { return g_wd_copy.st == 1; }
@@ -679,9 +759,19 @@ void wd_copy_tick(CcDoll& d)
         // A new copy of the same character with the same set: the pieces the last copy did not show are not missed on
         // this one either (12-10: every opening of the editor dressed the copy once more for "Blonde Balayage").
         const uint32_t skip_who = g_pe.on ? g_pe.who ^ 0x80000000u : d.who;
-        if (g_wd_copy_skip_gen != g_wd_gen || g_wd_copy_skip_who != skip_who)
+        if (g_wd_copy_skip_who != skip_who)
             g_wd_copy_skip.clear();
+        else if (g_wd_copy_skip_gen != g_wd_gen) {
+            const size_t before = g_wd_copy_skip.skip.size();
+            wd_skip_keep(g_wd_copy_skip, g_wd_copy_skip_set, wd_cur());
+            static size_t said = 0;
+            if (g_wd_copy_skip.skip.size() != said && !g_wd_copy_skip.skip.empty())
+                logf("wardrobe: the set changed elsewhere - %zu of %zu pieces the copy of %s does not show stay left out", g_wd_copy_skip.skip.size(), before,
+                     wd_who().c_str());
+            said = g_wd_copy_skip.skip.size();
+        }
         g_wd_copy_skip_gen = g_wd_gen, g_wd_copy_skip_who = skip_who;
+        g_wd_copy_skip_set = wd_cur();
     }
     else if (g_wd_copy_check) {  // just put on: a piece of the set not on the copy now does not show on it
         g_wd_copy_check = false;
@@ -692,7 +782,8 @@ void wd_copy_tick(CcDoll& d)
     std::vector<Item> want;
     if (g_pe.on) {
         g_wd_seen = cur;
-        want = wd_merge(g_pe.look ? g_pe.look_items : npc_own(), w, false);
+        const WdSkip sw = wd_swapped(g_wd_copy_skip, cur);
+        want = wd_merge(g_pe.look ? g_pe.look_items : npc_own(), wd_without_swapped(w, sw), false);
         bool missing = false;  // the game dropped a piece of the set
         for (const auto& [k, v] : w.kinds)
             for (const auto& x : v)
@@ -705,7 +796,13 @@ void wd_copy_tick(CcDoll& d)
         const auto base = rec ? d.look_items : wd_main_base(d.who, cur);
         const bool bare = wd_bare_for(d.who);
         const WearSet we = gt_main_set(d.who);  // as it goes on in the world: a kind the game made a new choice in gives way
-        want = wd_merge(base, we, bare);
+        const WdSkip sw = wd_swapped(g_wd_copy_skip, cur);
+        want = wd_merge(base, wd_without_swapped(we, sw), bare);
+        static std::vector<uint32_t> sw_said;
+        if (!sw.skip.empty() && sw.skip != sw_said)
+            logf("wardrobe: the game shows only one of two picked pieces on the copy of %s and swapped them at every put-on - %s (not on now) "
+                 "no longer asked for until the clothing changes", wd_who().c_str(), wd_names(sw.skip).c_str());
+        sw_said = sw.skip;
         g_wd_seen = rec ? want : base;  // (his look machine's and her look's lists come with the set laid over them already)
         // a look of the other sex: what the change of the set left on the copy comes off (wd_cross_left)
         auto left = g_wd_copy_left_due ? wd_cross_left(!bare && (rec || wd_cross_look(d.who)), cur, want, w, g_wd_copy_kept) : std::vector<uint32_t>{};
