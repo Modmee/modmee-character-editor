@@ -2031,7 +2031,13 @@ struct CcSnap {
     std::map<int, std::vector<Item>> wkinds;
     uint32_t wowner = 0;
     bool wcross = false;
+    // shop-ui (12-10): whose look was worn (cc_look_now). Put back by Undo/Redo only for a step that changed it
+    // ("Surprise me: everything" picks a new person; before, its Undo kept that person on)
+    int look = -2;
+    bool look_ok = false;
 };
+int cc_look_now();            // (below)
+void cc_pick_person(int k);   // (below)
 bool su_undo_wd_take(std::map<int, std::vector<Item>>& kinds, uint32_t& owner, bool& cross);  // (below, with the try-on)
 void su_undo_wd_put(const std::map<int, std::vector<Item>>& kinds, uint32_t owner, bool cross);
 CcSnap cc_snap_take()
@@ -2045,6 +2051,7 @@ CcSnap cc_snap_take()
     s.jg.assign(g_jg_v, g_jg_v + JG_N);
     s.cf.assign(g_cf_v, g_cf_v + CF_N);
     s.wd = su_undo_wd_take(s.wkinds, s.wowner, s.wcross);
+    s.look = cc_look_now();
     return s;
 }
 CcSnap cc_snap_base()  // nothing changed: the base look
@@ -2073,6 +2080,10 @@ void cc_snap_put(const CcSnap& s, bool save)
     g_cf_dirty = true;
     if (s.wd)
         su_undo_wd_put(s.wkinds, s.wowner, s.wcross);
+    if (s.look_ok && s.look >= -1 && s.look != cc_look_now()) {  // the person of that step on again (-1: the character's own look)
+        logf("creator: undo/redo - the look goes back to %s", s.look >= 0 && s.look < static_cast<int>(g_people.size()) ? g_people[s.look].second.c_str() : "the character's own");
+        cc_pick_person(s.look);
+    }
     g_cc_retry_all = true;
     if (save)
         cc_touch();
@@ -2081,16 +2092,19 @@ std::vector<CcSnap> g_cc_undo, g_cc_redo;
 int g_cc_undo_key = 0;
 double g_cc_undo_at = -1e9;
 // before a change: what is there now can come back with Undo. One drag of one slider is one step.
-void cc_mark(int key)
+bool cc_mark(int key)  // true: a new step was made (not merged into the last one)
 {
+    bool made = false;
     if (key != g_cc_undo_key || g_now - g_cc_undo_at > 1.0) {
         g_cc_undo.push_back(cc_snap_take());
         if (g_cc_undo.size() > 60)
             g_cc_undo.erase(g_cc_undo.begin());
         g_cc_redo.clear();
+        made = true;
     }
     g_cc_undo_key = key;
     g_cc_undo_at = g_now;
+    return made;
 }
 void su_surprise_cancel();  // (with "Surprise me", below)
 void cc_undo(bool redo)
@@ -2103,6 +2117,7 @@ void cc_undo(bool redo)
         return;
     }
     to.push_back(cc_snap_take());
+    to.back().look_ok = from.back().look_ok;  // (a step that changed the person: Redo/Undo of it changes it again)
     const size_t had = g_cc_over.size();
     cc_snap_put(from.back(), true);
     from.pop_back();
@@ -6419,12 +6434,14 @@ bool su_surprise_page(int page)
         // a body left without them).
         const int full = su_chance(sex == 1 ? 0.25f : 0.06f) ? su_pick_kind({{8, 3.f}, {9, 1.f}, {29, 1.f}}) : -1;
         const uint32_t fp = full >= 0 ? su_rand_piece(full) : 0;
-        const int top = su_chance(0.7f) ? 0 : 1, over = su_chance(0.4f) ? su_pick_kind({{2, 1.f}, {3, 1.f}, {4, 1.5f}, {5, 0.3f}}) : -1;
+        // (the top kind by weight among those with pieces for this body: a kind with none for it must not end the pick)
+        const int top = su_pick_kind({{0, 0.7f}, {1, 0.3f}}), over = su_chance(0.4f) ? su_pick_kind({{2, 1.f}, {3, 1.f}, {4, 1.5f}, {5, 0.3f}}) : -1;
         const int bot = sex == 1 ? su_pick_kind({{10, 1.8f}, {11, 1.2f}, {12, 1.f}}) : su_pick_kind({{10, 1.5f}, {11, 1.f}});
-        const uint32_t tp = fp ? 0 : su_rand_piece(top), op = fp || over < 0 ? 0 : su_rand_piece(over), bp = fp || bot < 0 ? 0 : su_rand_piece(bot);
+        const uint32_t tp = fp || top < 0 ? 0 : su_rand_piece(top), op = fp || over < 0 ? 0 : su_rand_piece(over), bp = fp || bot < 0 ? 0 : su_rand_piece(bot);
         const uint32_t sp = su_rand_piece(15);
         if (!fp && (!tp || !bp)) {
-            g_cc_note = "The wardrobe is still being read: try again in a few seconds.";
+            g_cc_note = top < 0 || bot < 0 ? "No top or bottom for this body was found, so the clothes were left as they are."
+                                           : "The wardrobe is still being read: try again in a few seconds.";
             return false;
         }
         for (int k : {0, 1, 2, 3, 4, 5, 8, 9, 29, 10, 11, 12, 14})
@@ -6533,7 +6550,8 @@ void su_surprise_all()
         return;
     }
     su_prev_back("surprise");
-    cc_mark(-10);
+    if (cc_mark(-10))
+        g_cc_undo.back().look_ok = true;  // this step can change the person: Undo puts the one before back on
     const size_t undo_n = g_cc_undo.size();  // the face and the body below mark their own steps: one Undo takes all of it back
     cc_head_pick_end();
     int want = -9;
@@ -6671,7 +6689,7 @@ void su_outfit_new()
             std::vector<Item> v;
             for (const auto& i : wd_worn_in(g_wd_seen, k))
                 if (const wd::Piece* p = wd_piece_of_item(i.h); p && p->cat == k && !wd_item_in(v, p->h))
-                    v.push_back(Item{p->h, WD_BASE});
+                    v.push_back(Item{p->h, p->h == i.h && i.v ? i.v : WD_BASE});  // worn in another variant (e.g. shoes 1e2f0834): kept as worn
             if (!v.empty())
                 o.kinds[k] = std::move(v);
         }

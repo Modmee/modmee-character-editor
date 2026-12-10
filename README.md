@@ -423,7 +423,7 @@ always agree.
   character the game built without it is built again within a second. If a tone still stops at the waist for
   you, add your `modmee.log` to the issue.
 - New in 0.26.0: "Surprise me" and the Outfits page are the newest parts of the editor and have had the least
-  testing. Makeup and nails are listed on a man's body too, where the game does not show them. Hair can sink
+  testing. Makeup and nails are listed on a man's body too (the page says so), where the game may not show them. Hair can sink
   into the shoulders or clothes, or float off them, on a body made much larger or smaller than the game's own
   (being looked into).
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are

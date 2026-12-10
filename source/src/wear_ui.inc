@@ -156,6 +156,8 @@ void wd_build(CcView& v, int page)
         cc_row(v, 4, "The game has nothing of this for " + who + "'s body.");
         return;
     }
+    if (page == 1 && wd_body_sex() == 2)  // shop-ui (12-10): said, not hidden - the owner may still want to try one
+        cc_row(v, 4, "Makeup and nails are made for women: on a man's body they may not show.");
     if (!(page == 1 && wd_body_sex() == 2)) {  // shop-ui (12-10): every page gets its "Surprise me" (makeup and nails show on no man's body)
         static const char* const what[] = {"random hair", "random makeup and nails", "random tattoos", "a random outfit", "random accessories"};
         cc_row(v, 0, "Surprise me", A_SURPRISE_WD, page, page >= 0 && page < 5 ? what[page] : "");
