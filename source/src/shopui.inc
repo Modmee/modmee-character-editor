@@ -1193,12 +1193,13 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             const char* label;
             bool lit, can;
         };
-        const Tb tbs[4] = {{0, L"\xE7C9", v.grab > 0 ? "DOTS ON" : "DOTS OFF", v.grab > 0, v.grab >= 0},
+        const Tb tbs[5] = {{0, L"\xE7C9", v.grab > 0 ? "DOTS ON" : "DOTS OFF", v.grab > 0, v.grab >= 0},
                            {1, L"\xE890", "HOLD: BEFORE", v.cmp, v.can_cmp},
                            {2, L"\xE7A6", "REDO", false, v.can_redo},
-                           {3, L"\xE7A7", "UNDO", false, v.can_undo}};
+                           {3, L"\xE7A7", "UNDO", false, v.can_undo},
+                           {4, L"\xE8B1", "SURPRISE ME", false, v.can_surprise}};  // 12-10: a whole random character (Shuffle icon)
         for (const Tb& t : tbs) {
-            if (t.i == 0 && v.grab < 0)
+            if ((t.i == 0 && v.grab < 0) || (t.i == 4 && !v.can_surprise))
                 continue;
             const float bw = su_width(SF_SUBTAB, t.label) + 44 * s;
             tx -= bw;

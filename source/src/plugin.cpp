@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.26.0-test3"
+#define CORE_VERSION "0.26.3-test1"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -1256,6 +1256,9 @@ constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
 bool src_default() { return g_cfg.src_model == DEFAULT_SOURCE_MODEL; }
 int wd_sex_of_model(uint64_t m);  // wear_ui.inc: the people list's person of that model - 1 a woman, 2 a man, 0 not known
 void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body the edited character shows now
+uint32_t wd_slot(uint32_t h);                                                         // wear.inc: the place a piece of the game's takes on a body (0: not known)
+std::vector<uint32_t> wd_places(uint32_t h);                                          // wear.inc: ... all of them (a kit: those of its parts)
+bool wd_share_place(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b);  // wear.inc
 // The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
 // body), as with source_clothes; her own are kept for the way back (g_src_cloth).
 bool src_cross()
@@ -1549,14 +1552,23 @@ void ask_for_src()
     if (coll_valid(g_hold))
         internal_request(g_hold);
 }
+// (12-10) Looked for again ten times a second for the first 3 s (once a second before: at every switch to Lucia the
+// game's scripts start over, the request for the person's model goes with them, and Lucia's own look showed for a whole
+// second or two although the model was back at once - "back in memory after 1.0s" 21 times of 21 in the log).
+bool src_lost_fresh() { return g_lost_at >= 0 && g_now - g_lost_at < 3.0; }
 void src_gone(const char* why)
 {
-    if (g_lost_at < 0) {
+    static double asked = -100;
+    const bool first = g_lost_at < 0;
+    if (first) {
         g_lost_at = g_now;
         logf("the person's look left memory (%s) - asking for it again; no half looks meanwhile", why);
     }
-    ask_for_src();
-    g_keep_next = g_now + 1.0;
+    if (first || g_now - asked >= 0.5) {
+        asked = g_now;
+        ask_for_src();
+    }
+    g_keep_next = g_now + (src_lost_fresh() ? 0.1 : 1.0);
 }
 void keep_src()
 {
@@ -1568,7 +1580,7 @@ void keep_src()
         return;
     }
     if (g_lost_at >= 0) {
-        logf("the person's look is back in memory after %.1fs", g_now - g_lost_at);
+        logf("the person's look is back in memory after %.2fs", g_now - g_lost_at);
         g_lost_at = -1;
         // whatever "did not stick" while she was gone may stick now
         g_nostick.clear();
@@ -1578,13 +1590,17 @@ void keep_src()
         ++g_back_gen;  // cutscene copies get fresh tries too
     }
 }
-// Puts the items in; returns how many of the person's items the game refused (0 = all in).
-int insert_items(uint32_t c, const std::vector<Item>& items, int* refused_all, std::string* ref)
+// Puts the items in; returns how many of the person's items the game refused (0 = all in). bad_h: the refused pieces
+// (a put-on with a wardrobe set in it that must go on whole tells wd_extra_refused of each, wear.inc).
+void wd_extra_refused(uint32_t h);
+int insert_items(uint32_t c, const std::vector<Item>& items, int* refused_all, std::string* ref, std::vector<uint32_t>* bad_h = nullptr)
 {
     int refused = 0, all = 0;
     for (const auto& i : items)
         if (!coll_insert(c, i.h, i.v)) {
             ++all;
+            if (bad_h)
+                bad_h->push_back(i.h);
             if (contains(g_src_items, i.h))
                 ++refused;
             if (ref) {
@@ -2754,7 +2770,7 @@ void dress_copies(vise::NativeHandle player)
             ccs.tries = 0;
     }
     if (g_now >= next_scan) {
-        next_scan = g_now + 0.5;
+        next_scan = g_now + 0.25;
         found.clear();
         for (uint64_t m : g_copy_models)
             for (auto& pg : peds_of_model(m, player))
@@ -3629,6 +3645,8 @@ void menu_shutdown()
 #include "creator.inc"
 #include "skin.inc"
 #include "dressgate.inc"
+inline void hh_tick() {}
+inline void hh_shutdown() {}
 #include "bodyswap.inc"
 #include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
@@ -3728,6 +3746,7 @@ void VISE_CALL on_tick(void*, double dt)
     }
 
     gt_tick();       // the dress gate: the game's own outfits for the played one get the look and the set first
+    hh_tick();       // hair collides with the played character's own size (hairhit.inc)
     gt_test_tick();  // its test put-ons ("gate test ...")
     if (bs_hold) {
         cc_tick();  // the editor's keys (the story body takes the controls back first) and the people of the world; its parts for the played one hold still
@@ -3767,6 +3786,17 @@ void VISE_CALL on_tick(void*, double dt)
         const uintptr_t hp = player_ptr();
         if (hp && hp == g_frame_ped)
             frame_apply(hp);
+    }
+    // (12-10) Copies of Lucia - a cutscene's, a mirror's, her own body while Jason is played - are looked at four times a
+    // second between the rounds as well (once a round before: a new copy showed her own head for a second or two, and
+    // its look, asked for in one round, went on in the next)
+    if (g_cfg.enabled && g_stage == Stage::Ready && g_now < g_next && !coll_valid(g_pending)) {
+        static double next_copies = 0;
+        if (g_now >= next_copies) {
+            next_copies = g_now + 0.25;
+            if (const auto cp = player_ped(); cp.valid())
+                dress_copies(cp);
+        }
     }
     if (g_now < g_next && !coll_valid(g_pending))
         return;
@@ -4168,6 +4198,8 @@ void VISE_CALL on_tick(void*, double dt)
     // ---- Ready
     g_next = g_now + g_cfg.period;
     keep_src();
+    if (src_lost_fresh())
+        g_next = std::min(g_next, g_now + 0.1);  // the person's model just left memory: back within a tenth of a second or two
     if (g_cfg.enabled)
         dress_copies(ped);  // cutscene / NPC copies of Lucia, also while playing Jason
     if (!is_lucia) {
@@ -4484,9 +4516,13 @@ void VISE_CALL on_tick(void*, double dt)
                 g_next = g_now + gap, ++head_rounds;
             return;
         }
+        if (!g_subj.on && gt_handles(want)) {  // dressgate.inc: this very outfit is the gate's, its files loading - it goes on from there
+            g_next = g_now + 0.1;
+            return;
+        }
         dress(ped, want, "swap");
         if (g_dress_waited) {
-            g_next = g_now + 1.0;
+            g_next = g_now + (src_lost_fresh() ? 0.1 : 1.0);
             return;
         }
         ++g_fail_streak;
@@ -4596,6 +4632,7 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 extern "C" __declspec(dllexport) void core_shutdown()
 {
     gt_shutdown();  // first: no game thread may be in the dress gate's callback when this DLL goes
+    hh_shutdown();  // nor in the hair hook's
     sk_shutdown();  // and none in our sorter callback
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();

@@ -601,6 +601,7 @@ struct CcView {
     int grab = -1;  // "Drag on the body": -1 not in this build, 0 off, 1 on
     int busy = 0;   // a look is being taken or put on: 1..8, the lit dot of the spinner; 0 none
     bool can_undo = false, can_redo = false, cmp = false;
+    bool can_surprise = false;  // shop-ui (12-10): the SURPRISE ME tool (a whole random character)
     uint32_t top = 0;  // counts up when the list should jump back to its top
     std::string keys;  // the line of key help for this page
     std::string npc;   // the person of the world in the editor (who 3)
@@ -1155,7 +1156,7 @@ LRESULT CALLBACK cc_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 SetCapture(h);
                 cc_ev(16);
             } else
-                cc_ev(hb == 0 ? 7 : hb == 2 ? 15 : 14);
+                cc_ev(hb == 0 ? 7 : hb == 2 ? 15 : hb == 4 ? 25 : 14);  // (4: SURPRISE ME)
         } else if (close)
             cc_ev(5);
         else if (tab >= 0)
@@ -1495,7 +1496,9 @@ enum CcAct {
     A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK, A_PE_SKIN,  // a person of the world in the editor: sliders, Save, Reset, their look
     A_WD_KIND, A_WD_PIECE, A_WD_NONE, A_WD_OWN, A_WD_RESET, A_WD_ALL, A_WD_JUMP,  // the wardrobe pages (wear_ui.inc)
     A_PE_SLOT, A_PE_SLOT_NEW,
-    A_SETTING  // shop-ui: a row of the Settings page (the trainer menu's pages in the editor)  // a person of the world: a saved character put on them, they saved as a character
+    A_SETTING,  // shop-ui: a row of the Settings page (the trainer menu's pages in the editor)  // a person of the world: a saved character put on them, they saved as a character
+    A_SURPRISE_WD, A_SURPRISE_PART, A_SURPRISE_ALL,  // shop-ui (12-10): "Surprise me" on a wardrobe page, a body part page, the whole character
+    A_OUTFIT, A_OUTFIT_NEW  // shop-ui (12-10): a saved outfit put on, the outfit worn now saved
 };
 struct CcState {
     bool open = false, loaded = false, cmp = false;
@@ -1822,13 +1825,37 @@ CcPadHit cc_pad_tick(bool front)
     h.lb = hit(cpad::LB, false);
     h.rb = hit(cpad::RB, false);
     h.r3 = hit(cpad::R3, false);
+    auto dzf = [](float f, float d) {
+        f = std::clamp(f, -1.f, 1.f);
+        return std::fabs(f) < d ? 0.f : (f - std::copysign(d, f)) / (1.f - d);
+    };
     if (g_cpad.xs.load() == 1) {
-        auto dz = [](int v) {
-            const float f = std::clamp(v / 32767.f, -1.f, 1.f), d = 0.25f;
-            return std::fabs(f) < d ? 0.f : (f - std::copysign(d, f)) / (1.f - d);
+        h.turn = dzf(g_cpad.rx.load() / 32767.f, 0.25f) * static_cast<float>(dt);
+        h.zoom = dzf(g_cpad.ry.load() / 32767.f, 0.25f) * static_cast<float>(dt);
+    } else if (pg && g_cpad.seen) {
+        // owner 12-10: "right stick isnt properly adjust the viewport" - a DualSense (or any pad that is not an Xbox one) has
+        // no XInput slot, and the trainer page carries buttons only: its stick is read the way the game reads it, from the
+        // game's own right-stick axes (PAD::GET_CONTROL_NORMAL, group 0). The game gets the stick too (it always did: only
+        // the D-pad, A, B, LB and RB are kept from it). Only once a pad button was seen in this run: Larp turns a captured
+        // mouse into the right stick in its mouse-and-keyboard mode, and the mouse belongs to the panel here.
+        auto axis = [](uint32_t action) {
+            vise::NativeCall nc{};
+            nc.push_i32(0);
+            nc.push_u32(action);
+            const float v = call(0xACD84A9C13C36472ULL, nc) ? nc.return_f32() : 0.f;  // GET_CONTROL_NORMAL
+            return std::isfinite(v) ? v : 0.f;
         };
-        h.turn = dz(g_cpad.rx.load()) * static_cast<float>(dt);
-        h.zoom = dz(g_cpad.ry.load()) * static_cast<float>(dt);
+        float x = axis(0xA6B769E9u), y = axis(0x27A5EBC0u);  // input_script_right_axis_x / _y
+        if (x == 0 && y == 0)
+            x = axis(0xA987235Fu), y = axis(0xD2047988u);  // input_look_lr / input_look_ud
+        static bool told = false;
+        if (!told && (std::fabs(x) > 0.3f || std::fabs(y) > 0.3f)) {
+            told = true;
+            logf("pad: the right stick comes from the game's own input (no XInput pad): x %.2f y %.2f", x, y);
+        }
+        // the game's up is -1 (as its look axis); XInput's up is +1, which is what zoom expects
+        h.turn = dzf(x, 0.15f) * static_cast<float>(dt);
+        h.zoom = dzf(-y, 0.15f) * static_cast<float>(dt);
     }
     if (h.up || h.dn || h.lf || h.rt || h.a || h.b || h.lb || h.rb || h.r3 || h.turn != 0 || h.zoom != 0)
         g_cpad.used = g_now;
@@ -2004,7 +2031,13 @@ struct CcSnap {
     std::map<int, std::vector<Item>> wkinds;
     uint32_t wowner = 0;
     bool wcross = false;
+    // shop-ui (12-10): whose look was worn (cc_look_now). Put back by Undo/Redo only for a step that changed it
+    // ("Surprise me: everything" picks a new person; before, its Undo kept that person on)
+    int look = -2;
+    bool look_ok = false;
 };
+int cc_look_now();            // (below)
+void cc_pick_person(int k);   // (below)
 bool su_undo_wd_take(std::map<int, std::vector<Item>>& kinds, uint32_t& owner, bool& cross);  // (below, with the try-on)
 void su_undo_wd_put(const std::map<int, std::vector<Item>>& kinds, uint32_t owner, bool cross);
 CcSnap cc_snap_take()
@@ -2018,6 +2051,7 @@ CcSnap cc_snap_take()
     s.jg.assign(g_jg_v, g_jg_v + JG_N);
     s.cf.assign(g_cf_v, g_cf_v + CF_N);
     s.wd = su_undo_wd_take(s.wkinds, s.wowner, s.wcross);
+    s.look = cc_look_now();
     return s;
 }
 CcSnap cc_snap_base()  // nothing changed: the base look
@@ -2046,6 +2080,10 @@ void cc_snap_put(const CcSnap& s, bool save)
     g_cf_dirty = true;
     if (s.wd)
         su_undo_wd_put(s.wkinds, s.wowner, s.wcross);
+    if (s.look_ok && s.look >= -1 && s.look != cc_look_now()) {  // the person of that step on again (-1: the character's own look)
+        logf("creator: undo/redo - the look goes back to %s", s.look >= 0 && s.look < static_cast<int>(g_people.size()) ? g_people[s.look].second.c_str() : "the character's own");
+        cc_pick_person(s.look);
+    }
     g_cc_retry_all = true;
     if (save)
         cc_touch();
@@ -2054,19 +2092,24 @@ std::vector<CcSnap> g_cc_undo, g_cc_redo;
 int g_cc_undo_key = 0;
 double g_cc_undo_at = -1e9;
 // before a change: what is there now can come back with Undo. One drag of one slider is one step.
-void cc_mark(int key)
+bool cc_mark(int key)  // true: a new step was made (not merged into the last one)
 {
+    bool made = false;
     if (key != g_cc_undo_key || g_now - g_cc_undo_at > 1.0) {
         g_cc_undo.push_back(cc_snap_take());
         if (g_cc_undo.size() > 60)
             g_cc_undo.erase(g_cc_undo.begin());
         g_cc_redo.clear();
+        made = true;
     }
     g_cc_undo_key = key;
     g_cc_undo_at = g_now;
+    return made;
 }
+void su_surprise_cancel();  // (with "Surprise me", below)
 void cc_undo(bool redo)
 {
+    su_surprise_cancel();  // a whole random character's clothes still to come are not picked after an Undo
     auto& from = redo ? g_cc_redo : g_cc_undo;
     auto& to = redo ? g_cc_undo : g_cc_redo;
     if (from.empty()) {
@@ -2074,6 +2117,7 @@ void cc_undo(bool redo)
         return;
     }
     to.push_back(cc_snap_take());
+    to.back().look_ok = from.back().look_ok;  // (a step that changed the person: Redo/Undo of it changes it again)
     const size_t had = g_cc_over.size();
     cc_snap_put(from.back(), true);
     from.pop_back();
@@ -2144,6 +2188,7 @@ struct PeSession {
 } g_pe;
 extern bool g_npc_browse;
 constexpr int P_SETTINGS = -20;  // shop-ui: everything of the trainer menu (F4) as rows of the editor
+constexpr int P_OUTFITS = -21;   // shop-ui (12-10): saved outfits (the Clothes and Jewellery pages' picks, one file each)
 std::vector<int> cc_pages()
 {
     std::vector<int> p{P_PEOPLE};
@@ -2154,6 +2199,7 @@ std::vector<int> cc_pages()
         p.push_back(P_SAVED);  // saved characters, put on this person
         for (int i = 0; i < WD_NPAGES; ++i)
             p.push_back(P_WD - i);
+        p.push_back(P_OUTFITS);
         p.push_back(P_BODY);
         int unnamed = -1;
         for (int i = 0; i < static_cast<int>(g_cc_groups.size()); ++i)
@@ -2169,6 +2215,7 @@ std::vector<int> cc_pages()
         p.push_back(P_FACE);
     for (int i = 0; i < WD_NPAGES; ++i)
         p.push_back(P_WD - i);
+    p.push_back(P_OUTFITS);
     p.push_back(P_BODY);
     int unnamed = -1;
     for (int i = 0; i < static_cast<int>(g_cc_groups.size()); ++i)
@@ -2206,7 +2253,8 @@ const PTag* cc_tag(const std::string& model)
             return &t;
     return nullptr;
 }
-// 1 woman, 2 man, 0 not known: from the head part name, else from the list made by first name (people_tags.inc)
+// 1 woman, 2 man, 0 not known: from the head part name, else from the list made by first name (people_tags.inc),
+// else from the game's own way of naming its unnamed people: ..._f_NN a woman, ..._m_NN a man
 int cc_sex(const std::string& model, const PTag* t)
 {
     if (t)
@@ -2214,6 +2262,9 @@ int cc_sex(const std::string& model, const PTag* t)
     for (const auto& n : PEOPLE_SEX_BY_NAME)
         if (model == n.name)
             return n.sex;
+    const size_t n = model.size();
+    if (n > 5 && model[n - 5] == '_' && model[n - 3] == '_' && isdigit(static_cast<unsigned char>(model[n - 2])) && isdigit(static_cast<unsigned char>(model[n - 1])))
+        return model[n - 4] == 'f' ? 1 : model[n - 4] == 'm' ? 2 : 0;
     return 0;
 }
 std::string cc_person_tags(int i)
@@ -4265,6 +4316,7 @@ void npc_world_tick()
             keep[e.look] = g_now;
         }
         const int hs = e.look && !peds.empty() ? hold_outfit(e.look) : 2;  // the look's person with their outfit, in memory while they are about
+        const int hw = !peds.empty() && !e.wear.empty() ? wd_hold_set(e.wear) : 2;  // and the owners of people's own pieces in their set
         const bool dress = !e.look_items.empty() || !e.wear.empty();
         for (const auto& [p, h] : peds) {
             if (!p || p == doll || p == mine || p == g_doll_leaving || (g_subj.on && p == g_subj.ptr) || cc_doll_is(h))
@@ -4348,7 +4400,7 @@ void npc_world_tick()
                         coll_release(sn.pending);
                         sn.pending = 0xFFFFFFFF;
                     }
-                } else if (g_now >= sn.next && g_now >= sn.quiet_until && g_now - sn.gate_at > 1.5 && (e.look_items.empty() || hs > 0)) {
+                } else if (g_now >= sn.next && g_now >= sn.quiet_until && g_now - sn.gate_at > 1.5 && (e.look_items.empty() || hs > 0) && hw > 0) {
                     sn.next = g_now + 1.0;
                     const auto worn = capture(h);
                     // pieces not known yet as clothes or the body's own (the look still to be split, an outfit not seen
@@ -4401,7 +4453,11 @@ void npc_world_tick()
                             ++sn.tries;
                             int bad = 0;
                             std::string ref;
-                            insert_items(c, want, &bad, &ref);
+                            std::vector<uint32_t> bad_h;
+                            insert_items(c, want, &bad, &ref, &bad_h);
+                            if (!e.wear.empty())
+                                for (uint32_t bh : bad_h)
+                                    wd_extra_refused(bh);  // a person's own piece of their set: left out for a while (wd_merge in pg_want)
                             if (bad > 0 && (!e.look_items.empty() ? hs < 2 : true)) {  // never a half look: again in 2 s
                                 coll_release(c);
                                 sn.next = g_now + 2.0;
@@ -6187,7 +6243,7 @@ void cc_row(CcView& v, int kind, const std::string& text, int act = A_NONE, int 
 // option row (kind 7: "Label\x1fA|B|C", value = which is set, like a row of choices), an action is a button. A choice goes
 // the same way as the menu's own (its queue: the command runs, it is kept in the menu's own file, the menu shows it).
 std::string cc_flags(int n, int on);
-bool su_row_deletable(const CcRow& r) { return r.act == A_SLOT; }
+bool su_row_deletable(const CcRow& r) { return r.act == A_SLOT || r.act == A_OUTFIT; }  // a saved character, a saved outfit
 std::vector<std::string> su_chips_of(const CcRow& r)
 {
     if (r.kind == 7) {
@@ -6269,6 +6325,463 @@ std::string cc_flags(int n, int on)
     return s;
 }
 #include "wear_ui.inc"
+// ---- shop-ui (12-10): "Surprise me" on every page, and saved outfits. Owner: "can we have a 'Surprise me' for each
+// category including a complete everything 'Surprise me' that is absolutely random character" / "can we save custom
+// outfits?". A random pick goes through the set as a pick on the page does (wd_note_was, gt_note_pick), so the keeper,
+// Undo and the character file treat it as the owner's own pick.
+void cc_random_body();
+void cc_random_face();
+int su_rand_i(size_t n) { return n ? static_cast<int>(std::min<size_t>(n - 1, static_cast<size_t>(cc_rand(0.f, 1.f) * static_cast<float>(n)))) : 0; }
+bool su_chance(float p) { return cc_rand(0.f, 1.f) < p; }
+// kind k's pieces for the body in the editor: its own sex only, whatever "Show pieces" says (the other sex's may not show)
+std::vector<uint16_t> su_rand_pool(int k)
+{
+    std::vector<uint16_t> out;
+    const int sex = wd_body_sex();
+    for (uint16_t i : wd_kind_list(k))
+        if (wd_fits(wd::PIECES[i], sex) && wd_usable(wd::PIECES[i]))
+            out.push_back(i);
+    return out;
+}
+// kind k of the set becomes v (empty: taken off), as a pick on the page makes it
+void su_put(WearSet& w, int k, std::vector<Item> v)
+{
+    if (k < 0 || k >= WD_N || (v.empty() && !wd_can_none(k)))
+        return;
+    if (!w.has(k))
+        wd_note_was(w, k);
+    if (!g_pe.on)
+        gt_note_pick(w, k, g_cc_who);
+    w.kinds[k] = std::move(v);
+}
+// one random piece of kind k (0: nothing of it for this body)
+uint32_t su_rand_piece(int k)
+{
+    const auto pool = su_rand_pool(k);
+    return pool.empty() ? 0 : wd::PIECES[pool[su_rand_i(pool.size())]].h;
+}
+bool su_put_one(WearSet& w, int k)
+{
+    const uint32_t h = su_rand_piece(k);
+    if (h)
+        su_put(w, k, {Item{h, WD_BASE}});
+    return h != 0;
+}
+// up to n random pieces of a kind that holds several, never two in one place
+void su_put_some(WearSet& w, int k, int n)
+{
+    const auto pool = su_rand_pool(k);
+    std::vector<Item> v;
+    for (int t = 0; t < n * 8 && static_cast<int>(v.size()) < n && !pool.empty(); ++t) {
+        const wd::Piece& p = wd::PIECES[pool[su_rand_i(pool.size())]];
+        if (wd_item_in(v, p.h))
+            continue;
+        const auto pl = wd_places(p.h);
+        if (!pl.empty() && std::any_of(v.begin(), v.end(), [&](const Item& x) { return wd_share_place(wd_places(x.h), pl); }))
+            continue;
+        v.push_back(Item{p.h, WD_BASE});
+    }
+    su_put(w, k, std::move(v));
+}
+void su_maybe_some(WearSet& w, int k, float p, int n)  // with chance p some pieces, else none
+{
+    if (su_chance(p))
+        su_put_some(w, k, n);
+    else
+        su_put(w, k, {});
+}
+// one of the kinds by weight, among those with pieces for this body (-1: none has any)
+int su_pick_kind(std::initializer_list<std::pair<int, float>> ks)
+{
+    float sum = 0;
+    for (const auto& [k, wt] : ks)
+        if (!su_rand_pool(k).empty())
+            sum += wt;
+    float r = cc_rand(0.f, sum);
+    for (const auto& [k, wt] : ks)
+        if (!su_rand_pool(k).empty() && (r -= wt) <= 0)
+            return k;
+    return -1;
+}
+// everything of wardrobe page `page` (wear.inc WD_PAGES) at random, on the set of the body shown now. False: nothing
+// changed (said in g_cc_note).
+bool su_surprise_page(int page)
+{
+    WearSet& w = wd_cur();
+    const int sex = wd_body_sex();
+    switch (page) {
+    case 0:  // hair and beard
+        su_put_one(w, 31);
+        su_put_one(w, 32);
+        su_put_one(w, 35);
+        if (sex != 1) {  // a man's: the beard, its colour, chest hair (a woman's body has none of them)
+            if (su_chance(0.25f))
+                su_put(w, 33, {});
+            else
+                su_put_one(w, 33);
+            su_put_one(w, 34);
+            if (su_chance(0.5f))
+                su_put_one(w, 41);
+            else
+                su_put(w, 41, {});
+        }
+        return true;
+    case 1:  // makeup and nails: made for a woman's face and hands - a man's body shows none of them (12-10 log)
+        if (sex == 2) {
+            g_cc_note = "Makeup and nails do not show on a man's body, so nothing was changed.";
+            return false;
+        }
+        su_maybe_some(w, 36, 0.75f, 1 + su_rand_i(2));
+        su_maybe_some(w, 37, 0.65f, 1);
+        return true;
+    case 2:  // tattoos
+        su_maybe_some(w, 38, 0.85f, 2 + su_rand_i(5));
+        return true;
+    case 3: {  // clothes: a whole outfit - one top (and sometimes a layer over it) with pants, shorts or a skirt, or one
+               // piece for the whole body; shoes. Underwear, swimwear, socks, gloves, bags and armour stay as they are.
+        // Chosen first, put on after: a top or a bottom that cannot be found leaves the clothes as they were (never
+        // a body left without them).
+        const int full = su_chance(sex == 1 ? 0.25f : 0.06f) ? su_pick_kind({{8, 3.f}, {9, 1.f}, {29, 1.f}}) : -1;
+        const uint32_t fp = full >= 0 ? su_rand_piece(full) : 0;
+        // (the top kind by weight among those with pieces for this body: a kind with none for it must not end the pick)
+        const int top = su_pick_kind({{0, 0.7f}, {1, 0.3f}}), over = su_chance(0.4f) ? su_pick_kind({{2, 1.f}, {3, 1.f}, {4, 1.5f}, {5, 0.3f}}) : -1;
+        const int bot = sex == 1 ? su_pick_kind({{10, 1.8f}, {11, 1.2f}, {12, 1.f}}) : su_pick_kind({{10, 1.5f}, {11, 1.f}});
+        const uint32_t tp = fp || top < 0 ? 0 : su_rand_piece(top), op = fp || over < 0 ? 0 : su_rand_piece(over), bp = fp || bot < 0 ? 0 : su_rand_piece(bot);
+        const uint32_t sp = su_rand_piece(15);
+        if (!fp && (!tp || !bp)) {
+            g_cc_note = top < 0 || bot < 0 ? "No top or bottom for this body was found, so the clothes were left as they are."
+                                           : "The wardrobe is still being read: try again in a few seconds.";
+            return false;
+        }
+        for (int k : {0, 1, 2, 3, 4, 5, 8, 9, 29, 10, 11, 12, 14})
+            su_put(w, k, {});
+        if (fp)
+            su_put(w, full, {Item{fp, WD_BASE}});
+        else {
+            su_put(w, top, {Item{tp, WD_BASE}});
+            if (op)
+                su_put(w, over, {Item{op, WD_BASE}});
+            su_put(w, bot, {Item{bp, WD_BASE}});
+        }
+        if (sp)
+            su_put(w, 15, {Item{sp, WD_BASE}});
+        return true;
+    }
+    case 4: {  // jewellery and accessories: now and then a hat or glasses, some jewellery; never a helmet
+        const bool hat = su_chance(0.35f);
+        if (hat)
+            su_put_one(w, 17);
+        else
+            su_put(w, 17, {});
+        su_put(w, 18, {});
+        if (!hat && su_chance(0.04f))
+            su_put_one(w, 19);
+        else
+            su_put(w, 19, {});
+        if (su_chance(0.35f))
+            su_put_one(w, 20);
+        else
+            su_put(w, 20, {});
+        if (!hat && su_chance(0.08f))
+            su_put_one(w, 21);
+        else
+            su_put(w, 21, {});
+        su_maybe_some(w, 22, 0.4f, 1);
+        su_maybe_some(w, 23, 0.45f, 1);
+        su_maybe_some(w, 24, 0.25f, 1);
+        su_maybe_some(w, 25, 0.25f, 1 + su_rand_i(2));
+        su_maybe_some(w, 39, sex == 1 ? 0.5f : 0.3f, 1 + su_rand_i(2));
+        if (su_chance(0.05f))
+            su_put_one(w, 40);
+        else
+            su_put(w, 40, {});
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+void su_surprise_wd(int page)
+{
+    if (page < 0 || page >= WD_NPAGES)
+        return;
+    su_prev_back("surprise");
+    if (!su_surprise_page(page))
+        return;
+    static const char* const what[] = {"hair", "makeup and nails", "set of tattoos", "outfit", "set of accessories"};
+    wd_changed(std::string("Surprise: a random ") + (page < 5 ? what[page] : "pick") + " (again for another; Undo goes back).");
+    logf("creator: surprise me - %s", WD_PAGES[page].tab);
+}
+// a body part page: every slider of it at random (most near the middle, a few far out)
+void su_surprise_part()
+{
+    if (g_cc.page < 0 || g_cc.page >= static_cast<int>(g_cc_groups.size()) || g_pe.on)
+        return;
+    cc_mark(-9);
+    int n = 0;
+    for (const CcCtl* c : cc_page_ctls()) {
+        const float r = (cc_rand(-1.f, 1.f) + cc_rand(-1.f, 1.f)) * 0.5f;
+        if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id) {
+            float lo = 0, hi = 0;
+            cg_pair_range(p->m, p->l, lo, hi);
+            const float want = std::round((r < 0 ? -r * lo : r * hi) * 0.6f * 100.f) / 100.f;
+            cg_pair_add(p->m, p->l, want - cg_pair(p->m, p->l), false);
+        } else {
+            g_cc_over[c->id] = std::clamp(std::round((cc_base_of(c->id) + r * 0.5f) * 100.f) / 100.f, CC_MIN_CTL, CC_MAX_CTL);
+            g_cc_retry.insert(c->id);
+        }
+        ++n;
+    }
+    cc_touch();
+    const std::string& g = g_cc_groups[g_cc.page];
+    g_cc_note = "Surprise: " + std::to_string(n) + " random sliders on " + (g == CC_UNNAMED ? std::string("More sliders") : g) + " (again for another; Undo goes back).";
+    logf("creator: surprise me - %d sliders of '%s'", n, g.c_str());
+}
+// The whole character: someone's look (anyone the People page's filters show), a random face, body, size, skin tone and
+// every wardrobe page. A new look takes a second or more to come: the clothes wait for it (su_surprise_tick), so they
+// are picked for the body that look has.
+struct SuSurprise {
+    bool on = false;
+    double at = 0, ready = 0;
+    int want = -9;
+    uint32_t who = 0;
+} g_su_surp;
+void su_surprise_clothes()
+{
+    for (int pg = 0; pg < WD_NPAGES; ++pg)
+        if (!(pg == 1 && wd_body_sex() == 2))
+            su_surprise_page(pg);
+}
+void su_surprise_all()
+{
+    if (g_pe.on) {
+        g_cc_note = "For a person of the world, use 'Surprise me' on each page.";
+        return;
+    }
+    su_prev_back("surprise");
+    if (cc_mark(-10))
+        g_cc_undo.back().look_ok = true;  // this step can change the person: Undo puts the one before back on
+    const size_t undo_n = g_cc_undo.size();  // the face and the body below mark their own steps: one Undo takes all of it back
+    cc_head_pick_end();
+    int want = -9;
+    if (!(cc_other() && g_cc_who != PERSCHAR_JASON)) {
+        const auto ppl = cc_face_people();
+        if (!ppl.empty())
+            want = ppl[su_rand_i(ppl.size())];
+    }
+    const bool new_look = want >= 0 && want != cc_look_now();
+    if (new_look)
+        cc_pick_person(want);
+    cc_random_face();
+    cc_random_body();
+    while (g_cc_undo.size() > undo_n)
+        g_cc_undo.pop_back();
+    g_cc_undo_key = -10;
+    const float lo = cc_other() ? std::max(cc_size_base(), CC_MIN_SIZE) : CC_MIN_SIZE;  // (never below the adults' floor)
+    g_cc_size = su_chance(0.5f) ? std::round(cc_rand(lo, lo + (CC_MAX_SIZE - lo) * 0.6f) * 1000.f) / 1000.f : 0.f;
+    g_cc_skin = su_chance(0.4f) ? 5 * static_cast<int>(std::lround(cc_rand(-8.f, 8.f))) : 0;
+    cc_touch();
+    const std::string name = want >= 0 ? g_people[want].second : std::string("this look");
+    logf("creator: surprise me - the whole character: look %s, size %.3f, skin tone %d %%", name.c_str(), g_cc_size, g_cc_skin);
+    if (new_look) {
+        g_su_surp = {true, g_now, 0, want, g_cc_who};
+        g_cc_note = "Surprise: taking the look of " + name + " - random clothes follow when it is on.";
+        return;
+    }
+    g_su_surp.on = false;
+    su_surprise_clothes();
+    wd_changed("Surprise: " + name + " with a random face, body and clothes (again for another; Undo goes back).");
+}
+void su_surprise_cancel() { g_su_surp.on = false; }
+void su_surprise_tick()
+{
+    SuSurprise& s = g_su_surp;
+    if (!s.on)
+        return;
+    if (g_cc_who != s.who || g_pe.on) {
+        s.on = false;
+        logf("creator: surprise me - the clothes were not picked (another character is in the editor)");
+        return;
+    }
+    const bool busy = ol_busy() || (g_who_played != 0x072B3FF4u && g_cfg.enabled && (g_bc_want.load() != -1 || g_stage == Stage::WaitModel || g_stage == Stage::BuildSrc));
+    if (busy || cc_look_now() != s.want) {
+        s.ready = 0;
+        if (g_now - s.at > 25) {
+            s.on = false;
+            g_cc_note = "Surprise: the look did not come in 25 s, so the clothes were left as they are.";
+            logf("creator: surprise me - the look did not come in 25 s; clothes not picked");
+        }
+        return;
+    }
+    if (s.ready == 0) {
+        s.ready = g_now;
+        return;
+    }
+    if (g_now - s.ready < 0.5)  // (the wardrobe set for that body is in place: wd_sex_sync runs every tick)
+        return;
+    s.on = false;
+    wd_sex_sync();
+    su_prev_back("surprise");
+    su_surprise_clothes();
+    wd_changed("Surprise: " + g_people[s.want].second + " with a random face, body and clothes (again for another; Undo goes back).");
+    logf("creator: surprise me - random clothes for %s's look", g_people[s.want].second.c_str());
+}
+
+// ---- Saved outfits: the Clothes and the Jewellery and accessories pages as worn now, one small file each
+// (modmee_saved\outfit_<n>.txt). They go on any body of the same sex: Lucia, Jason, a look of either, a person of the world.
+constexpr int SU_OUTFIT_PAGES[] = {3, 4};  // WD_PAGES: Clothes, Jewellery and accessories
+struct SuOutfit {
+    int n = 0, sex = 0, pieces = 0;
+    std::string label;
+};
+std::vector<SuOutfit> g_su_outfits;
+double g_su_outfits_at = -1e9;
+std::filesystem::path su_outfit_file(int n)
+{
+    wchar_t fn[40];
+    swprintf(fn, 40, L"outfit_%d.txt", n);
+    return g_dir / L"modmee_saved" / fn;
+}
+bool su_outfit_kind(int k)
+{
+    for (int pg : SU_OUTFIT_PAGES)
+        for (int x : WD_PAGES[pg].kinds)
+            if (x == k)
+                return true;
+    return false;
+}
+bool su_outfit_read(int n, WearSet& o, int& sex, std::string& label)
+{
+    FILE* f = _wfopen(su_outfit_file(n).c_str(), L"rb");
+    if (!f)
+        return false;
+    char line[4096];
+    sex = 0;
+    label.clear();
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "sex ", 4))
+            sex = atoi(line + 4);
+        else if (!strncmp(line, "name ", 5))
+            label = trim(line + 5);
+        else
+            wd_read_line(line, o);
+    }
+    fclose(f);
+    return true;
+}
+void su_outfits_scan()
+{
+    g_su_outfits.clear();
+    g_su_outfits_at = g_now;
+    for (int n = 1; n <= 60; ++n) {
+        WearSet o;
+        SuOutfit s;
+        s.n = n;
+        if (!su_outfit_read(n, o, s.sex, s.label))
+            continue;
+        for (const auto& [k, v] : o.kinds)
+            s.pieces += static_cast<int>(v.size());
+        g_su_outfits.push_back(s);
+    }
+}
+void su_outfit_new()
+{
+    // what the outfit pages show now: a kind picked as it is picked, the others as worn (their catalog pieces)
+    const WearSet& w = wd_cur();
+    WearSet o;
+    for (int pg : SU_OUTFIT_PAGES)
+        for (int k : WD_PAGES[pg].kinds) {
+            if (w.has(k)) {
+                o.kinds[k] = w.kinds.at(k);
+                continue;
+            }
+            std::vector<Item> v;
+            for (const auto& i : wd_worn_in(g_wd_seen, k))
+                if (const wd::Piece* p = wd_piece_of_item(i.h); p && p->cat == k && !wd_item_in(v, p->h))
+                    v.push_back(Item{p->h, p->h == i.h && i.v ? i.v : WD_BASE});  // worn in another variant (e.g. shoes 1e2f0834): kept as worn
+            if (!v.empty())
+                o.kinds[k] = std::move(v);
+        }
+    int pieces = 0;
+    for (const auto& [k, v] : o.kinds)
+        pieces += static_cast<int>(v.size());
+    if (!pieces) {
+        g_cc_note = "Nothing to save yet: pick clothes on the Clothes page first.";
+        return;
+    }
+    std::string label;  // its main pieces, for the list
+    for (int k : {8, 9, 29, 7, 0, 1, 2, 3, 4, 10, 11, 12, 15}) {
+        const auto it = o.kinds.find(k);
+        if (it == o.kinds.end() || it->second.empty() || std::count(label.begin(), label.end(), ',') >= 2)
+            continue;
+        if (const wd::Piece* p = wd_find(it->second[0].h))
+            label += (label.empty() ? "" : ", ") + wd_label(*p);
+        else if (const WdExtra* x = wd_extra(it->second[0].h))
+            label += (label.empty() ? "" : ", ") + x->label;
+    }
+    if (label.empty())
+        label = std::to_string(pieces) + " pieces";
+    std::error_code ec;
+    std::filesystem::create_directories(g_dir / L"modmee_saved", ec);
+    int n = 1;
+    while (n <= 60 && std::filesystem::exists(su_outfit_file(n), ec))
+        ++n;
+    if (n > 60) {
+        g_cc_note = "All 60 outfit places are taken: remove one first (select it, press Delete).";
+        return;
+    }
+    FILE* f = _wfopen(su_outfit_file(n).c_str(), L"wb");
+    if (!f) {
+        g_cc_note = "The outfit could not be saved (modmee_saved is not writable).";
+        return;
+    }
+    fprintf(f, "modmee outfit\nsex %d\nname %s\n", wd_body_sex(), label.c_str());
+    wd_write(f, o);
+    fclose(f);
+    su_outfits_scan();
+    g_cc_note = "Saved as outfit " + std::to_string(n) + ": " + label + ".";
+    logf("creator: outfit %d saved (%d pieces, body %d): %s", n, pieces, wd_body_sex(), label.c_str());
+}
+void su_outfit_load(int n)
+{
+    WearSet o;
+    int sex = 0;
+    std::string label;
+    if (!su_outfit_read(n, o, sex, label))
+        return;
+    const int body = wd_body_sex();
+    if (sex && body && sex != body) {
+        g_cc_note = "Outfit " + std::to_string(n) + " was made for a " + (sex == 1 ? "woman's" : "man's") + " body, so it does not go on this one.";
+        return;
+    }
+    su_prev_back("outfit");
+    WearSet& w = wd_cur();
+    for (int pg : SU_OUTFIT_PAGES)
+        for (int k : WD_PAGES[pg].kinds) {
+            const auto it = o.kinds.find(k);
+            if (it != o.kinds.end())
+                su_put(w, k, it->second);
+            else
+                w.kinds.erase(k);  // not in the outfit: the character's own again
+        }
+    wd_changed("Outfit " + std::to_string(n) + " is on: " + label + ".");
+    logf("creator: outfit %d put on (%s)", n, label.c_str());
+}
+void su_outfit_del(int n)
+{
+    std::error_code ec;
+    const std::filesystem::path f = su_outfit_file(n), bin = f.parent_path() / L"removed";
+    std::filesystem::create_directories(bin, ec);
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    wchar_t stamp[40];
+    swprintf(stamp, 40, L"%04u%02u%02u-%02u%02u%02u-", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    ec.clear();
+    std::filesystem::rename(f, bin / (std::wstring(stamp) + f.filename().wstring()), ec);
+    g_cc_note = !ec ? "Outfit " + std::to_string(n) + " removed (a copy is kept in modmee_saved\\removed)." : "Outfit " + std::to_string(n) + " could not be removed.";
+    logf("creator: outfit %d %s", n, !ec ? "moved to modmee_saved\\removed" : ec.message().c_str());
+    su_outfits_scan();
+}
 // The first page is one of two different lists: who to edit (a person of the world comes into the editor), or whose
 // look the played character gets. They are named and headed differently, and what was typed in one is not in the other.
 bool cc_people_edit()
@@ -6350,7 +6863,9 @@ void cc_build(CcView& v)
         } else if (pg == P_EXTRA) {
             name = std::to_string(++step) + "  Fit, naked and motion";
             ch = g_jg_v[0] > 0 || g_jg_v[1] > 0 || cf_any() || un_manual_on();
-        } else if (pg == P_SAVED)
+        } else if (pg == P_OUTFITS)
+            name = std::to_string(++step) + "  Outfits";
+        else if (pg == P_SAVED)
             name = std::to_string(++step) + "  Saved characters";
         else if (pg == P_SETTINGS)
             name = std::to_string(++step) + "  Settings";
@@ -6440,8 +6955,10 @@ void cc_build(CcView& v)
                 cc_row(v, 0, "Experimental - head from another person", A_HEADFROM, 0, "click, then pick a person");
         }
         cc_row(v, 6, "The nearest person", A_NEAREST, 0, "stand within 4 m of them");
+        if (!(cc_other() && g_cc_who != PERSCHAR_JASON))  // shop-ui (12-10): a whole random character
+            cc_row(v, 6, "Surprise me: everything", A_SURPRISE_ALL, 0, "look, face, body, clothes");
         if (ppl.size() > 1)
-            cc_row(v, 6, "Surprise me", A_RANDOM_PERSON, 0, "any of the " + std::to_string(ppl.size()) + " below");  // shop-ui: short enough not to be cut
+            cc_row(v, 6, "Surprise me: just the look", A_RANDOM_PERSON, 0, "any of the " + std::to_string(ppl.size()) + " below");  // shop-ui: short enough not to be cut
         snprintf(b, sizeof b, "%zu %s%s", ppl.size(), ppl.size() == 1 ? "person" : "people", hv_on() ? ("   -   " + hv_status()).c_str() : "");
         cc_row(v, 2, b);
         for (int i : ppl)
@@ -6521,6 +7038,28 @@ void cc_build(CcView& v)
         }
     } else if (cc_is_wd(g_cc.page)) {
         wd_build(v, cc_wd_index(g_cc.page));
+    } else if (g_cc.page == P_OUTFITS) {  // shop-ui (12-10): saved outfits
+        v.keys = "Up/Down choose   Enter: put that outfit on   Delete: remove it   PgUp/PgDn page   Ctrl+Z undo   Esc or F5 close";
+        if (g_now - g_su_outfits_at > 3.0)
+            su_outfits_scan();
+        const int body = wd_body_sex();
+        cc_row(v, 2, "OUTFITS - " + cc_upper(who));
+        cc_row(v, 4, "An outfit is what the Clothes and the Jewellery and accessories pages show: save it once, put it on again any time, on anyone with the same body (a woman's or a man's).");
+        cc_row(v, 0, "Save what " + who + " wears now as a new outfit", A_OUTFIT_NEW);
+        cc_row(v, 0, "Surprise me", A_SURPRISE_WD, 3, "a random outfit");
+        int shown = 0;
+        for (const SuOutfit& o : g_su_outfits) {
+            if (o.sex && body && o.sex != body)
+                continue;  // made for the other body
+            if (!shown++)
+                cc_row(v, 2, "Saved outfits");
+            snprintf(b, sizeof b, "%d piece%s", o.pieces, o.pieces == 1 ? "" : "s");
+            cc_row(v, 6, "Outfit " + std::to_string(o.n) + ": " + o.label, A_OUTFIT, o.n, b);
+        }
+        if (!shown)
+            cc_row(v, 4, g_su_outfits.empty() ? "No outfits saved yet. Dress " + who + " on the Clothes page, then save it here."
+                                               : "The saved outfits are all for the other body (a " + std::string(body == 1 ? "man's" : "woman's") + ").");
+        cc_row(v, 4, "An outfit is one small text file in the modmee_saved folder (outfit_<number>.txt): it can be copied and shared.");
     } else if (g_cc.page == P_EXTRA) {
         cc_row(v, 2, "Clothes fit");
         cc_row(v, 7, "Naked while adjusting\x1f" "Off|On", A_NAKED, 0, un_manual_on() ? "01" : "10", un_manual_on());  // shop-ui: an option row
@@ -6566,6 +7105,7 @@ void cc_build(CcView& v)
             cc_slots_scan();
         cc_row(v, 2, who + "'s saved characters");
         cc_row(v, 0, "Save what is on now as a new character", A_SLOT_NEW);
+        cc_row(v, 0, "Surprise me: a whole random character", A_SURPRISE_ALL, 0, "save it if you like it");
         for (const CcSlot& s : g_cc_slots) {
             if (s.changes && s.picks)
                 snprintf(b, sizeof b, "%d slider%s, %d piece%s", s.changes, s.changes == 1 ? "" : "s", s.picks, s.picks == 1 ? "" : "s");
@@ -6611,6 +7151,8 @@ void cc_build(CcView& v)
     } else {
         if (g_cc.page >= 0 && g_cc.page < static_cast<int>(g_cc_groups.size()) && g_cc_groups[g_cc.page] == CC_UNNAMED)  // shop-ui: say what this page is
             cc_row(v, 4, "Sliders the game gives no name. Each name is a guess from the parts of the body it was seen to move; what moves most comes first.");
+        if (!cross && !cc_page_ctls().empty())  // shop-ui (12-10): every page gets its "Surprise me"
+            cc_row(v, 0, "Surprise me", A_SURPRISE_PART, 0, "random sliders on this page");
         SuNames names;  // shop-ui: one name per slider on the page (pairs keep theirs; a repeated guessed name gets a number)
         bool unclear = false;
         for (const CcCtl* c : cc_page_ctls())
@@ -6656,6 +7198,7 @@ void cc_build(CcView& v)
     v.open = g_cc.open;
     v.grab = CC_GRAB && !g_pe.on && !(g_subj.on && g_subj.cross) ? (g_cg_on ? 1 : 0) : -1;  // the dots move the played character's sliders: never on a person
     v.can_undo = !g_pe.on && !g_cc_undo.empty();
+    v.can_surprise = !g_pe.on && !(cc_other() && g_cc_who != PERSCHAR_JASON);
     v.can_redo = !g_pe.on && !g_cc_redo.empty();
     v.cmp = g_cc.cmp;
     v.can_cmp = !g_pe.on && !(g_subj.on && g_subj.cross);
@@ -6759,6 +7302,7 @@ struct SuPrev {
     int sel = -1, page = 0, arg = -1;
     double rest = 0;
     std::vector<int> uncovered;  // kinds taken off while the try-on is looked at (a jacket over a tried-on top)
+    uint64_t cover_worn = 0;     // covering kinds seen worn on the copy at any try-on of this visit (bit per kind)
     bool pe_dirty = false;       // a person's "not saved yet" before the first try-on (looking is not a change)
     bool subj_changed = false;   // g_wd_changed_in_subj before the first try-on (given back = no change of the visit)
     uint32_t owner = 0;          // whose set it is: the story character (g_cc_who) or the person (g_pe.who)
@@ -6912,6 +7456,7 @@ void su_prev_tick(const CcView& v)
         g_sup.pe_dirty = g_pe.dirty;
         g_sup.owner = su_set_owner(), g_sup.cross = g_wear_cross;
         g_sup.subj_changed = g_wd_changed_in_subj;
+        g_sup.cover_worn = 0;
         g_sup.on = true;
     } else
         wd_cur() = g_sup.saved;  // one try-on at a time: the last one comes off first
@@ -6921,8 +7466,16 @@ void su_prev_tick(const CcView& v)
     std::string off;
     {  // a layer over it comes off while it is looked at
         WearSet& w = wd_cur();
+        // owner 12-10: "items like sweaters are only applying properly every 2nd choice otherwise it shows the old clothes".
+        // A kind the set leaves to the character (his own sweatshirt) was judged by what the copy wears this moment - and
+        // the copy still had it off from the try-on before, so the next one left it on and his own came back over the new
+        // top. What was seen worn at any try-on of this visit counts.
+        for (int c : su_covers(wd::PIECES[r->arg].cat))
+            if (c >= 0 && c < 64 && !wd_worn_in(g_wd_seen, c).empty())
+                g_sup.cover_worn |= 1ull << c;
         for (int c : su_covers(wd::PIECES[r->arg].cat)) {
-            const bool worn = w.has(c) ? !w.kinds.at(c).empty() : !wd_worn_in(g_wd_seen, c).empty();
+            const bool worn = w.has(c) ? !w.kinds.at(c).empty()
+                                       : (!wd_worn_in(g_wd_seen, c).empty() || (c >= 0 && c < 64 && (g_sup.cover_worn >> c) & 1));
             if (!worn || !wd_can_none(c))
                 continue;
             w.kinds[c].clear();
@@ -7010,9 +7563,9 @@ void cc_publish()
                 r.on = !w.has(r.arg);
             else if (r.act == A_WD_NONE && r.arg >= 0)
                 r.on = w.has(r.arg) && w.kinds.at(r.arg).empty();
-            else if (r.act == A_WD_PIECE && r.arg >= 0 && r.arg < static_cast<int>(std::size(wd::PIECES))) {
-                const wd::Piece& pc = wd::PIECES[r.arg];
-                r.on = w.has(pc.cat) && wd_item_in(w.kinds.at(pc.cat), pc.h);
+            else if (r.act == A_WD_PIECE && wd_arg_ok(r.arg)) {  // a catalog piece or a person's own (wear.inc)
+                const int pk = wd_arg_kind(r.arg);
+                r.on = w.has(pk) && wd_item_in(w.kinds.at(pk), wd_arg_item(r.arg).h);
             } else
                 continue;
             r.value = r.on ? "on now" : "";
@@ -7053,10 +7606,10 @@ void cc_publish()
     for (auto& r : v.rows)  // a reset waiting for its second press says so
         if (r.kind == 0 && su_conf_pending(r))
             r.value = "press again";
-        else if (r.kind == 6 && r.act == A_SLOT && su_conf_pending(r))  // and a saved character about to be removed
+        else if (r.kind == 6 && su_row_deletable(r) && su_conf_pending(r))  // and a saved character or outfit about to be removed
             r.value = "press again to remove";
     if (v.sel >= 0 && v.sel < static_cast<int>(v.rows.size()) && v.rows[v.sel].act == A_WD_PIECE && v.rows[v.sel].value != "trying on" &&
-        v.rows[v.sel].arg >= 0 && v.rows[v.sel].arg < static_cast<int>(std::size(wd::PIECES)) && wd_stack(wd::PIECES[v.rows[v.sel].arg].cat))
+        wd_arg_ok(v.rows[v.sel].arg) && wd_stack(wd_arg_kind(v.rows[v.sel].arg)))
         v.enter = v.rows[v.sel].on ? "Take off" : "Add";  // tattoos, makeup, jewellery: Enter adds or takes off, it does not replace
     if (g_cc.page == P_SETTINGS && v.sel >= 0 && v.sel < static_cast<int>(v.rows.size()) && v.rows[v.sel].act == A_SETTING) {
         const auto all = su_settings();
@@ -7317,7 +7870,7 @@ void su_sel_after_del(int at)
     if (n == 0)
         return;
     at = std::clamp(at, 0, n - 1);
-    if (t.rows[at].act == A_SLOT) {
+    if (su_row_deletable(t.rows[at])) {
         g_cc.sel = at;
         return;
     }
@@ -7332,7 +7885,7 @@ void cc_press_do(const CcRow& r, int chip);
 // page's reset) becomes one Undo step - a try-on (only looking) does not
 void cc_press(const CcRow& r, int chip)
 {
-    const bool wd = !g_pe.on && !g_cc.cmp && (r.act == A_WD_PIECE || r.act == A_WD_NONE || r.act == A_WD_OWN || r.act == A_WD_RESET);
+    const bool wd = !g_pe.on && !g_cc.cmp && (r.act == A_WD_PIECE || r.act == A_WD_NONE || r.act == A_WD_OWN || r.act == A_WD_RESET || r.act == A_SURPRISE_WD || r.act == A_OUTFIT);
     if (!wd) {
         cc_press_do(r, chip);
         return;
@@ -7456,6 +8009,21 @@ void cc_press_do(const CcRow& r, int chip)
         break;
     case A_RANDOM_BODY:
         cc_random_body();
+        break;
+    case A_SURPRISE_WD:
+        su_surprise_wd(r.arg);
+        break;
+    case A_SURPRISE_PART:
+        su_surprise_part();
+        break;
+    case A_SURPRISE_ALL:
+        su_surprise_all();
+        break;
+    case A_OUTFIT:
+        su_outfit_load(r.arg);
+        break;
+    case A_OUTFIT_NEW:
+        su_outfit_new();
         break;
     case A_RESET_BODY:
         cc_reset_body();
@@ -7837,6 +8405,7 @@ void cc_tick()
 {
     cc_who_sync();
     wd_sex_sync();  // the wardrobe set for the body the edited character shows now
+    su_surprise_tick();  // shop-ui: a whole random character's clothes, once its look is on
     if (!g_cc.loaded && (g_who_played || g_now > 8.0)) {  // wait until it is known who is played
         g_cc.loaded = true;
         g_cc_who = g_who_played;
@@ -7855,6 +8424,7 @@ void cc_tick()
         wd_kits_tick(150);   // the catalog's pieces, read once
         wd_slots_tick(400);  // the places of the game's pieces, read once
         wd_places_build();
+        wd_extra_build();  // people's own pieces, offered besides the catalog (wear_ui.inc)
     }
     npc_world_tick();
     wd_keep_tick();  // the played one wears their wardrobe set, in every look
@@ -7956,9 +8526,12 @@ void cc_tick()
                 }
             }
         } else if (e.type == 23) {  // shop-ui: "Remove" clicked on a saved character
-            if (row_ok(e.a) && now.rows[e.a].act == A_SLOT && !g_pe.on && su_slot_del_ok(now.rows[e.a])) {
+            if (row_ok(e.a) && ((now.rows[e.a].act == A_SLOT && !g_pe.on) || now.rows[e.a].act == A_OUTFIT) && su_slot_del_ok(now.rows[e.a])) {
                 const bool on_it = g_cc.sel == e.a;
-                cc_slot_del(now.rows[e.a].arg);
+                if (now.rows[e.a].act == A_OUTFIT)
+                    su_outfit_del(now.rows[e.a].arg);
+                else
+                    cc_slot_del(now.rows[e.a].arg);
                 if (on_it)
                     su_sel_after_del(e.a);
                 else if (g_cc.sel > e.a)
@@ -7968,6 +8541,9 @@ void cc_tick()
         } else if (e.type == 14 || e.type == 15) {
             if (!g_pe.on)  // the played character's undo: never while a person is in the editor
                 cc_undo(e.type == 15);
+        } else if (e.type == 25) {  // shop-ui (12-10): SURPRISE ME clicked - a whole random character
+            if (!g_pe.on && !g_cc.cmp)
+                su_surprise_all();
         } else if (e.type == 16) {
             if (!g_pe.on && !(g_subj.on && g_subj.cross))  // (the look's own body: its sliders rest, before and after look the same)
                 cc_cmp(true);
@@ -8068,9 +8644,12 @@ void cc_tick()
             su_kind_pick((std::max(now.kind, 0) + (lf ? nk - 1 : 1)) % nk);
         } else if (g_cc.sel < n && en)
             cc_press(now.rows[g_cc.sel], -1);
-        else if (g_cc.sel < n && del && now.rows[g_cc.sel].act == A_SLOT && su_slot_del_ok(now.rows[g_cc.sel])) {
+        else if (g_cc.sel < n && del && su_row_deletable(now.rows[g_cc.sel]) && su_slot_del_ok(now.rows[g_cc.sel])) {
             const int at = g_cc.sel;
-            cc_slot_del(now.rows[at].arg);
+            if (now.rows[at].act == A_OUTFIT)
+                su_outfit_del(now.rows[at].arg);
+            else
+                cc_slot_del(now.rows[at].arg);
             su_sel_after_del(at);
         }
         if (bk) {

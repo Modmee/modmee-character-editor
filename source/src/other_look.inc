@@ -38,6 +38,11 @@ struct OlState {
     uint64_t shown_model = 0;
     std::vector<uint32_t> stays;  // his own pieces still on him right after the look went on: the game keeps them (until a load)
     double stays_at = 0;          // when: after 20 s they count again (a shop or the game's wardrobe has no loading screen)
+    std::vector<uint32_t> kept;   // his own pieces the game puts on him whatever he is dressed in: not counted (until a load)
+    std::vector<uint32_t> again_own;  // the look went on again for these pieces of his own alone (how the kept ones are told)
+    int again_clash = 0;          // ... times in a row with one of them where the look has a piece of its own (kept at 3 all the same)
+    std::vector<uint32_t> clash_own;  // ... and the pieces that count is of (others back: a new count)
+    uint64_t kept_model = 0;      // ... both learnt with this person's look
     std::vector<uint32_t> flaky;  // pieces of the look the game shows and drops on its own: not counted (until a load)
     std::map<uint32_t, int> drops;  // pieces of the look gone by themselves (a second time makes them flaky)
     std::vector<uint32_t> drop_seen;  // pieces of the look off him now (counted once each time they go)
@@ -992,7 +997,10 @@ void ol_tick()
             ol_fail("no free outfit");
             return;
         }
-        insert_items(o.coll, want, &refused, &ref);
+        std::vector<uint32_t> bad_h;
+        insert_items(o.coll, want, &refused, &ref, &bad_h);
+        for (uint32_t h : bad_h)
+            wd_extra_refused(h);  // a person's own piece of his wardrobe set (laid over the look in ol_want): left out, the look goes on
         if (refused > 0) {
             ol_drop(o.coll);
             if (o.cached && g_now - o.at > 1.5) {
@@ -1117,6 +1125,12 @@ void ol_tick()
             logf("whole look: %s was picked in the editor - put on him anew", o.label.c_str());
             o.tries = 0, o.was_on = true, o.st = OlState::Find, o.t0 = o.at = g_now, o.next = 0, o.settle = 0;
             o.last_cap.clear();
+            // owner 12-10: "the clothes in the editor do not match my character after I exit". The copy wore the person's
+            // record (read before, no hidden copy); a new hidden copy of the same model is dressed by the game afresh and
+            // can bring other pieces. The record goes on him, as on the copy; only without one is the person read again.
+            o.read_only = false, o.cached = false;
+            if (ol_try_cached(o.model))
+                logf("whole look: %s - the pieces the editor showed (their record, no hidden copy)", o.label.c_str());
             return;
         }
         if (g_now < o.next || (un_manual_on() && !g_ol_bare))
@@ -1126,6 +1140,7 @@ void ol_tick()
             static uint32_t load_seen = 0;
             if (load_seen != g_load_over_gen) {
                 load_seen = g_load_over_gen, o.tries = 0, o.said_wait = false, o.stays.clear(), o.flaky.clear(), o.drops.clear(), o.drop_seen.clear();
+                o.kept.clear(), o.again_own.clear(), o.again_clash = 0, o.clash_own.clear();
                 if (o.shown_model == o.model && o.shown_best.size() > o.shown.size())
                     o.shown = o.shown_best;  // after sleep or a cut all of the look is looked for again
             }
@@ -1140,9 +1155,12 @@ void ol_tick()
         auto own_on = [&](uint32_t h) { return !ol_clothing(h) && contains(cur, h) && !contains(want0, h) && !contains(o.items, h); };
         if (!o.stays.empty() && g_now - o.stays_at > 20.0)
             o.stays.clear();
+        if (o.kept_model != o.model)  // another person's look: learnt anew
+            o.kept.clear(), o.again_own.clear(), o.again_clash = 0, o.clash_own.clear(), o.kept_model = o.model;
+        auto kept = [&](uint32_t h) { return std::find(o.kept.begin(), o.kept.end(), h) != o.kept.end(); };
         size_t back = 0;
         for (const auto& i : o.own)
-            back += own_on(i.h) && std::find(o.stays.begin(), o.stays.end(), i.h) == o.stays.end();
+            back += own_on(i.h) && !kept(i.h) && std::find(o.stays.begin(), o.stays.end(), i.h) == o.stays.end();
         auto flaky = [&](uint32_t h) { return std::find(o.flaky.begin(), o.flaky.end(), h) != o.flaky.end(); };
         // a piece of the look (none of his own body has it too)
         auto look_piece = [&](uint32_t h) { return !ol_clothing(h) && contains(o.items, h) && !contains(o.own, h); };
@@ -1157,7 +1175,9 @@ void ol_tick()
             if (!back && o.shown.size() > o.shown_best.size())
                 o.shown_best = o.shown;
         };
-        // the same pieces, but for his clothes, the flaky ones and his wardrobe set's (the keeper's: wear_ui.inc).
+        // the same pieces, but for his clothes, the flaky ones, his wardrobe set's (the keeper's: wear_ui.inc) and
+        // those of his own the game puts on him whatever he wears (kept: one coming back later than the look's fresh
+        // picture, after a re-dress by the game, was "his pieces changed" - the whole look on again each time).
         // Also every piece in a kind the set picks or takes off: what the game shows for a picked piece is not always
         // that piece (12-10, a woman's look on him in the editor: nails "90s Neutral" showed as four other pieces and
         // took the look's own nails off - "his pieces changed", and the whole look went on again with every pick: the
@@ -1166,10 +1186,10 @@ void ol_tick()
         auto same = [&](const std::vector<Item>& a, const std::vector<Item>& b) {
             std::vector<uint32_t> x, y;
             for (const auto& i : a)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h) && !kept(i.h))
                     x.push_back(i.h);
             for (const auto& i : b)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h) && !kept(i.h))
                     y.push_back(i.h);
             std::sort(x.begin(), x.end());
             std::sort(y.begin(), y.end());
@@ -1182,10 +1202,69 @@ void ol_tick()
             // not fought over: they count again after the next load, or 20 s on
             o.stays.clear(), o.stays_at = g_now;
             for (const auto& i : o.own)
-                if (own_on(i.h))
+                if (own_on(i.h) && !kept(i.h))
                     o.stays.push_back(i.h);
+            std::string which;  // (for the log: the first few)
+            for (size_t i = 0; i < o.stays.size() && i < 6; ++i) {
+                char b[16];
+                snprintf(b, sizeof b, " %08x", o.stays[i]);
+                which += b;
+            }
+            // A piece of his own that is on him right after the look went on again for it alone, with all of the look
+            // there too, is one the game puts on him whatever he is dressed in (12-10, Jason's 32270447 under the look
+            // of Zeek: "his own pieces are back on him" every 22 s, 289 times in one afternoon - each time the whole
+            // look, the person's body controls and his wardrobe set put on anew, for nothing: the piece was on again
+            // two seconds later). Not counted until the next load; a few at most - many of his own at once is the game
+            // putting his own look back (bed), and that is tried again as before.
+            // Only where the look has no piece of its own: not every piece of a look reads back off him, so "all of the
+            // look there" does not see a head or hair of the look that did not go on - one of his own in such a place
+            // is the look not on in full there, and is tried again as before (second review, finding 4). Three times
+            // in a row with the same pieces back is the game's doing all the same: kept then, and said so.
+            // A piece of the look whose place is not known (people's pieces the game has not in memory now) and that is
+            // not on him counts as one that may sit there; and the three times are counted over put-ons made for other
+            // reasons in between - only other pieces back, or none, start the count anew (third review, finding 4).
+            bool again = false;
+            if (!o.stays.empty() && o.stays.size() <= 3 && o.stays == o.again_own && !o.shown.empty() && o.shown_model == o.model) {
+                bool all = true;  // the look's own pieces he showed before are all on him
+                for (uint32_t h : o.shown)
+                    all = all && (flaky(h) || !contains(want0, h) || contains(cur, h));
+                if (all) {
+                    int clash = 0;
+                    std::string where;  // (for the log)
+                    for (uint32_t h : o.stays) {
+                        const auto pl = wd_places(h);
+                        bool taken = false;
+                        for (const auto& x : o.items) {
+                            if (taken || x.h == h || !look_piece(x.h))
+                                continue;
+                            const auto xp = wd_places(x.h);
+                            taken = xp.empty() ? !contains(cur, x.h) : wd_share_place(xp, pl);
+                        }
+                        clash += pl.empty() || taken;
+                        char b[72];
+                        snprintf(b, sizeof b, " %08x in place %08x%s", h, wd_slot(h), pl.empty() ? " (not known)" : taken ? " (the look has a piece of its own there)" : "");
+                        where += b;
+                    }
+                    again = clash > 0;
+                    if (clash && o.stays != o.clash_own)
+                        o.again_clash = 0, o.clash_own = o.stays;  // other pieces than the last count's
+                    if (clash && ++o.again_clash < 3)
+                        logf("whole look: %zu of his own pieces are on him again right after the look went on again for them alone -%s: the look is tried again (%d of 3)",
+                             o.stays.size(), where.c_str(), o.again_clash);
+                    else {
+                        o.kept.insert(o.kept.end(), o.stays.begin(), o.stays.end());
+                        logf("whole look: %zu of his own pieces are on him again right after the look went on again for them alone, with all of the look there - the game puts them on him itself: not counted until the next load:%s%s",
+                             o.stays.size(), where.c_str(), clash ? " - three times in a row" : "");
+                        o.stays.clear();
+                        again = false, o.again_clash = 0, o.clash_own.clear();  // settled: the next count is a new one
+                    }
+                }
+            }
+            if (!again && o.stays != o.clash_own)  // none of them back, or other pieces: the count starts anew
+                o.again_clash = 0, o.clash_own.clear();
+            o.again_own.clear();
             if (!o.stays.empty())
-                logf("whole look: %zu of his own pieces are still on him right after the look went on - left to the game for 20 s or until the next load", o.stays.size());
+                logf("whole look: %zu of his own pieces are still on him right after the look went on - left to the game for 20 s or until the next load:%s", o.stays.size(), which.c_str());
             learn();
             return;
         }
@@ -1293,6 +1372,13 @@ void ol_tick()
         if (o.kill)
             return;  // the last hidden copy is not deleted yet: wait for that first
         ++o.tries;
+        // put on again for pieces of his own alone (nothing of the look gone, no clothes of his): if the same pieces are
+        // on him right after, the game keeps them (see where the look is fresh)
+        o.again_own.clear();
+        if (back && gone == back)
+            for (const auto& i : o.own)
+                if (own_on(i.h) && !kept(i.h))
+                    o.again_own.push_back(i.h);
         std::string diff;  // what changed against what he showed after the look went on (not his clothes)
         {
             int n = 0;
@@ -1319,6 +1405,13 @@ void ol_tick()
         o.next = 0;
         o.settle = 0;
         o.last_cap.clear();
+        // owner 12-10 16:04 "did it just randomly add a hat to me": every close of the editor put Kenton Rees' look on
+        // again from a NEW hidden copy, which the game dresses afresh each time (57, 59, 58, 56 items) - one came with
+        // an orange beanie. The person's record goes on (their model and outfit asked for, no hidden copy), so the look
+        // stays the one he had; only a person with no record yet (or whose pieces do not load) is read again.
+        o.read_only = false, o.cached = false;
+        if (ol_try_cached(o.model))
+            logf("whole look: %s - their record goes on again (no hidden copy, the same pieces as before)", o.label.c_str());
         return;
     }
     case OlState::Cached: {

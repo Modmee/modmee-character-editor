@@ -264,6 +264,110 @@ int wd_kind_of(uint32_t h)
     default: return -1;
     }
 }
+// ---- People's own pieces (12-10: "we need all items in the game, protag and NPC"; "doesn't let me use lucia hair at
+// all"). The catalog holds the 6311 pieces the game's shops know by name. What the people of the game wear besides -
+// their hair, beards, clothes, jewellery - is in people_pieces.inc (read in the game from every adult of the people
+// list, one outfit each; heads, bodies and skin left out) and is offered in the same lists, named after the person
+// ("Vicky's hair"), with Lucia's own hair, the one piece of hers the catalog lacks. The game knows such a piece only
+// while that person's model with their outfit is in memory: asked for while a set holds one (wd_hold_set, wear_ui.inc).
+// Adults only as everywhere: the list is made from people on ADULT_MODELS, and checked again when it is built.
+#include "people_pieces.inc"
+struct WdExtra {
+    uint32_t h = 0, v = 0;
+    int kind = -1;
+    uint8_t sex = 0;     // the catalog's way: 1 men, 2 women, 0 anyone
+    uint64_t model = 0;  // whose it is
+    std::string label, low;
+};
+std::vector<WdExtra> g_wd_extra;                       // made once the places are known (wd_extra_build, wear_ui.inc)
+std::unordered_map<uint32_t, uint32_t> g_wd_extra_of;  // piece -> its entry
+std::vector<std::vector<uint32_t>> g_wd_extra_kind;    // kind -> its entries, by name
+bool g_wd_extra_done = false;
+constexpr uint32_t WD_LUCIA_HAIR = 0x02B84EE7u;  // Lucia's stock hair style
+const WdExtra* wd_extra(uint32_t h)
+{
+    const auto it = g_wd_extra_of.find(h);
+    return it == g_wd_extra_of.end() ? nullptr : &g_wd_extra[it->second];
+}
+// The game takes a put-on whole or not at all, and a person's own piece only while its owner is in memory (some not
+// even then: a piece of another outfit of theirs). One such piece must not keep the rest of a set off the body: a
+// piece the game refuses is left out of every set for a while (wd_merge), then tried again.
+// (All of this under the dress gate's lock, as every put-on of the mod's: the tick holds it, the gate takes it.)
+//
+// Only a refusal that says something about the piece counts (second review, 12-10):
+//  - of a put-on that must go on whole with a wardrobe set in it (WdPut::ask, the gate's outfits, a person's set, the
+//    whole look) - not of any put-on of the mod's (a person's own pieces given back while their model leaves memory
+//    are refused as a matter of course);
+//  - while a set holds the piece's owner (wd_hold_set asked for it in the last 30 s);
+//  - not while it is left out already (the time is not pushed on by other refusals).
+// An owner that comes into memory ends the wait of its pieces refused while it was out (a set just picked: the keeper
+// waits up to 9 s for the owner, the gate and the whole look cannot - they go on without the piece until then).
+// A piece refused again right after its wait is left out twice as long each time (1, 2, 4, 8, 16 min): one refused
+// put-on at those times, no more.
+struct WdOwner {
+    double since = 0;    // waited for since then (anew after the hold was let go)
+    double last = -100;  // a set last asked for it then
+    bool in = false;     // in memory then
+};
+std::map<uint64_t, WdOwner> g_wd_owner;  // the owners of people's own pieces in the sets, as wd_hold_set saw them (tick only)
+struct WdOff {
+    double until = 0;       // left out until then
+    bool said = false;      // told in the log for this time
+    bool owner_in = false;  // refused with its owner in memory: the owner's coming in does not end the wait
+    int n = 0;              // times in a row
+};
+std::map<uint32_t, WdOff> g_wd_extra_off;  // people's own pieces the game refused (at most one entry a piece)
+void wd_extra_refused(uint32_t h)
+{
+    const WdExtra* x = wd_extra(h);
+    if (!x)
+        return;
+    bool in = true;
+    if (x->model) {
+        const auto ow = g_wd_owner.find(x->model);
+        if (ow == g_wd_owner.end() || g_now - ow->second.last > 30.0)
+            return;  // in no set now
+        in = ow->second.in;
+    }
+    WdOff& o = g_wd_extra_off[h];
+    if (g_now < o.until)
+        return;
+    if (g_now > o.until + 120.0)
+        o.n = 0;  // it went on in between
+    o.until = g_now + 60.0 * (1 << std::min(o.n, 4));
+    ++o.n;
+    o.owner_in = in, o.said = false;
+}
+void wd_owner_in(uint64_t model)  // an owner came into memory: its pieces refused while it was out are tried again now
+{
+    for (auto& [h, o] : g_wd_extra_off) {
+        const WdExtra* x = wd_extra(h);
+        if (!o.owner_in && x && x->model == model && g_now < o.until)
+            o.until = g_now;
+    }
+}
+bool wd_extra_usable(uint32_t h)
+{
+    if (g_wd_extra_off.empty())
+        return true;
+    const auto it = g_wd_extra_off.find(h);
+    return it == g_wd_extra_off.end() || g_now >= it->second.until;
+}
+// A row of a wardrobe list names its piece by one number: a catalog piece by its index, a person's own piece by
+// WD_XARG + its entry.
+constexpr int WD_XARG = 1 << 20;
+inline bool wd_arg_extra(int a) { return a >= WD_XARG && a - WD_XARG < static_cast<int>(g_wd_extra.size()); }
+inline bool wd_arg_ok(int a) { return (a >= 0 && a < static_cast<int>(std::size(wd::PIECES))) || wd_arg_extra(a); }
+inline int wd_arg_kind(int a) { return wd_arg_extra(a) ? g_wd_extra[static_cast<size_t>(a - WD_XARG)].kind : wd::PIECES[a].cat; }
+inline Item wd_arg_item(int a)
+{
+    if (wd_arg_extra(a))
+        return Item{g_wd_extra[static_cast<size_t>(a - WD_XARG)].h, g_wd_extra[static_cast<size_t>(a - WD_XARG)].v};
+    return Item{wd::PIECES[a].h, WD_BASE};
+}
+inline const std::string& wd_arg_label(int a) { return wd_arg_extra(a) ? g_wd_extra[static_cast<size_t>(a - WD_XARG)].label : wd_label(wd::PIECES[a]); }
+// fits the body: sex 1 a woman's body, 2 a man's, 0 not known; the piece's 1 men, 2 women, 0 anyone
+inline bool wd_fits_sex(uint8_t piece_sex, int sex) { return piece_sex == 0 || sex == 0 || (sex == 2 && piece_sex == 1) || (sex == 1 && piece_sex == 2); }
 // is a worn piece in kind k (its own kind, or in one of k's places)
 bool wd_in_kind(int k, uint32_t h)
 {
@@ -298,6 +402,8 @@ struct WearSet {
         return false;
     }
 };
+int wd_hold_set(const WearSet& w);  // wear_ui.inc: the owners of people's own pieces in a set stay in memory
+bool wd_look_piece(uint32_t h);  // wear_ui.inc: a piece of the look that is on Lucia or Jason now
 bool wd_item_in(const std::vector<Item>& v, uint32_t h) { return std::any_of(v.begin(), v.end(), [&](const Item& x) { return x.h == h; }); }
 // What a body wears with the set laid over what it wears now. bare: Naked is on - no clothing goes on.
 //  - a piece of the set stays; a worn piece in the place of a piece of the set comes off
@@ -305,10 +411,60 @@ bool wd_item_in(const std::vector<Item>& v, uint32_t h) { return std::any_of(v.b
 //  - a kind of one piece (hair, a shirt): the other pieces of that kind come off
 //  - a one-piece and a top or bottom, a hat and a helmet: one or the other
 //  - a kind given back ("<who>'s own"): what they wore in it before goes on again, the catalog's pieces come off
-std::vector<Item> wd_merge(const std::vector<Item>& cur, const WearSet& w, bool bare)
+std::vector<Item> wd_merge(const std::vector<Item>& cur, const WearSet& w0, bool bare)
 {
-    if (w.empty())
+    if (w0.empty())
         return cur;
+    // people's own pieces the game refuses just now are left out - of the picked kinds and of what a kind given back
+    // puts on again; a kind left with nothing is as if not picked
+    WearSet w1;
+    const WearSet* wp = &w0;
+    if (!g_wd_extra_off.empty()) {
+        bool off = false;
+        for (const auto& [k, v] : w0.kinds)
+            for (const auto& x : v)
+                off = off || !wd_extra_usable(x.h);
+        for (const auto& [k, v] : w0.was)
+            if (!w0.has(k))
+                for (const auto& x : v)
+                    off = off || !wd_extra_usable(x.h);
+        if (off) {
+            auto out = [](const Item& x) {
+                if (wd_extra_usable(x.h))
+                    return false;
+                WdOff& o = g_wd_extra_off[x.h];
+                if (!o.said) {
+                    o.said = true;
+                    const WdExtra* e = wd_extra(x.h);
+                    logf("wardrobe: the game does not take %s (%08x) now%s - left out of the set for %.0f min, the rest goes on", e ? e->label.c_str() : "a piece", x.h,
+                         o.owner_in ? "" : " (its owner is not in memory)", std::ceil((o.until - g_now) / 60.0));
+                }
+                return true;
+            };
+            w1 = w0;
+            for (auto it = w1.kinds.begin(); it != w1.kinds.end();) {
+                auto& v = it->second;
+                const size_t n0 = v.size();
+                v.erase(std::remove_if(v.begin(), v.end(), out), v.end());
+                if (n0 && v.empty())
+                    w1.was.erase(it->first), it = w1.kinds.erase(it);
+                else
+                    ++it;
+            }
+            for (auto it = w1.was.begin(); it != w1.was.end();) {
+                auto& v = it->second;
+                const size_t n0 = v.size();
+                if (!w1.has(it->first))
+                    v.erase(std::remove_if(v.begin(), v.end(), out), v.end());
+                if (n0 && v.empty())
+                    it = w1.was.erase(it);
+                else
+                    ++it;
+            }
+            wp = &w1;
+        }
+    }
+    const WearSet& w = *wp;
     std::vector<Item> picked;
     std::vector<uint32_t> filled;  // the places the set's pieces take
     for (const auto& [k, v] : w.kinds) {
@@ -338,8 +494,10 @@ std::vector<Item> wd_merge(const std::vector<Item>& cur, const WearSet& w, bool 
             off = true;  // one piece of that kind: the set's
         if (!off && k >= 0 && ((full_on && wd_top_bottom(k)) || (tb_on && wd_full_body(k)) || (hat_on && k == 18) || (helmet_on && k == 17)))
             off = true;
-        if (!off && k >= 0 && wd_find(i.h) && !w.has(k) && w.was.count(k) && !(bare && wd_cloth(k))) {  // given back: of the catalog's
-            const auto& was = w.was.at(k);                                                              // pieces, only what was worn before
+        // given back: of the catalog's pieces and people's own, only what was worn before. Never a piece of the look
+        // that is on (people's own pieces are also what a look is made of; `was` can be from an earlier look).
+        if (!off && k >= 0 && (wd_find(i.h) || (wd_extra(i.h) && !wd_look_piece(i.h))) && !w.has(k) && w.was.count(k) && !(bare && wd_cloth(k))) {
+            const auto& was = w.was.at(k);
             off = std::none_of(was.begin(), was.end(), [&](const Item& x) { return x.h == i.h; });
         }
         if (!off)
