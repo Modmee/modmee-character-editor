@@ -107,6 +107,10 @@ std::string tb_sig(const CcView& v);
 const WearSet* tb_file_set();
 void tb_after_slot_save(int n);
 void tc_stop();
+void tb_cam_over();   // ui2 B2: the picture rack's camera over the editor's (cc_cam_tick)
+void tb_rack_tick();  // ui2 B2: the picture rack's copies (cc_tick, after the orphan loop)
+bool tb_esc();        // ui2 B2: Esc while the pictures are taken: a pause
+void tb_on_press(int act);  // ui2 B2: a row pressed (cc_press_do): a pause, not for a page / kind change under the rack
 void cc_save_to(const std::filesystem::path& file, bool slot)
 {
     const auto tmp = g_dir / L"modmee_character.tmp";
@@ -653,6 +657,7 @@ struct CcView {
     // of pictures taken (the panel looks again for the missing ones), the portraits of the one in the editor / coming in
     int tbody = 0;
     uint32_t tgen = 0, who_key = 0, load_key = 0;
+    uint32_t tlook = 0;  // ui2 B2: the look whose pictures the cards show first (thumbs.inc; 0: the body's only)
     int bake_i = 0, bake_n = 0;          // the bake (pictures of a page's pieces): picture i of n; n 0: no bake
     std::string bake_kind, bake_what;    // the kind ("Hats") and the piece being photographed now
 };
@@ -1637,7 +1642,8 @@ enum CcAct {
     A_OUTFIT, A_OUTFIT_NEW,  // shop-ui (12-10): a saved outfit put on, the outfit worn now saved
     A_HC, A_HC_ON, A_HC_TIP,  // any colour for hair and beard (haircol.inc): a slider (arg: target * 16 + which), the two switches (arg: target)
     A_ORIGINAL,  // "Back to the original Lucia / Jason" (orig.inc, issue #14)
-    A_WD_DEFAULT  // ui2: a category's Default card - Lucia's / Jason's default outfit's pieces of that kind, a person's own (cat_reset.inc)
+    A_WD_DEFAULT,  // ui2: a category's Default card - Lucia's / Jason's default outfit's pieces of that kind, a person's own (cat_reset.inc)
+    A_IX_MODE, A_IX_EXPORT, A_IX_OPEN, A_IX_FILE  // impex.inc (12-11): share characters - Enter exports / puts on, a person exported, the folder, a shared file
 };
 struct CcState {
     bool open = false, loaded = false, cmp = false;
@@ -1656,6 +1662,11 @@ struct CcKey {
 // shop-ui test seam ("panel key NAME [s]" / "panel pad NAME [s]", private build): a key or pad button held for a while
 // as if pressed, and the game counted as the window in front meanwhile, so the keyboard and pad paths can be driven
 // while the game runs in the background. Nothing sets it in the public build (no command reader there).
+struct HcKeys {  // the colour wheel moved by the arrow keys: the last move (the let-go step runs 0.8 s after it)
+    bool dirty = false;
+    double at = 0;
+    int t = 0;
+} g_hc_keys;
 struct CcFake {
     int vk = 0;
     uint32_t pad = 0;
@@ -2269,6 +2280,7 @@ bool cc_mark(int key)  // true: a new step was made (not merged into the last on
 void su_surprise_cancel();  // (with "Surprise me", below)
 void cc_undo(bool redo)
 {
+    tb_stop("undo");  // ui2 B2: an Undo pauses the pictures (the list from before the bake first)
     su_surprise_cancel();  // a whole random character's clothes still to come are not picked after an Undo
     auto& from = redo ? g_cc_redo : g_cc_undo;
     auto& to = redo ? g_cc_undo : g_cc_redo;
@@ -2840,6 +2852,13 @@ struct CvLamps {
     std::atomic<uintptr_t> fn{0}, lock{0};  // the light routine and its lock, once checked (fn 0 again after a fault)
     std::atomic<uint32_t> lit{0}, other_thread{0}, faults{0};
 } g_cvl;
+// ui2 B2 (thumbs.inc tb_cam_over): while the camera is on the picture rack, each copy gets its own key and fill lamp
+// (n copies at x/y/z: the middle of what is photographed), range and strength from g_tbt.lamp_range / lamp_k
+struct CvRack {
+    std::atomic<int> n{0};
+    std::atomic<float> x[8], y[8], z[8];
+    std::atomic<float> range{2.f}, k{1.f};
+} g_cvr;
 bool cvl_game_thread()  // a thread of the game's own: its thread slot is set (the game's lock needs one)
 {
     const uintptr_t tls = __readgsqword(0x58);
@@ -2951,8 +2970,18 @@ void cv_frame_cb(uintptr_t F)
         if (fn && lk && cvl_game_thread()) {
             const uintptr_t en = g_base + S_LOCK_ENTER.rva, lv = g_base + S_LOCK_LEAVE.rva;
             const float kh = h + 0.5f, fh = h - 0.9f;
-            if (cvl_draw(fn, lk, en, lv, t[0] + std::cos(kh) * 1.6f, t[1] + std::sin(kh) * 1.6f, t[2] + 0.7f, 255, 244, 230, 6.f, key) &&
-                cvl_draw(fn, lk, en, lv, t[0] + std::cos(fh) * 1.8f, t[1] + std::sin(fh) * 1.8f, t[2] + 0.15f, 214, 224, 255, 6.f, key * 0.45f))
+            bool ok = true;
+            if (const int rn = std::min(g_cvr.n.load(std::memory_order_relaxed), 8); rn > 0) {  // ui2 B2: the picture rack, a pair per copy
+                const float rr = g_cvr.range.load(std::memory_order_relaxed), rk = key * g_cvr.k.load(std::memory_order_relaxed);
+                for (int i = 0; i < rn && ok; ++i) {
+                    const float cx = g_cvr.x[i].load(std::memory_order_relaxed), cy = g_cvr.y[i].load(std::memory_order_relaxed), cz = g_cvr.z[i].load(std::memory_order_relaxed);
+                    ok = cvl_draw(fn, lk, en, lv, cx + std::cos(kh) * 0.9f, cy + std::sin(kh) * 0.9f, cz + 0.45f, 255, 244, 230, rr, rk) &&
+                         cvl_draw(fn, lk, en, lv, cx + std::cos(fh) * 1.0f, cy + std::sin(fh) * 1.0f, cz + 0.1f, 214, 224, 255, rr, rk * 0.45f);
+                }
+            } else
+                ok = cvl_draw(fn, lk, en, lv, t[0] + std::cos(kh) * 1.6f, t[1] + std::sin(kh) * 1.6f, t[2] + 0.7f, 255, 244, 230, 6.f, key) &&
+                     cvl_draw(fn, lk, en, lv, t[0] + std::cos(fh) * 1.8f, t[1] + std::sin(fh) * 1.8f, t[2] + 0.15f, 214, 224, 255, 6.f, key * 0.45f);
+            if (ok)
                 g_cvl.lit.fetch_add(1, std::memory_order_relaxed);
             else
                 g_cvl.faults.fetch_add(1, std::memory_order_relaxed), g_cvl.fn.store(0);  // not again until the next start
@@ -6205,6 +6234,22 @@ void cc_cam_lamp()
     const vise::Vec3 fill{g_cv.tx.load() + std::cos(h2) * 1.8f, g_cv.ty.load() + std::sin(h2) * 1.8f, g_cv.tz.load() + 0.15f};
     // (12-09: not the game's light manager, GRAPHICS::_ACTIVATE_SCRIPT_LIGHTS and its managed lights: switching it on
     // paused the whole game - its photo mode - until _DEACTIVATE_SCRIPT_LIGHTS)
+    if (const int rn = std::min(g_cvr.n.load(std::memory_order_relaxed), 8); rn > 0 && lamp > 0) {  // ui2 B2: the picture rack, a pair per copy
+        const float rr = g_cvr.range.load(), rk = lamp * g_cvr.k.load();
+        for (int i = 0; i < rn; ++i) {
+            const float cx = g_cvr.x[i].load(), cy = g_cvr.y[i].load(), cz = g_cvr.z[i].load();
+            vise::NativeCall a{}, b{};
+            a.push_vec3(vise::Vec3{cx + std::cos(h) * 0.9f, cy + std::sin(h) * 0.9f, cz + 0.45f});
+            a.push_i32(255), a.push_i32(244), a.push_i32(230);
+            a.push_f32(rr), a.push_f32(rk);
+            call(0xF206D80B2D261FB3ULL, a);
+            b.push_vec3(vise::Vec3{cx + std::cos(h2) * 1.0f, cy + std::sin(h2) * 1.0f, cz + 0.1f});
+            b.push_i32(214), b.push_i32(224), b.push_i32(255);
+            b.push_f32(rr), b.push_f32(rk * 0.45f);
+            call(0xF206D80B2D261FB3ULL, b);
+        }
+        return;
+    }
     if (lamp > 0) {  // GRAPHICS::DRAW_LIGHT_WITH_RANGE: one frame each
         vise::NativeCall nc{};
         nc.push_vec3(key);
@@ -6308,6 +6353,7 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
     g_cv.side = std::clamp(std::tan(g_ccam_fov * 0.5f * 0.01745329f) * g_ccui.aspect.load() * (1.f - 2.f * mid_x), -1.f, 1.f);
     g_cv.farc = g_ccam_far > 0 ? g_ccam.dist * tall + g_ccam_far : 0.f;
     g_cv.nearc = g_ccam_near > 0 ? std::max(0.05f, g_ccam.dist * tall - g_ccam_near) : 0.05f;
+    tb_cam_over();  // ui2 B2: while the picture rack is photographed, the camera is on it (thumbs.inc)
     g_cv.on = 1;
     cc_cam_lamp();
     static double check_at = 0;
@@ -7219,6 +7265,8 @@ bool su_cross_page()
 {
     return !g_pe.on && g_subj.on && g_subj.cross && (g_cc.page == P_FACE || g_cc.page == P_BODY || g_cc.page == P_EXTRA || g_cc.page >= 0);
 }
+void ix_rows(CcView& v);  // impex.inc: the 'Saved characters' page's shared characters (the folder's files as cards)
+extern bool g_ix_export;  // impex.inc: Lucia's / Jason's page - Enter on a saved character exports it
 void cc_build(CcView& v)
 {
     {
@@ -7506,14 +7554,17 @@ void cc_build(CcView& v)
             cc_row(v, 4, "No saved characters yet. Make one on Lucia's or Jason's 'Saved characters' page, or put a saved character's .txt file into the modmee_saved folder.");
         cc_row(v, 2, "The other way round");
         cc_row(v, 0, "Save " + g_pe.label + ", as they are now, as a new character for " + (g_pe.sex == 2 ? "Jason" : "Lucia"), A_PE_SLOT_NEW);
-        cc_row(v, 4, "A saved character is one small text file in the modmee_saved folder: it can be copied, shared and put into someone else's folder.");
+        cc_row(v, 0, "Export " + g_pe.label + " to share", A_IX_EXPORT, 0, g_pe.saved && !g_pe.dirty ? "one file, everything saved" : "press Save first");
+        ix_rows(v);
     } else if (g_cc.page == P_SAVED) {
-        v.keys = "Up/Down choose   Enter: put a saved character on   Delete: remove it   PgUp/PgDn page   Ctrl+Z undo   Esc or F5 close";
+        v.keys = g_ix_export ? "Up/Down choose   Enter: export that saved character to share   Delete: remove it   PgUp/PgDn page   Esc or F5 close"
+                             : "Up/Down choose   Enter: put a saved character on   Delete: remove it   PgUp/PgDn page   Ctrl+Z undo   Esc or F5 close";
         if (g_now - g_cc_slots_at > 3.0)
             cc_slots_scan();
         cc_row(v, 2, who + "'s saved characters");
         cc_row(v, 0, "Save what is on now as a new character", A_SLOT_NEW);
         cc_row(v, 0, "Surprise me: a whole random character", A_SURPRISE_ALL, 0, "save it if you like it");
+        cc_row(v, 7, "Enter on a character\x1f" "Puts it on|Exports it to share", A_IX_MODE, 0, g_ix_export ? "01" : "10");
         for (const CcSlot& s : g_cc_slots) {
             if (s.changes && s.picks)
                 snprintf(b, sizeof b, "%d slider%s, %d piece%s", s.changes, s.changes == 1 ? "" : "s", s.picks, s.picks == 1 ? "" : "s");
@@ -7525,6 +7576,7 @@ void cc_build(CcView& v)
         }
         if (g_cc_slots.empty())
             cc_row(v, 4, "Nothing saved yet. What is on now is kept anyway: it comes back after every load and restart.");
+        ix_rows(v);
         cc_row(v, 2, "Tools");
         cc_row(v, 0, "Reset everything to the base look", A_RESET_ALL);
         cc_row(v, 0, hv_on() ? "Stop reading everyone" : "Read everyone once", A_READ_ALL, 0, hv_on() ? hv_status() : g_ol.st != OlState::Off ? std::string("own look first") : std::string("for faster looks"), hv_on());
@@ -8046,7 +8098,7 @@ void cc_publish()
     for (size_t i = 0; i < v.tabs.size(); ++i)
         sig += v.tabs[i] + (v.tab_changed[i] ? "*" : "") + ",";
     for (auto& r : v.rows)
-        sig += r.text + "=" + r.value + (r.changed ? "*" : "") + (r.on ? "!" : "") + (r.frac >= 1.f && r.kind == 8 ? "~" : "") + ";";
+        sig += r.text + "=" + r.value + (r.changed ? "*" : "") + (r.on ? "!" : "") + (r.frac >= 1.f && r.kind == 8 ? "~" : "") + "@" + r.var + ";";  // (var: the wheel's colour - keys move it with no other change, rel30 12-11)
     sig += "k" + std::to_string(v.kind);
     sig += tb_sig(v);
     for (size_t i = 0; i < v.kinds.size(); ++i)
@@ -8423,6 +8475,7 @@ void su_sel_after_del(int at)
         }
 }
 void cc_press_do(const CcRow& r, int chip);
+bool ix_press(const CcRow& r, int chip);  // impex.inc: an import / export press (true: done)
 // a press on a row; a wardrobe press that changed what Lucia or Jason wear (a piece kept or put on, None, "own again", a
 // page's reset) becomes one Undo step - a try-on (only looking) does not
 void cc_press(const CcRow& r, int chip)
@@ -8449,9 +8502,12 @@ void cc_press_do(const CcRow& r, int chip)
 {
     if (g_cc.cmp)
         return;
+    tb_on_press(r.act);  // ui2 B2: a click or Enter on a row pauses the pictures (they go on after g_tbt.resume s); the rack's go on under a page change
     if (su_prev_press(r))
         return;
     if (!su_confirm(r))
+        return;
+    if (ix_press(r, chip))
         return;
     auto cycle = [&](int& f, int n) {
         f = chip >= 0 && chip < n ? chip : (f + 1) % n;
@@ -9037,6 +9093,7 @@ void cc_tick()
     cc_gone_tick();
     cc_lost_tick();
     cc_orphan_tick();
+    tb_rack_tick();  // ui2 B2: the picture rack's copies (made, dressed, let go of; thumbs.inc)
     pe_tick();
     cc_vis_test();
     if (g_cc.loaded && g_now > 10.0) {
@@ -9060,6 +9117,7 @@ void cc_tick()
     if (g_cc_dirty && g_now >= g_cc_save_at && !g_cc.cmp)
         cc_save();
     static CcKey kf5, kup, kdn, kl, kr, kent, kdel, kesc, kpu, kpd, khome;
+    // (owner 12-11) the editor reads its own key in every build: nothing else reacts to F5
     const bool f5 = cc_key(g_cfg.editor_vk, kf5, false);  // F5, or the key set with editor_key= in the .ini
     DWORD pid = 0;
     if (HWND w = GetForegroundWindow())
@@ -9224,6 +9282,11 @@ void cc_tick()
     const int page_was = g_cc.page, sel_was = g_cc.sel;
     // the pad: the same as the keys (A = Enter, B = Esc, LB/RB = PgUp/PgDn); never Delete (it removes a saved character)
     up = up || ph.up, dn = dn || ph.dn, lf = lf || ph.lf, rt = rt || ph.rt, en = en || ph.a, bk = bk || ph.b, pu = pu || ph.lb, pd = pd || ph.rb;
+    if (g_hc_keys.dirty && g_now - g_hc_keys.at > 0.8 && g_hc_keys.t >= 0 && g_hc_keys.t < HC_N) {  // the wheel's keys let go: one colour in the
+        const HcCol& x = g_cc_hair.t[g_hc_keys.t];                                                      // recent ones, one note - also when the game
+        su_hc_wheel(g_hc_keys.t << 24 | x.h << 14 | x.s << 7 | x.v, true);                             // is no longer in front (rel30 12-11: the
+        g_hc_keys.dirty = false;                                                                         // test seam's held key ended out of front)
+    }
     if (front && !g_ccm.st && !g_cc.cmp) {
         const int n = static_cast<int>(now.rows.size());
         auto words = [&](int i) { return now.rows[i].kind == 2 || now.rows[i].kind == 3 || (now.rows[i].kind == 4 && now.rows[i].pic != 30); };  // (B2: the wheel can be chosen)
@@ -9269,9 +9332,10 @@ void cc_tick()
             if (wonly)
                 g_cc.sel = wrow;
             static double pad_a_at = -1;
-            static bool pad_moved = false, key_dirty = false;
-            static double key_at = 0;
-            static int key_t = 0;
+            static bool pad_moved = false;
+            bool& key_dirty = g_hc_keys.dirty;
+            double& key_at = g_hc_keys.at;
+            int& key_t = g_hc_keys.t;
             if (wrow >= 0 && g_cc.sel == wrow && !(pu || pd)) {
                 const int t = now.rows[wrow].arg;
                 const bool sh = GetAsyncKeyState(VK_SHIFT) < 0 || ph.a_down;
@@ -9308,11 +9372,6 @@ void cc_tick()
                         }
                 }
                 lf = rt = up = dn = en = home = del = false;  // (used here)
-            }
-            if (key_dirty && g_now - key_at > 0.8 && key_t >= 0 && key_t < HC_N) {  // the keys let go: one colour in the recent ones, one note
-                const HcCol& x = g_cc_hair.t[key_t];
-                su_hc_wheel(key_t << 24 | x.h << 14 | x.s << 7 | x.v, true);
-                key_dirty = false;
             }
         }
         if ((up || dn) && n)
@@ -9362,6 +9421,8 @@ void cc_tick()
                     break;
                 }
         }
+        if (bk && tb_esc())  // ui2 B2: Esc while the pictures are taken pauses them (a second Esc within 2 s closes)
+            bk = false;
         if (bk) {
             if (!g_cc.search.empty() && cc_has_search(now)) {  // Esc empties the search box first
                 g_cc.search.clear();

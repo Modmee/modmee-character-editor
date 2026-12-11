@@ -28,6 +28,12 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.30.1
+
+- **Import and export characters:** share a saved character, or a changed person of the world, as one text file, and bring other people's files into your game ([Import / export](#import--export)).
+- **Pictures about 7x faster:** the wardrobe cards are taken six at a time, the cards on the screen first (76 ms a picture in our game, 685 ms before).
+- **Fixes:** the colour wheel moves with the arrow keys; with `body_swap=1` the other body is removed after the way back and the character you play can be hurt again.
+
 ## New in 0.30.0
 
 - **A new editor:** a Character page with picture cards, a top bar, an icon rail, and a wardrobe of picture cards taken in your game.
@@ -420,6 +426,21 @@ look's clothes from its body the way the game does, by reading a body wearing it
 > body controls are never offered. This has no setting and must not be removed or loosened in
 > versions made from this source.
 
+## Import / export
+
+Share characters as files. Everything lives on the **Saved characters** page of the F5 editor.
+
+- **Export a saved character of Lucia or Jason:** the row "Enter on a character" switches between *Puts it on* and
+  *Exports it to share*. With *Exports it to share*, <kbd>Enter</kbd> on a saved character writes one `.txt` file into
+  `Documents\Modmee\Characters`. Send that file.
+- **Export a person of the world:** open them in the editor, press Save, then "Export *name* to share".
+- **Import:** put a shared `.txt` file into `Documents\Modmee\Characters`. Under "Shared characters" every file in
+  that folder shows as a card: <kbd>Enter</kbd> on one adds it to the saved characters (on a person's page it goes on
+  that person). "Open the folder" opens the folder in Explorer.
+- A file is never trusted: only the lines the editor itself writes are read. A piece your game does not have is left
+  out and named in `modmee.log`; a broken, foreign or newer file is refused, with the reason on its card. Everything
+  that goes on passes the editor's usual checks (adults only).
+
 ## The menu (F4)
 
 Press <kbd>F4</kbd> (the VISE trainer menu), then Extensions & Custom Menus:
@@ -568,6 +589,12 @@ always agree.
   hair collision on, with no fault in the log; with `body_swap=1`, Jason went into Alicia's look in 0.05 s, came back
   for a weapon and saved on her body. Not reached in that test: walking, a vehicle, a cutscene and a mission on the
   other body.
+- New in 0.30.1: import / export of characters, faster pictures (six at a time, the cards on the screen first). In
+  our game 2 of 584 tops got a picture of the empty backdrop without the character. With `body_swap=1`, 0.30.1 reads
+  "can be hurt" before the swap and puts it back after it (the 0.30.0 problem above: 4 of 4 swaps kept it in our
+  test), and removes the other body after the way back. It stays off by default: walking and a car on the other body
+  were not run for this release. Tested as built from `source/` in a running game: loads with `body_swap=0` and hair
+  collision on, about a minute with no fault in the log.
 - Fixed in 0.30.0: the menu's clothes not being what the character wears (each open put the editor copy's default
   T-shirt and shorts back); a deformed Jason after closing the editor; a helmet tried on just before closing going
   on the played Lucia; vehicles hidden after the editor; the character you play being hurt while the editor is open; twitching

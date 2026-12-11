@@ -271,6 +271,11 @@ std::unordered_map<uint64_t, SuThumb> g_su_thumbs;
 int g_su_thumbs_have = 0;
 uint32_t g_su_tgen_seen = 0;
 int g_su_tbody = 0;  // the body of the view being drawn (su_render sets it)
+uint32_t g_su_tlook = 0;  // ui2 B2: the look whose pictures go first (thumbs.inc: modmee_thumbs\looks\<look>\; 0: none)
+// ui2 B2: the cards on the screen (rows lo..hi of n, the variants of the last one included), for thumbs.inc's queue
+struct SuVis {
+    std::atomic<int> lo{-1}, hi{-1}, n{-1}, gen{0};
+} g_su_vis;
 void (*g_su_log)(const char*) = nullptr;  // the game's log (the harness: none)
 void su_thumbs_free()
 {
@@ -301,7 +306,10 @@ ID2D1Bitmap* su_thumb(ID2D1RenderTarget* rt, uint32_t key, int body)
         return nullptr;
     t.tried = now;
     wchar_t f[MAX_PATH];
-    swprintf(f, MAX_PATH, L"%ls%ls\\%08x.png", g_su_thumb_dir.c_str(), su_tb_folder(body), key);
+    if (static_cast<uint32_t>(body) >= 16)  // ui2 B2: a look's own folder (thumbs.inc tb_dir)
+        swprintf(f, MAX_PATH, L"%lslooks\\%08x\\%08x.png", g_su_thumb_dir.c_str(), static_cast<uint32_t>(body), key);
+    else
+        swprintf(f, MAX_PATH, L"%ls%ls\\%08x.png", g_su_thumb_dir.c_str(), su_tb_folder(body), key);
     if (GetFileAttributesW(f) == INVALID_FILE_ATTRIBUTES)
         return nullptr;
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -309,12 +317,22 @@ ID2D1Bitmap* su_thumb(ID2D1RenderTarget* rt, uint32_t key, int body)
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* fr = nullptr;
     IWICFormatConverter* cv = nullptr;
+    IWICBitmap* mem = nullptr;
+    // decoded into memory first, then the file is let go of (r301, 12-11 in game: the card's bitmap made straight from the
+    // converter kept every picture shown open in the game - 17 files after one page, never closed: a shown picture could
+    // not be taken again or removed)
     if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wf))) &&
         SUCCEEDED(wf->CreateDecoderFromFilename(f, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) && SUCCEEDED(dec->GetFrame(0, &fr)) &&
         SUCCEEDED(wf->CreateFormatConverter(&cv)) &&
         SUCCEEDED(cv->Initialize(fr, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeMedianCut)) &&
-        SUCCEEDED(rt->CreateBitmapFromWicBitmap(cv, nullptr, &t.bm)))
-        ++g_su_thumbs_have;
+        SUCCEEDED(wf->CreateBitmapFromSource(cv, WICBitmapCacheOnLoad, &mem))) {
+        su_rel(cv);
+        su_rel(fr);
+        su_rel(dec);
+        if (SUCCEEDED(rt->CreateBitmapFromWicBitmap(mem, nullptr, &t.bm)))
+            ++g_su_thumbs_have;
+    }
+    su_rel(mem);
     su_rel(cv);
     su_rel(fr);
     su_rel(dec);
@@ -322,6 +340,14 @@ ID2D1Bitmap* su_thumb(ID2D1RenderTarget* rt, uint32_t key, int body)
     if (SUCCEEDED(co))
         CoUninitialize();
     return t.bm;
+}
+// ui2 B2: a card's picture - the look's own first, else the body's (an older look's, shown until the new one is taken)
+ID2D1Bitmap* su_thumb_lk(ID2D1RenderTarget* rt, uint32_t key, int body, uint32_t look)
+{
+    if (look >= 16)
+        if (ID2D1Bitmap* bm = su_thumb(rt, key, static_cast<int>(look)))
+            return bm;
+    return su_thumb(rt, key, body);
 }
 void su_free_fmt()
 {
@@ -1088,7 +1114,7 @@ void su_card_pic(SuDraw& d, ID2D1RenderTarget* rt, const CcRow& r, float x, floa
     ID2D1Layer* ly = su_clip_round(rt, x, y, sz, sz, 8 * s, g);
     if (r.tag)
         su_card_tag(d, r, x, y, sz, s);
-    else if (ID2D1Bitmap* bm = su_thumb(rt, r.key, g_su_tbody)) {
+    else if (ID2D1Bitmap* bm = su_thumb_lk(rt, r.key, g_su_tbody, g_su_tlook)) {
         const D2D1_SIZE_F bs = bm->GetSize();
         const float side = std::min(bs.width, bs.height);  // the middle square of the capture
         const D2D1_RECT_F src = D2D1::RectF((bs.width - side) / 2, (bs.height - side) / 2, (bs.width + side) / 2, (bs.height + side) / 2);
@@ -1457,6 +1483,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
     const float PW = static_cast<float>(L.pw);
     su_thumbs_gen(v.tgen);  // ui2: new pictures taken - the missing ones are looked for again
     g_su_tbody = v.tbody;
+    g_su_tlook = v.tlook;
 
     // the panel: dark, darker at the left edge, a soft edge to the picture. Solid (12-10 "make it nice"): at 0.86-0.965 the
     // Larp overlay's figures and the minimap still showed through behind the words
@@ -1730,6 +1757,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             cut = t;
     };
     const SuGrid G = su_grid();
+    int vis_lo = -1, vis_hi = -1;  // ui2 B2: the cards drawn (thumbs.inc takes their pictures first)
     for (int i = 0; i < n; ++i) {
         const CcRow& r = v.rows[i];
         if (r.kind == 6 && r.pic == 51)  // ui1 snap 2: one more style of a card: a swatch on it
@@ -1738,6 +1766,9 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             const float yy = static_cast<float>(L.top + su_row_top(v, i)) - dsc;
             if (yy + G.h < L.top || yy > L.bot)
                 continue;
+            if (vis_lo < 0)
+                vis_lo = i;
+            vis_hi = std::max(vis_hi, su_card_end(v, i));
             const float xx = LX0 + static_cast<float>(std::max(0, r.gx)) * (G.cw + G.gap);
             su_draw_card(d, rt, v, w, i, xx, yy, G, s, static_cast<float>(L.top), static_cast<float>(L.bot));
             continue;
@@ -2012,6 +2043,10 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             d.wtext(SF_ICON, L"\xE76C", LX1 - 40 * s, y, 24 * s, rh, sel ? SU_INK : su_a(SU_WHITE, 0.6f));
         }
     }
+    if (g_su_vis.lo.load() != vis_lo || g_su_vis.hi.load() != vis_hi || g_su_vis.n.load() != n) {
+        g_su_vis.lo.store(vis_lo), g_su_vis.hi.store(vis_hi), g_su_vis.n.store(n);
+        g_su_vis.gen.fetch_add(1);
+    }
     if (fade_layer) {
         rt->PopLayer();
         su_rel(fade_layer);
@@ -2241,9 +2276,9 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             d.round(bx, yy, bw * f, 5 * s, 2.5f * s, SU_GOLD);
         }
         yy += 22 * s;
-        d.text(SF_HELP, "Each piece goes on, is photographed, and the next one follows.", cx0 + 20 * s, yy, cw - 40 * s, 24 * s, su_a(SU_WHITE, 0.55f), 1);
+        d.text(SF_HELP, "Cards on screen first, then the ones around them. Scrolling is fine.", cx0 + 20 * s, yy, cw - 40 * s, 24 * s, su_a(SU_WHITE, 0.55f), 1);
         yy += 26 * s;
-        d.text(SF_HELP, "Any key, click or Esc stops. Your outfit goes back exactly as it was.", cx0 + 20 * s, yy, cw - 40 * s, 24 * s, su_a(SU_WHITE, 0.45f), 1);
+        d.text(SF_HELP, "A click on a piece or Esc pauses. Your outfit stays exactly as it is.", cx0 + 20 * s, yy, cw - 40 * s, 24 * s, su_a(SU_WHITE, 0.45f), 1);
     }
 
     // ui1: the top bar over the picture - the look's name and whether it changed (left), Undo / Redo / Reset / Wear /

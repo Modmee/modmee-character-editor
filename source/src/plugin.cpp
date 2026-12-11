@@ -33,17 +33,23 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include <functional>
+#include <thread>
+#include <shellapi.h>
+#include <shlobj.h>
+#include "impex_fmt.h"  // (12-11: here, outside the file's namespace - impex.inc uses it)
 
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.30.0"
+#define CORE_VERSION "0.30.1"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -3935,6 +3941,7 @@ void menu_shutdown()
 #include "orig.inc"  // back to the original Lucia or Jason (issue #14)
 #include "cat_reset.inc"  // ui2: a category's Default card (reads orig.inc's lists)
 #include "thumbs.inc"  // ui2 build B: when the card pictures and portraits are taken (thumbcap.cpp takes them)
+#include "impex.inc"  // 12-11: share characters - export / import of saved characters and people of the world
 #include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
 {

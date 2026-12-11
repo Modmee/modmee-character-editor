@@ -66,6 +66,7 @@ constexpr uint32_t INPUT_SWITCH_CHARACTER = 0x970EED9Eu;                // joaat
 constexpr uint32_t INPUT_SWITCH_CHARACTER_ALT = 0x4CB3BBDFu;            // joaat("input_switch_character_alt")
 constexpr uint32_t INPUT_CHARACTER_WHEEL = 0x972F8D1Eu;                 // joaat("input_character_wheel")
 constexpr uint64_t CLEAR_PED_TASKS_IMMEDIATELY = 0x834CDF67555CB075ULL;  // (Ped)
+constexpr uint64_t IS_ENTITY_VISIBLE = 0x805BFB3500369134ULL;           // (Ent) -> b
 }  // namespace bsn
 
 struct BodySwap {
@@ -75,6 +76,8 @@ struct BodySwap {
     vise::NativeHandle story{};  // the story character's own body: kept, hidden, still; never deleted
     vise::NativeHandle body{};   // the mod's person of the look's model (made by the owner script)
     uintptr_t owner = 0;         // the game script that made the body: the body is only touched from it
+    uint32_t owner_key = 0;      // and the script THREAD it was made in (r301: two threads run one program - 135 and 193 in
+                                 // game 12-11 - and only the making thread can delete it; 0: not readable)
     SpawnTask task;
     vise::Vec3 at{};             // where the story body stood when the body was asked for
     float head = 0;              // and its heading (radians)
@@ -106,7 +109,15 @@ struct BsOrphan {              // a body of ours left behind: deleted once its o
     vise::NativeHandle h{};
     uintptr_t owner = 0;
     double since = 0;
+    uint32_t key = 0;          // the script thread it was made in (0: not known - any thread that made a body tries)
+    int tries = 0;             // deletes asked that did not take
+    bool swept = false;        // a hidden body of a swap model left by an older build, found by a test build
 };
+// The script threads that made a body this run (program + thread id): the only places a delete of a body is asked
+// from (DELETE_PED from a script with no hold on the ped read a null pointer, 12-06; it does nothing from another
+// thread of the making program - the leak of 12-11: every hand-back left its body hidden at the spot).
+std::vector<std::pair<uintptr_t, uint32_t>> g_bs_makers;
+int g_bs_bodies_gone = 0, g_bs_bodies_left = 0;  // bodies deleted / given up on this run (status)
 std::vector<BsOrphan> g_bs_orphans;
 std::vector<SpawnTask> g_bs_tasks;  // spawns still running when their swap was dropped: their ped is left behind when it comes
 
@@ -126,6 +137,33 @@ bool bs_is_body(const vise::NativeHandle& h)
         if (bs_same(h, o.h))
             return true;
     return false;
+}
+// The running script thread is the one that made the body (or, key 0, one that made a body this run).
+bool bs_in_maker(uintptr_t owner, uint32_t key)
+{
+    if (!owner) {  // (owner not known: a body found later - any thread of a script that made a body this run asks;
+                   // 12-11: 4 of the 8 old bodies still stood after 9400 deletes from thread 135 - another thread had made them)
+        int slot = -1;
+        const uintptr_t prog = current_program(slot);
+        for (const auto& m : g_bs_makers)
+            if (prog && m.first == prog)
+                return true;
+        return false;
+    }
+    if (!in_owner_script(owner))
+        return false;
+    const uint32_t now = cur_script_key();
+    if (key)
+        return now == key;
+    for (const auto& m : g_bs_makers)
+        if (m.first == owner && m.second == now)
+            return true;
+    return false;
+}
+void bs_maker_note(uintptr_t owner, uint32_t key)
+{
+    if (owner && key && std::find(g_bs_makers.begin(), g_bs_makers.end(), std::make_pair(owner, key)) == g_bs_makers.end() && g_bs_makers.size() < 16)
+        g_bs_makers.emplace_back(owner, key);
 }
 bool bs_is_body_ptr(uintptr_t ped)  // memory reads only (the dress gate)
 {
@@ -335,9 +373,9 @@ void bs_env_put()
 {
     const BodySwap& B = g_bs;
     char v[256];
-    snprintf(v, sizeof v, "%d %llx %llx %llx %llx %llx %x %x %d %llx %d", static_cast<int>(B.st), (unsigned long long)B.story.lo, (unsigned long long)B.story.hi,
+    snprintf(v, sizeof v, "%d %llx %llx %llx %llx %llx %x %x %d %llx %d %x", static_cast<int>(B.st), (unsigned long long)B.story.lo, (unsigned long long)B.story.hi,
              (unsigned long long)B.body.lo, (unsigned long long)B.body.hi, (unsigned long long)B.owner, B.who, B.hide_key, B.hidden ? 1 : 0, (unsigned long long)B.model,
-             B.could_hurt);
+             B.could_hurt, B.owner_key);
     SetEnvironmentVariableA("MODMEE_BODY", v);
 }
 void bs_env_clear() { SetEnvironmentVariableA("MODMEE_BODY", nullptr); }
@@ -408,10 +446,17 @@ void bs_body_drop()
         bs_vis(B.body, false);
         bs_col(B.body, false);
         ent_call(nat::FREEZE_ENTITY_POSITION, B.body, 1);
-        if (B.owner && in_owner_script(B.owner) && g_bs_load < 2)
-            delete_ped(B.body);
-        else if (g_bs_orphans.size() < 8)
-            g_bs_orphans.push_back({B.body, B.owner, g_now});
+        vise::NativeHandle h = B.body;
+        const bool maker = B.owner && in_owner_script(B.owner) && (!B.owner_key || cur_script_key() == B.owner_key);
+        if (maker && g_bs_load < 2 && delete_ped_checked(h)) {
+            ++g_bs_bodies_gone;
+            logf("body: the body is deleted (script thread %u, the one that made it)", B.owner_key);
+        } else {
+            logf("body: the body is left for %s (made in script thread %u, this is %u) - deleted from there", maker ? "another try: the delete did not take" : "the script thread that made it",
+                 B.owner_key, cur_script_key());
+            if (g_bs_orphans.size() < 32)
+                g_bs_orphans.push_back({B.body, B.owner, g_now, B.owner_key, maker ? 1 : 0, false});
+        }
     }
     B.body = {};
 }
@@ -504,13 +549,15 @@ void bs_env_adopt()
     bs_env_clear();
     int st = 0, hidden = 0, could = -1;
     unsigned long long a = 0, b = 0, c = 0, d = 0, o = 0, m = 0;
-    unsigned who = 0, key = 0;
-    if (sscanf(v, "%d %llx %llx %llx %llx %llx %x %x %d %llx %d", &st, &a, &b, &c, &d, &o, &who, &key, &hidden, &m, &could) < 10)
+    unsigned who = 0, key = 0, okey = 0;
+    if (sscanf(v, "%d %llx %llx %llx %llx %llx %x %x %d %llx %d %x", &st, &a, &b, &c, &d, &o, &who, &key, &hidden, &m, &could, &okey) < 10)
         return;
     BodySwap& B = g_bs;
     B.story = {a, b}, B.body = {c, d}, B.owner = static_cast<uintptr_t>(o), B.who = who, B.hide_key = key, B.hidden = hidden != 0, B.model = m;
     B.touched = B.hidden;  // he is hidden and held together
     B.could_hurt = could;
+    B.owner_key = okey;
+    bs_maker_note(B.owner, B.owner_key);
     const auto me = real_player_ped();
     if (st >= BodySwap::Settle && bs_same(me, B.body) && exists(B.story)) {
         B.st = BodySwap::On, B.on_at = g_now, B.owner_seen = g_now;
@@ -572,17 +619,35 @@ bool bs_tick(int load)
         bs_env_adopt();
     }
     bs_save_watch();
-    // bodies left behind: deleted in their own script
+    // bodies left behind: deleted in the script thread that made them (checked: the game deletes a ped only for its
+    // own script and does nothing for another thread of the same program - the leak of 12-11)
     for (size_t i = 0; i < g_bs_orphans.size();) {
         BsOrphan& o = g_bs_orphans[i];
-        if (!exists(o.h) || bs_same(real_player_ped(), o.h)) {
-            if (!exists(o.h) || g_now - o.since > 600) {
+        if (!exists(o.h)) {
+            if (o.tries)
+                logf("body: a body left behind is gone (%s)", "not by this delete");
+            g_bs_orphans.erase(g_bs_orphans.begin() + static_cast<long>(i));
+            continue;
+        }
+        if (bs_same(real_player_ped(), o.h)) {
+            ++i;
+            continue;
+        }
+        if (!load && bs_in_maker(o.owner, o.key)) {
+            vise::NativeHandle h = o.h;
+            if (delete_ped_checked(h)) {
+                ++g_bs_bodies_gone;
+                logf("body: a body left behind is deleted in its own script thread %u (%s, after %d earlier tries, %.1f s)", cur_script_key(), o.swept ? "swept" : "a swap's",
+                     o.tries, g_now - o.since);
                 g_bs_orphans.erase(g_bs_orphans.begin() + static_cast<long>(i));
                 continue;
             }
-        } else if (o.owner && in_owner_script(o.owner) && !load) {
-            delete_ped(o.h);
-            logf("body: a body left behind is deleted in its own script");
+            if (++o.tries == 1 || o.tries % 200 == 0)
+                logf("body: a body left behind still stands after %d deletes from script thread %u (made in %u)", o.tries, cur_script_key(), o.key);
+        }
+        if (g_now - o.since > 600) {
+            ++g_bs_bodies_left;
+            logf("body: a body left behind could not be deleted in 600 s (%d deletes asked) - left where it is (hidden, still)", o.tries);
             g_bs_orphans.erase(g_bs_orphans.begin() + static_cast<long>(i));
             continue;
         }
@@ -595,8 +660,10 @@ bool bs_tick(int load)
             ++i;
             continue;
         }
-        if (r == 1 && h.valid() && g_bs_orphans.size() < 8)
-            g_bs_orphans.push_back({h, g_bs_tasks[i].prog, g_now});
+        if (r == 1 && h.valid() && g_bs_orphans.size() < 32) {
+            bs_maker_note(g_bs_tasks[i].prog, g_bs_tasks[i].key);
+            g_bs_orphans.push_back({h, g_bs_tasks[i].prog, g_now, g_bs_tasks[i].key, 0, false});
+        }
         g_bs_tasks.erase(g_bs_tasks.begin() + static_cast<long>(i));
     }
     const bool here = B.owner && in_owner_script(B.owner);
@@ -688,6 +755,7 @@ bool bs_tick(int load)
                     return false;
                 }
                 B.owner = B.task.prog;
+                B.owner_key = B.task.key;
                 B.owner_seen = g_now;
                 return false;
             }
@@ -701,6 +769,7 @@ bool bs_tick(int load)
                 return false;
             }
             B.body = h;
+            bs_maker_note(B.owner, B.owner_key);
             B.st = BodySwap::Dress, B.t0 = g_now;
             bs_env_put();
             return false;
@@ -762,6 +831,7 @@ bool bs_tick(int load)
             bs_cancel("the character moved away from where the body stands");
             return false;
         }
+        B.could_hurt = bs_hurt_get(me);  // read while he is still the played one: the hand-over may change it on the body he leaves
         if (!bs_change_to(B.body)) {
             logf("body: the game refused to hand the controls to the body (model %016llx) - not again for 2 minutes", (unsigned long long)B.model);
             bs_body_drop();
@@ -787,7 +857,10 @@ bool bs_tick(int load)
             }
             // his own body: hidden (filed under this script), still, no collision, unhurt; ours made a normal one
             const int hp = bs_hp(B.story, false), mx = bs_hp(B.story, true);
-            B.could_hurt = bs_hurt_get(B.story);
+            const int could_after = bs_hurt_get(B.story);
+            if (B.could_hurt < 0)
+                B.could_hurt = could_after;
+            logf("body: %s can be hurt=%d before the hand-over, %d after it (%d is put back)", bs_name(B.who), B.could_hurt, could_after, B.could_hurt);
             B.hide_key = cur_script_key();
             B.pre_lists = bs_lists_of(B.story, B.hide_key);
             bs_vis(B.story, false);
@@ -1045,7 +1118,8 @@ std::string bs_status()
     s += "; the played one: " + bs_ped_info(me);
     if (B.story.valid() && !bs_same(B.story, me))
         s += "; the story body: " + bs_ped_info(B.story);
-    snprintf(b, sizeof b, "; save flags: a save runs %d, an autosave is queued %d", g_bs_sv, g_bs_sq);
+    snprintf(b, sizeof b, "; save flags: a save runs %d, an autosave is queued %d; bodies deleted %d, waiting %zu, given up %d; script threads that made one %zu", g_bs_sv,
+             g_bs_sq, g_bs_bodies_gone, g_bs_orphans.size(), g_bs_bodies_left, g_bs_makers.size());
     return s + b;
 }
 bool bs_cmd_op(const std::string& op)
