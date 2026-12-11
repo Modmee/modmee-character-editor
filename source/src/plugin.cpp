@@ -1277,7 +1277,7 @@ struct Config {
     int editor_vk = 0x74;               // the key that opens and closes the editor (editor_key=; F5 unless set)
     std::string editor_key = "F5";      // ... and its name for the help line
     bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
-    bool body_swap = true;        // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it); body_swap=0 keeps it on the character's own body
+    bool body_swap = false;       // bodyswap.inc: body_swap=1: a look of the other sex brings that person's own body (the game's own switch to it); off by default (12-11: Jason once left unhurtable after a swap)
     bool hair_hit = true;         // hairhit.inc: hair collides with the played character's own size; hair_hit=0 leaves the game's collision as it is
 };
 Config g_cfg;

@@ -34,7 +34,7 @@
 - **A colour wheel** for hair, beard and eyebrows: any colour, with strength and brightness.
 - **Back to the original Lucia and Jason** with one row or RESET ([#14](https://github.com/Modmee/modmee-character-editor/issues/14)).
 - **Hair collision follows the character's size:** long hair no longer sinks into a tall character's shoulders.
-- **The other sex on their own body is on by default:** a woman's whole look on Jason plays on her own body.
+- **Fixes:** the menu shows what the character wears, no deformed Jason after closing the editor, and the character you play cannot be hurt while the editor is open.
 
 The full list is in the [release notes](https://github.com/Modmee/modmee-character-editor/releases/latest).
 
@@ -63,7 +63,7 @@ The full list is in the [release notes](https://github.com/Modmee/modmee-charact
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
 | **Back to the original** | New in 0.30.0: one row puts Lucia or Jason back to how the game made them (the game's default outfit, their own head, body, size and hair colour); Undo brings your choices back. |
 | **Hair collision by size** | New in 0.30.0: the shapes the game's hair pushes out of grow with the character's size, so long hair stays on the shoulders of a tall character instead of sinking in. `hair_hit=0` switches it off. |
-| **The other sex on their own body** | On by default since 0.30.0 (`body_swap=0` in `modmee.ini` switches it off): a woman's whole look on Jason, or a man's on Lucia, plays on that person's own body, so hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
+| **The other sex on their own body** | Off by default (`body_swap=1` in `modmee.ini` turns it on): a woman's whole look on Jason, or a man's on Lucia, plays on that person's own body, so hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
 | **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
@@ -89,7 +89,7 @@ The full list is in the [release notes](https://github.com/Modmee/modmee-charact
   </tr>
   <tr>
     <td width="50%"><img src="assets/back-to-the-original.jpg" alt="Someone's look with the row Back to the original Jason at the top"><br><sub>Back to the original, at the top of Someone's look.</sub></td>
-    <td width="50%"><img src="assets/body-swap.jpg" alt="Jason in Alicia's whole look, on her own body, in the world"><br><sub>A woman's whole look on Jason, on her own body.</sub></td>
+    <td width="50%"><img src="assets/body-swap.jpg" alt="Jason in Alicia's whole look, on her own body, in the world"><br><sub>With <code>body_swap=1</code>: a woman's whole look on Jason, on her own body.</sub></td>
   </tr>
 </table>
 <p align="center"><sub>Pictures from the game's own frame (0.30.0).</sub></p>
@@ -350,8 +350,8 @@ restart the character is dressed. It works on the played adult character only.
 - If a person cannot be put on (refused, or the model does not load), the character goes back to
   Lucia's own look.
 - **A look of the other sex** (a woman's on Jason, a man's on Lucia) plays on that person's own
-  body (new in 0.25.0, on by default since 0.30.0), so hair, nails and clothes sit as made. `body_swap=0` keeps it
-  on your character's own body, where hair, nails and clothes made for the other body can sit off. With it on: once you stand still
+  body when `body_swap=1` is set (new in 0.25.0, off by default), so hair, nails and clothes sit as made. Off, the
+  look stays on your character's own body, where hair, nails and clothes made for the other body can sit off. With it on: once you stand still
   on foot for 2 seconds, the game hands you a body of that person in their look, and your character's own body
   waits hidden where you stood. Your own body takes over again, where you are, for cutscenes, loading screens,
   the editor (F5), the game's own character switch and an arrest, and when you reach for a weapon (the weapon
@@ -449,7 +449,7 @@ always agree.
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
-| `body_swap` | 1: 1 (the default since 0.30.0): a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0 keeps it on your character's own body. |
+| `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default, keeps it on your character's own body. |
 | `hair_hit` | 1 (the default; new in 0.30.0): the shapes the game's hair collides with grow with the played character's size, so long hair stays on the shoulders and back of a tall character. 0 leaves the game's own hair collision. On another game version it checks the game's code first and stays off when it differs (one log line: `hair hit: off - ...`). |
 | `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
@@ -494,7 +494,7 @@ always agree.
 - New in 0.24.1: changed people of the world keep their look in every outfit the game gives them.
   Not yet seen in a story cutscene. `dress_gate=0` switches the outfit hook off; the mod's once-a-second check
   stays and puts the look back (at most 4 times a minute a person).
-- New in 0.25.0, on by default since 0.30.0 (`body_swap=0` switches it off): the other body for a look of the other sex. Tested as Jason in a woman's look:
+- New in 0.25.0, off by default (`body_swap=1`): the other body for a look of the other sex. Tested as Jason in a woman's look:
   walking, running, the phone, getting in and out of a car, the pause menu, the weapon wheel, the editor and
   saves (a save made on the other body loads as Jason, with his own body, clothes, weapons and health); as Lucia
   in a man's look (0.25.1): walking, the weapon wheel, the editor and changing the look. Not tested yet: driving,
@@ -562,9 +562,11 @@ always agree.
   open ([#15](https://github.com/Modmee/modmee-character-editor/issues/15)). The colour wheel's key and controller
   moves are less tested than the mouse: once the hair changed while the wheel still showed the old colour (Undo takes
   it back). The Dunk whole look misses 2 body pieces on the editor's copy. After sleeping, the character may wake in a
-  different T-shirt. Tested as built from `source/` in a running game: the other sex on their own body (Jason into
-  Alicia's look in 0.05 s, back for a weapon, a save on her body), hair collision switching on, the editor pages
-  pictured above; no fault in the log. Not reached in that test: walking, a vehicle, a cutscene and a mission on the
+  different T-shirt. With `body_swap=1`: in our 0.30.0 test, once after a swap and the way back (the editor) the
+  character you play could no longer be hurt; two other swaps kept it, and the cause is not found yet. That is why
+  it stays off by default. Tested as built from `source/` in a running game: the build loads with `body_swap=0` and
+  hair collision on, with no fault in the log; with `body_swap=1`, Jason went into Alicia's look in 0.05 s, came back
+  for a weapon and saved on her body. Not reached in that test: walking, a vehicle, a cutscene and a mission on the
   other body.
 - Fixed in 0.30.0: the menu's clothes not being what the character wears (each open put the editor copy's default
   T-shirt and shorts back); a deformed Jason after closing the editor; a helmet tried on just before closing going
