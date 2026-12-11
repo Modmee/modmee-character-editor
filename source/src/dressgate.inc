@@ -632,6 +632,18 @@ bool gt_steps_aside(uint32_t who, int k, const std::vector<Item>& game, const We
     }
     return false;
 }
+// While a copy of the played one is answered (gt_copy_body): the pieces of the copy's outfit that the played one's own
+// outfit does not have - a shop's preview piece, a cutscene's costume. Each wins in its kind on the copy, base or not
+// (12-11 live: a shop's stand-in got the same kept-ready outfit for every preview, so no preview showed).
+std::vector<Item> g_gt_copy_new;
+bool gt_copy_new_in(uint32_t who, int k, const WearSet& w)
+{
+    const auto mine = w.kinds.find(k);
+    for (const auto& g : g_gt_copy_new)
+        if (ol_clothing(g.h) && gt_choice_piece(who, g.h) && gt_in_related(k, g.h) && (mine == w.kinds.end() || !wd_item_in(mine->second, g.h)))
+            return true;
+    return false;
+}
 // The played one's set as it goes on now: without the kinds that give way to the game's own choices.
 WearSet g_gt_eff;
 const WearSet& gt_main_set(uint32_t who)
@@ -642,7 +654,7 @@ const WearSet& gt_main_set(uint32_t who)
     const auto& game = g_gt_game[who].pieces;
     std::vector<int> aside;
     for (const auto& [k, v] : g_wear.kinds)
-        if (gt_steps_aside(who, k, game, g_wear))
+        if (gt_steps_aside(who, k, game, g_wear) || gt_copy_new_in(who, k, g_wear))
             aside.push_back(k);
     for (const auto& [k, v] : g_wear.was)
         if (!g_wear.has(k) && gt_steps_aside(who, k, game, g_wear))
@@ -911,7 +923,10 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
                static_cast<unsigned long long>(caller), why);
         return;
     }
-    auto want = gt_want(who, game);
+    // note 7i: the editor closed a moment ago - the copy's list goes on her as it is (wd_keep_tick puts it on; this
+    // re-dress follows our own put-on): the list itself is what she wears, never an older outfit of ours
+    const bool exact = wd_exact_live(who);
+    auto want = exact ? g_wd_exact.items : gt_want(who, game);
     if (want.empty() || want.size() > GT_MAX || wd_same(want, game)) {
         ++g_gt_left;
         gt_say("the game dresses %s (%u pieces, asked from game+%llx) - as the mod would: left as it is", who == PERSCHAR_JASON ? "Jason" : "Lucia", n,
@@ -986,6 +1001,15 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
     // ours is still loading: it goes on from the tick as soon as its files are in; till then the game gets the one on now
     g_gt_pend = hit;
     g_gt_pend_at = g_now;
+    if (exact) {  // (note 7i) no outfit of ours from before the close in between: the game's own goes on until the list is in
+        g_gt_cur = -1;
+        ++g_gt_left;
+        gt_say("the game dresses %s in its outfit %08x:%08x (%u pieces, asked from game+%llx) - the copy's list from the close (%zu pieces) is loading: "
+               "left as it is, no older outfit of ours meanwhile:%s",
+               name, *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, static_cast<unsigned long long>(caller), want.size(),
+               gt_diff(game, want).c_str());
+        return;
+    }
     if (g_gt_cur >= 0 && g_gt_cur != hit && gt_fits_raw(g_gt_outs[static_cast<size_t>(g_gt_cur)].look, token, &rec_token) == 1) {
         gt_hand(r, g_gt_outs[static_cast<size_t>(g_gt_cur)].look);
         ++g_gt_done;
@@ -1105,14 +1129,20 @@ void gt_copy_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t tok
     {
         GtGame& gg = g_gt_game[who];
         std::vector<Item> mine = std::move(gg.pieces);
+        g_gt_copy_new.clear();
+        for (const auto& i : game)
+            if (!contains(mine, i.h))
+                g_gt_copy_new.push_back(i);
         gg.pieces = game;
         try {
             want = gt_want(who, game);
         } catch (...) {
             gg.pieces = std::move(mine);
+            g_gt_copy_new.clear();
             throw;
         }
         gg.pieces = std::move(mine);
+        g_gt_copy_new.clear();
     }
     GtCopy* c = gt_copy_of(ped, true);
     if (!c) {

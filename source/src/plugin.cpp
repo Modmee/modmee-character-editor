@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.26.3"
+#define CORE_VERSION "0.30.0"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -149,6 +149,11 @@ vise::Host g_host(nullptr);
 std::filesystem::path g_dir;
 FILE* g_log = nullptr;
 double g_now = 0.0;
+// nopoll counters (12-11, log only): the mod's writes into the game per kind; on_tick logs them once a minute as
+// "writes/min: ..." - the game test compares a build without the rework (the same counters on rv6) with this one
+struct WriteCount {
+    std::atomic<long> body{0}, size{0}, hair{0}, outfit{0}, dress{0};
+} g_wc;
 
 void logf(const char* fmt, ...)
 {
@@ -496,6 +501,7 @@ bool request_loaded(std::pair<uint64_t, uint64_t> id)
 }
 bool apply_request(vise::NativeHandle ped, std::pair<uint64_t, uint64_t> id)
 {
+    g_wc.outfit.fetch_add(1, std::memory_order_relaxed);
     GtOwn own;
     vise::NativeCall nc{};
     nc.push_handle(ped);
@@ -693,6 +699,7 @@ std::vector<Dof> dofs_of(uintptr_t s)
 }
 void set_param(uintptr_t s, uint32_t id, float v)
 {
+    g_wc.body.fetch_add(1, std::memory_order_relaxed);
     auto f = reinterpret_cast<void (*)(uintptr_t, uint32_t, float)>(g_base + S_SET_FLOAT_PARAM.rva);
     f(s, id, v);
 }
@@ -1270,9 +1277,8 @@ struct Config {
     int editor_vk = 0x74;               // the key that opens and closes the editor (editor_key=; F5 unless set)
     std::string editor_key = "F5";      // ... and its name for the help line
     bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
-    // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it); on in a test
-    // build, off in a release until body_swap=1
-    bool body_swap = core_test_build();
+    bool body_swap = true;        // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it); body_swap=0 keeps it on the character's own body
+    bool hair_hit = true;         // hairhit.inc: hair collides with the played character's own size; hair_hit=0 leaves the game's collision as it is
 };
 Config g_cfg;
 constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
@@ -1282,6 +1288,8 @@ void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body 
 uint32_t wd_slot(uint32_t h);                                                         // wear.inc: the place a piece of the game's takes on a body (0: not known)
 std::vector<uint32_t> wd_places(uint32_t h);                                          // wear.inc: ... all of them (a kit: those of its parts)
 bool wd_share_place(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b);  // wear.inc
+int wd_kind_of(uint32_t h);     // wear.inc: the wardrobe kind of a worn piece (31: hair styles), by the catalog, its place, its appearance page
+bool wd_shop_hair(uint32_t h);  // wear.inc: a hair style the game's barbers and salons sell
 // The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
 // body), as with source_clothes; her own are kept for the way back (g_src_cloth).
 bool src_cross()
@@ -1500,6 +1508,7 @@ void load_cfg(bool force)
         }
         else if (k == "dress_gate") c.dress_gate = on;
         else if (k == "body_swap") c.body_swap = on;
+        else if (k == "hair_hit") c.hair_hit = on;
         else if (k == "stock") {
             c.stock.clear();
             each_token(v, [&](const std::string& t) { c.stock.insert(static_cast<uint32_t>(parse_hex(t))); });
@@ -1523,8 +1532,8 @@ void load_cfg(bool force)
     logf("config: enabled=%d body_meshes=%d shape=%d skip_noise=%d keep_unknown=%d apply_mode=%d period=%.2f capture_shape=%d add=%zu remove=%zu keep=%zu skip=%zu",
          g_cfg.enabled, g_cfg.body_meshes, g_cfg.shape, g_cfg.skip_noise, g_cfg.keep_unknown, g_cfg.apply_mode, g_cfg.period,
          g_cfg.capture_shape, g_cfg.add.size(), g_cfg.remove.size(), g_cfg.keep.size(), g_cfg.skip.size());
-    logf("config: frame=%d glasses=%d stand=%d custom_looks=%d source_clothes=%d dress_gate=%d body_swap=%d pad=%d pad_open=%s editor_key=%s",
-         g_cfg.frame, g_cfg.glasses, g_cfg.stand, g_cfg.custom_looks, g_cfg.source_clothes, g_cfg.dress_gate, g_cfg.body_swap,
+    logf("config: frame=%d glasses=%d stand=%d custom_looks=%d source_clothes=%d dress_gate=%d body_swap=%d hair_hit=%d pad=%d pad_open=%s editor_key=%s",
+         g_cfg.frame, g_cfg.glasses, g_cfg.stand, g_cfg.custom_looks, g_cfg.source_clothes, g_cfg.dress_gate, g_cfg.body_swap, g_cfg.hair_hit,
          g_cfg.pad, g_cfg.pad_open.c_str(), g_cfg.editor_key.c_str());
     if (!bad_key.empty())
         logf("config: editor_key=%s cannot open the editor - F5 stays. Use F1 to F24, INSERT, HOME, END, PAUSE, SCROLLLOCK or a virtual-key code such as 0x7A; not a "
@@ -1560,9 +1569,14 @@ uint32_t g_hold = 0xFFFFFFFF;     // collection kept requested so the person's i
 std::vector<Item> g_lucia_orig;   // what Lucia wore before the first change (for enabled=0)
 std::vector<std::pair<uint32_t, float>> g_lucia_dofs, g_src_dofs;
 bool g_applied_once = false, g_was_enabled = false;
+bool g_own_back_real = false;  // Lucia's own look went back on the editor's copy: the played Lucia's is still due (issue #14)
 int g_fail_streak = 0;
 bool g_shape_tried = false;
 std::string g_last_want_dump;
+// nopoll N3 (12-11): the wants of the last 30 s - a want that comes back (an A/B flip: with / without a piece) does
+// not start the three tries again (it did: the count was reset on every change of the want text = re-dressed every
+// 1.5 s for as long as the flip went on)
+std::vector<std::pair<std::string, double>> g_want_recent;
 int g_capture_done = 0;
 // shape capture
 enum class Cap { None, Wear, Wait, Restore };
@@ -1689,6 +1703,7 @@ void keep_src()
         g_stuck.clear();
         g_fail_streak = 0;
         g_last_want_dump.clear();
+        g_want_recent.clear();
         ++g_back_gen;  // cutscene copies get fresh tries too
     }
 }
@@ -1794,6 +1809,7 @@ int g_dress_waited = 0;
 double g_dress_at = -100;  // when the mod last dressed her itself
 bool dress(vise::NativeHandle ped, const std::vector<Item>& items, const char* why)
 {
+    g_wc.dress.fetch_add(1, std::memory_order_relaxed);
     g_dress_waited = 0;
     g_dress_at = g_now;
     const uint32_t c = coll_new();
@@ -1892,12 +1908,16 @@ void own_save()
         fclose(f);
     }
 }
-// The sub-page of a look piece: from the table, or learned.
+// The sub-page of a look piece: from the table, a cut of the game's barbers and salons, or learned.
+// (Issue #8: the appearance table knows 9 of the 232 cuts the game's salons sell. Any other got no sub-page, so it
+// was no choice of hers: the person's hair went on after it, and of two pieces in one place the game shows the later.)
 int look_sub(uint32_t h)
 {
     const int s = appear_sub(h);
     if (s >= 0)
         return s;
+    if (wd_shop_hair(h))
+        return 0;  // hair styles
     const auto it = g_own.find(h);
     return it == g_own.end() ? -1 : it->second;
 }
@@ -2119,7 +2139,9 @@ std::vector<Item> want_from_plain(const std::vector<Item>& lucia_in)
             text += b;
             continue;
         }
-        const int sub = appear_sub(m.h);
+        int sub = appear_sub(m.h);
+        if (sub < 0 && own_hair && wd_kind_of(m.h) == 31)
+            sub = 0;  // the person's hair, told by its place on a body: most people's is on no appearance page (issue #8)
         if (sub >= 0 && (custom_subs >> sub & 1)) {
             char b[80];
             snprintf(b, sizeof b, "[the person's %08x (%s) steps aside] ", m.h, zt::APPEAR_SUB_NAME[sub]);
@@ -2195,6 +2217,13 @@ void own_learn(const std::vector<Item>& now)
                     if (m && std::find(gone_item.begin(), gone_item.end(), m) == gone_item.end())
                         gone_item.push_back(m);
                 }
+            }
+        // A salon cut is known from the game's own shop list (wd_shop_hair): its arrival teaches nothing, and what comes
+        // on with it (a colour part) is not "a hair style" to keep in the file for good.
+        for (const auto& n : now)
+            if (!contains(prev, n.h) && wd_shop_hair(n.h)) {
+                fresh.clear();
+                break;
             }
         if (!fresh.empty() && fresh.size() <= 3 && gone.size() + gone_item.size() == 1) {
             // a hair style can come as two pieces
@@ -2423,11 +2452,49 @@ float g_lucia_w1 = 0, g_lucia_w2 = 0;
 // ped+0x28 keeps two (at +0x160 and +0x1E0), the object at ped+0x38 keeps one (at +0x50). The game copies the
 // size from those back onto the ped when it moves her, so writing only the ped's own made her flicker.
 int g_frame_rewrites = 0;
+// nopoll N1 (12-11): the size this mod holds on a ped, noted by every frame_set call (ped, size - 1, time). The hip
+// lift reads this and not the live slot: when the game copies its own size back (above) the live slot shows the
+// game's 1.000 until on_tick holds ours again later in the same tick - and cc_tick (-> hl_tick) runs before that hold,
+// so the lift was set from 1.000 / 0.942 - 1 = 0.062 for a whole second on a 1.25 body (bent knees, bobbing).
+struct HeldSize {
+    uintptr_t ped = 0;
+    float want = 0;
+    double at = -1;
+};
+HeldSize g_held[8];
+void held_note(uintptr_t ped, float want)
+{
+    HeldSize* slot = &g_held[0];
+    for (HeldSize& h : g_held) {
+        if (h.ped == ped) {
+            slot = &h;
+            break;
+        }
+        if (h.at < slot->at)
+            slot = &h;  // the oldest goes
+    }
+    slot->ped = ped;
+    slot->want = want;
+    slot->at = g_now;
+}
+// true and the held "size - 1" when this mod set the ped's size in the last max_age seconds
+bool held_size(uintptr_t ped, float& want, double max_age)
+{
+    for (const HeldSize& h : g_held)
+        if (ped && h.ped == ped && h.at >= 0 && g_now - h.at <= max_age) {
+            want = h.want;
+            return true;
+        }
+    return false;
+}
 bool frame_set(uintptr_t ped, float want, float* old1 = nullptr, float* old2 = nullptr)
 {
     float pm[16];
     if (!ped || !safe_read(ped + 0x40, pm, sizeof pm))
         return false;
+    // the hold is noted only for a body whose own matrix carries a size pair (the ones written below)
+    if (std::isfinite(pm[7]) && std::isfinite(pm[11]) && std::fabs(pm[7]) <= 0.3f && std::fabs(pm[11]) <= 0.3f && std::fabs(pm[7] - pm[11]) <= 1e-5f)
+        held_note(ped, want);
     uintptr_t oa = 0, ob = 0;
     rd(ped + 0x28, oa);
     rd(ped + 0x38, ob);
@@ -2451,7 +2518,7 @@ bool frame_set(uintptr_t ped, float want, float* old1 = nullptr, float* old2 = n
                 *old2 = w2;
         }
         if (wr_float(mats[k] + 0x1C, want) && wr_float(mats[k] + 0x2C, want))
-            wrote = true;
+            wrote = true, g_wc.size.fetch_add(1, std::memory_order_relaxed);
     }
     return wrote;
 }
@@ -2603,6 +2670,16 @@ const std::unordered_map<uint32_t, float>& lucia_over()
     return m;
 }
 // copy: a copy of Lucia (mirror, short film), not the player.
+// nopoll N2: a fight over one body control - set-backs since t, the game's last value, how often that value moved
+struct CtlFight {
+    int n = 0;
+    double t = 0;
+    float gv = 0;
+    int moved = 0;
+    float ours = 0;      // ctl_put: the value last written (the body still showing it = our value moved, not the game)
+    bool wrote = false;
+};
+extern uint64_t g_src_active;  // (defined with the look's source below)
 void do_shape(uintptr_t ped, bool copy = false)
 {
     // A copy of Lucia while another character is played gets the look's body with HER sliders, never the played
@@ -2667,24 +2744,46 @@ void do_shape(uintptr_t ped, bool copy = false)
     std::string what;
     // A control the game sets back again and again is one its animation drives (head, face ...): holding it
     // makes her twitch (seen 12-08 walking in the prologue). More than 45 rewrites in 3 s: let the game have it.
-    static std::unordered_map<uint32_t, std::pair<int, double>> fights;
-    static std::unordered_set<uint32_t> let_go;
-    static uintptr_t fight_ped = 0;
-    if (ped != fight_ped) {
-        fight_ped = ped;
-        fights.clear();
-        let_go.clear();
+    // nopoll N2 (12-11): a control the user did NOT set (a value of the look, not a slider) that the game keeps
+    // moving - more than 8 rewrites and 3 or more different game values in the window - is animated by the game
+    // (e.g. 1bd90917): it is let go at once. The 45 rule held such a control for 45 frames (~1.1 s at 40 fps) on
+    // every new ped and every new editor copy = visible twitching. A slider the user set keeps the 45 rule.
+    // nopoll N2: kept per ped. One shared list was cleared whenever do_shape ran on another ped - and the played body
+    // (every frame) and a copy with the look (dress_copies, 4x a second) take turns, so with any copy around the count
+    // never reached the let-go and an animated control was fought on both bodies for as long as the copy lived.
+    struct PedFights {
+        std::unordered_map<uint32_t, CtlFight> fights;
+        std::unordered_set<uint32_t> let_go;
+        double seen = 0;
+    };
+    static std::unordered_map<uintptr_t, PedFights> by_ped;
+    // a new start of what is held: a loading screen over, another look's source, another character played - every
+    // control is asked again on every body (the one shared list used to be emptied by the next ped switch anyway)
+    static uint32_t fights_load = 0, fights_who = 0;
+    static uint64_t fights_src = 0;
+    if (fights_load != g_load_over_gen || fights_src != g_src_active || fights_who != g_who_played) {
+        fights_load = g_load_over_gen, fights_src = g_src_active, fights_who = g_who_played;
+        by_ped.clear();
     }
     if (g_cc_retry_all) {
         g_cc_retry_all = false;
-        fights.clear();
-        let_go.clear();
+        by_ped.clear();
     }
-    for (uint32_t id : g_cc_retry) {  // a slider just moved: try that control again
-        fights.erase(id);
-        let_go.erase(id);
-    }
+    for (uint32_t id : g_cc_retry)  // a slider just moved: try that control again (on every body)
+        for (auto& [bp, pf] : by_ped) {
+            pf.fights.erase(id);
+            pf.let_go.erase(id);
+        }
     g_cc_retry.clear();
+    if (by_ped.size() > 24 || (!by_ped.count(ped) && by_ped.size() > 8))
+        for (auto bi = by_ped.begin(); bi != by_ped.end();)  // gone peds (and an address used again later starts fresh)
+            bi = g_now - bi->second.seen > 10.0 ? by_ped.erase(bi) : std::next(bi);
+    if (auto bi = by_ped.find(ped); bi != by_ped.end() && g_now - bi->second.seen > 10.0)
+        by_ped.erase(bi);
+    PedFights& pf = by_ped[ped];
+    pf.seen = g_now;
+    auto& fights = pf.fights;
+    auto& let_go = pf.let_go;
     for (auto& [id, v] : eff) {
         if (let_go.count(id))
             continue;
@@ -2694,11 +2793,16 @@ void do_shape(uintptr_t ped, bool copy = false)
         ++present;
         if (!it->has || std::fabs(it->value - v) > 1e-4f) {
             auto& f = fights[id];
-            if (g_now - f.second > 3.0)
-                f = {0, g_now};
-            if (++f.first > 45) {
+            const float gv = it->has ? it->value : 0.f;
+            if (g_now - f.t > 3.0)
+                f = {0, g_now, gv, 0};
+            else if (std::fabs(gv - f.gv) > 1e-4f)
+                ++f.moved, f.gv = gv;
+            const bool mine = over.count(id) > 0;  // a slider the user set
+            if (++f.n > 45 || (!mine && f.n > 8 && f.moved >= 3)) {
                 let_go.insert(id);
-                logf("shape: the game keeps setting control %08x to %.3f (the person's %.3f), %d times in %.1f s - left to the game on this ped", id, it->has ? it->value : 0.f, v, f.first, g_now - f.second);
+                logf("shape: the game keeps setting control %08x to %.3f (the person's %.3f), %d times in %.1f s%s - left to the game on this ped", id, gv, v, f.n, g_now - f.t,
+                     !mine && f.n <= 45 ? " with moving values (animated, not a slider the user set)" : "");
                 continue;
             }
             if (n < 12) {
@@ -2764,6 +2868,44 @@ void do_shape(uintptr_t ped, bool copy = false)
     }
     last_n = n;
 }
+// nopoll N2c (12-11): one body control on a person of the world or the world copy (their keepers run every 0.25 s).
+// Written only where the body differs, and left to the game on that body when the game keeps setting it back: more
+// than cap set-backs within win seconds, or - for a control the user did not set - more than 3 set-backs with the game's
+// value moving (animated). Before: a person's saved values were written 4x a second with no check and no limit, the
+// world copy's up to 40 times per control. 1 written, 0 nothing to do, -1 left to the game.
+struct CtlHold {
+    std::unordered_map<uint32_t, CtlFight> f;
+    std::unordered_map<uint32_t, float> let_go;  // id -> our value when it was let go (a new value of ours: tried again)
+};
+int ctl_put(CtlHold& H, uintptr_t st, uint32_t id, float v, bool has, float gv, bool user, int cap, double win, const char* who, uintptr_t ped)
+{
+    if (auto lg = H.let_go.find(id); lg != H.let_go.end()) {
+        if (std::fabs(lg->second - v) <= 2e-3f)
+            return -1;
+        H.let_go.erase(lg);  // our value changed since (a slider, a new record): the game's hold on it is asked again
+        H.f.erase(id);
+    }
+    if (has && std::fabs(gv - v) <= 2e-3f)
+        return 0;
+    CtlFight& f = H.f[id];
+    // the body still shows what we wrote last: our own value moved (the editor's slider, a new record), the game did
+    // not set it back - written without counting (review 12-11: four slider steps let a control go on the world copy)
+    if (!(f.wrote && has && std::fabs(gv - f.ours) <= 2e-3f)) {
+        if (f.n == 0 || g_now - f.t > win)
+            f.n = 0, f.t = g_now, f.gv = gv, f.moved = 0;
+        else if (std::fabs(gv - f.gv) > 1e-4f)
+            ++f.moved, f.gv = gv;
+        if (++f.n > cap || (!user && f.n > 3 && f.moved >= 2)) {
+            H.let_go[id] = v;
+            logf("%s: the game keeps setting control %08x to %.3f (ours %.3f) on ped %p, %d times in %.1f s%s - left to the game on this ped", who, id, gv, v,
+                 reinterpret_cast<void*>(ped), f.n, g_now - f.t, f.moved >= 2 ? " with moving values" : "");
+            return -1;
+        }
+    }
+    f.ours = v, f.wrote = true;
+    set_param(st, id, v);
+    return 1;
+}
 void restore_shape(uintptr_t ped)
 {
     const uintptr_t s = store_of(ped);
@@ -2812,6 +2954,8 @@ struct CopyState {
     int tries = 0;
     bool logged = false;
     bool has_look = false;  // already wears the look's head: the game's own changes to it are left alone
+    double gone_at = 0;     // nopoll N4: not in the scan since then (forgotten after 5 s, not at once: a fresh state = fresh tries)
+    uint64_t lo = 0;  // the ped's handle (lo, as PgSeen/Seen): another ped in the same place (within those 5 s) starts fresh
 };
 std::unordered_map<uintptr_t, CopyState> g_copies;
 std::unordered_set<uintptr_t> g_wself_peds;  // the unplayed main character in the world: dressed by the editor's record, not here
@@ -2882,10 +3026,15 @@ void dress_copies(vise::NativeHandle player)
             next_models = g_now + 3.0;
             log_new_models(player);
         }
-        // forget copies that are gone
+        // forget copies that are gone (nopoll N4: after 5 s out of the scan - one scan without them started their tries
+        // and their 1 s wait over, so a copy that came and went from the list was dressed again at once)
         for (auto it = g_copies.begin(); it != g_copies.end();) {
             const bool still = std::any_of(found.begin(), found.end(), [&](auto& f) { return f.first == it->first; });
-            if (!still) {
+            if (still)
+                it->second.gone_at = 0;
+            else if (it->second.gone_at <= 0)
+                it->second.gone_at = g_now;
+            if (!still && g_now - it->second.gone_at > 5.0) {
                 if (coll_valid(it->second.pending))
                     coll_release(it->second.pending);
                 it = g_copies.erase(it);
@@ -2903,6 +3052,12 @@ void dress_copies(vise::NativeHandle player)
             g_editor_peds.erase(it);
         }
         auto& cs = g_copies[p];
+        if (cs.lo != g.lo) {  // a new ped in this place (a cutscene swaps them): nothing of the old one's
+            if (coll_valid(cs.pending))
+                coll_release(cs.pending);
+            cs = CopyState{};
+            cs.lo = g.lo;
+        }
         if (coll_valid(cs.pending)) {
             if (request_loaded(cs.id)) {
                 const bool ok = apply_request(g, cs.id);
@@ -2933,8 +3088,10 @@ void dress_copies(vise::NativeHandle player)
             if (i.h == g_src_head)
                 has_src_head = true;
         }
-        if (ident < 2 && !has_src_head)
+        if (ident < 2 && !has_src_head) {
+            cs.has_look = false;  // (review 12-11: no size/shape hold on one that is not Lucia)
             continue;  // not Lucia (Jason or someone else on the shared model)
+        }
         if (!cs.logged) {
             cs.logged = true;
             logf("Lucia copy found: ped %p model %016llx, %zu items, %d of Lucia's own", reinterpret_cast<void*>(p),
@@ -2949,6 +3106,19 @@ void dress_copies(vise::NativeHandle player)
             if (g_cfg.shape)
                 do_shape(p, true);
             cs.tries = 0;
+            continue;
+        }
+        // nopoll N4: while the editor is open the played body stands in the world and the editor's copy is the player
+        // ped - the played body is not one of Lucia's copies then (HANDOVER-game3: it was re-dressed 6x in 4 s at one
+        // opening, "look applied=1" 28x with the editor open against 2x closed). Only the dressing is skipped: with the
+        // look's head on her her size and body stay held above (has_look); her pieces are the editor's business (the
+        // close puts the copy's list on her in one write).
+        if (g_subj.on && p == real_player_ptr()) {
+            static uintptr_t said = 0;
+            if (said != p) {
+                said = p;
+                logf("copy %p: the played body while the editor is open - not dressed as a copy", reinterpret_cast<void*>(p));
+            }
             continue;
         }
         const auto want = want_from(items);
@@ -3382,6 +3552,7 @@ void source_reset()
     g_stuck.clear();
     g_fail_streak = 0;
     g_last_want_dump.clear();
+    g_want_recent.clear();
     g_lost_at = -1;
     g_shape_tried = false;
     g_shape_hold = 0;
@@ -3754,12 +3925,16 @@ void menu_shutdown()
 #include "jiggle.inc"
 #include "fit.inc"
 #include "other_look.inc"
+#include "haircol.inc"
 #include "creator.inc"
 #include "skin.inc"
+#include "haircol_game.inc"
 #include "dressgate.inc"
-inline void hh_tick() {}
-inline void hh_shutdown() {}
+#include "hairhit.inc"
 #include "bodyswap.inc"
+#include "orig.inc"  // back to the original Lucia or Jason (issue #14)
+#include "cat_reset.inc"  // ui2: a category's Default card (reads orig.inc's lists)
+#include "thumbs.inc"  // ui2 build B: when the card pictures and portraits are taken (thumbcap.cpp takes them)
 #include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
 {
@@ -3772,16 +3947,49 @@ void VISE_CALL on_tick(void*, double dt)
     } tick_lock;
     if (dt > 0 && dt < 5)
         g_now += dt;
+    {  // nopoll counters: once a minute
+        static double wc_at = -1;
+        if (wc_at < 0 || g_now < wc_at)
+            wc_at = g_now;
+        if (g_now - wc_at >= 60.0) {
+            logf("writes/min: body controls %ld, size %ld, hair names %ld, outfits applied %ld, look dresses %ld (over %.0f s; editor %s)",
+                 g_wc.body.exchange(0), g_wc.size.exchange(0), g_wc.hair.exchange(0), g_wc.outfit.exchange(0), g_wc.dress.exchange(0), g_now - wc_at,
+                 g_subj.on ? "open" : "closed");
+            wc_at = g_now;
+        }
+    }
     prog_note();
     vn::tick();  // vn.inc: ViceNet, when it runs in the same game
     if (g_subj.on) {
+        // (12-11, the owner's fight at 02:14 local) The copy's script stopped running the mod for 10 s and came back
+        // (the same program 0000002F0D800000 showed him and deleted the copy at 02:14:23.37): it paused, it did not end.
+        // The copy can only be touched from that script (any other: the 0.4.0 null-read crash), so the editor waits for
+        // it - said at 0.5 s and when it runs again, with how long; the 10 s fallback stays as the last resort.
+        static bool wait_said = false;
+        static uint32_t waited = 0;
+        static double for_since = -1;
+        if (g_subj.since != for_since)  // another stand-in (or another visit): nothing waited for yet
+            for_since = g_subj.since, wait_said = false, waited = 0;
         g_subj.tick = in_owner_script(g_subj.owner);
-        if (g_subj.tick)
+        if (g_subj.tick) {
+            if (wait_said)
+                logf("stand-in: its script runs the mod again after %.2f s (%u ticks of other scripts meanwhile) - the editor goes on with the same copy",
+                     g_now - g_subj.seen, waited);
+            wait_said = false, waited = 0;
             g_subj.seen = g_now;
-        else if (g_now - g_subj.seen > 10.0) {  // its script stopped: back to the played character; the copy cannot be deleted from here
+        } else if (g_now - g_subj.seen > 10.0) {  // its script stopped: back to the played character; the copy cannot be deleted from here
             logf("stand-in: its script has not run for 10 s - the editor is back on the played character");
             g_subj = Subj{};
+            wait_said = false, waited = 0;
         } else {
+            ++waited;
+            if (!wait_said && g_now - g_subj.seen > 0.5) {
+                wait_said = true;
+                int slot = -1;
+                logf("stand-in: its script (game script %p) has not run the mod for %.2f s while other scripts did (this one %p) - the editor waits for it "
+                     "(the copy can only be touched from there); back on the played one only after 10 s",
+                     reinterpret_cast<void*>(g_subj.owner), g_now - g_subj.seen, reinterpret_cast<void*>(current_program(slot)));
+            }
             cc_cam_lamp();
             return;
         }
@@ -3868,6 +4076,8 @@ void VISE_CALL on_tick(void*, double dt)
     cc_tick();
     ol_tick();  // Jason: a person's whole look
     sk_tick();  // skin tone: the played character's and the saved people's
+    hc_tick();  // any colour for hair, beard and eyebrows (haircol_game.inc)
+    orig_tick();  // back to the original: their outfit from before the mod, or the game's default one (orig.inc)
 
     // Hold the person's body every frame: the game writes its own values back when clothes change.
     if (g_shape_hold && g_cfg.shape && g_shape_ok) {
@@ -3938,6 +4148,7 @@ void VISE_CALL on_tick(void*, double dt)
     if (who != last_who) {
         logf("character played now %08x%s", who, who == PERSCHAR_LUCIA ? " (Lucia)" : "");
         last_who = who;
+        g_cc_lost_at = g_now + 2.0, g_cc_lost_until = g_now + 40.0;  // creator.inc: the new one's vehicle, once in sight
     }
     cc_who_sync();  // creator.inc: this character's own sliders, size and wardrobe set, before anything below uses them
     const bool is_lucia = g_cfg.player_model ? model == g_cfg.player_model : (who == g_cfg.character || model == g_lucia_model);
@@ -4413,6 +4624,12 @@ void VISE_CALL on_tick(void*, double dt)
     if (g_subj.on && g_subj.cross)
         return;
     const uintptr_t pptr = player_ptr();
+    // The editor's copy of the played Lucia first gets what she wears (creator.inc, the stand-in's mirror): her look
+    // step waits for it, so the clothes under her look and her set on it are hers, not a fresh copy's (12-11).
+    if (cc_doll_mirroring() && pptr && pptr == g_subj.ptr) {
+        g_next = g_now + 0.2;
+        return;
+    }
 
     // shape capture: wear the person's whole kit for a moment and read the body controls it brings
     if (g_cap != Cap::None || (g_cfg.capture_shape != g_capture_done && g_shape_ok) || (g_src_dofs.empty() && g_shape_ok && g_cfg.shape && !g_shape_tried)) {
@@ -4477,8 +4694,15 @@ void VISE_CALL on_tick(void*, double dt)
             if (no_head)
                 logf("Lucia's own head piece is not on her: putting her own look back");
         }
-        if (g_was_enabled || no_head) {
+        // Issue #14 (a): with "Lucia's own look" chosen in the editor this way back ran on the editor's copy only (while the
+        // editor is open the look step works on the copy), and nothing put it on the played Lucia at the close: she kept
+        // the person's look, size and body ("reverted back to the last custom body"). It runs once more on her then.
+        const bool on_copy = g_subj.on && pptr == g_subj.ptr;
+        const bool real_due = g_own_back_real && !g_subj.on;
+        if (g_was_enabled || no_head || real_due) {
             head_checked = true;
+            if (real_due)
+                logf("Lucia's own look: it was chosen in the editor - the played Lucia gets it now too");
             // Lucia herself: what she wears now without the look's own pieces, plus her own identity pieces.
             // (Not "what she wore when the core loaded": after a live reload that is the look.)
             std::vector<Item> back;
@@ -4505,6 +4729,7 @@ void VISE_CALL on_tick(void*, double dt)
             restore_shape(pptr);
             frame_restore();
             g_was_enabled = false;
+            g_own_back_real = on_copy;  // done on the copy: the played one still wears the look
         }
         // the character creator works on Lucia herself too: her own values with the sliders on top
         g_shape_base = &g_lucia_dofs;
@@ -4536,6 +4761,7 @@ void VISE_CALL on_tick(void*, double dt)
         return;
     }
     g_was_enabled = true;
+    g_own_back_real = false;  // a look is on again: no way back is due
     g_shape_base = &g_src_dofs;
 
     const auto now = capture(ped);
@@ -4604,10 +4830,27 @@ void VISE_CALL on_tick(void*, double dt)
     if (!converged(now, want, &missing, &extra, true)) {
         const std::string d = dump(want);
         if (d != g_last_want_dump) {
-            logf("Lucia now: %s", dump(now).c_str());
-            logf("want     : %s", d.c_str());
+            bool again = false;
+            for (auto it = g_want_recent.begin(); it != g_want_recent.end();)
+                if (g_now - it->second > 30.0)
+                    it = g_want_recent.erase(it);
+                else
+                    again |= it->first == d, ++it;
+            if (!again) {
+                logf("Lucia now: %s", dump(now).c_str());
+                logf("want     : %s", d.c_str());
+                g_fail_streak = 0;
+            } else {
+                static double said = -100;
+                if (g_now - said > 30.0) {
+                    said = g_now;
+                    logf("look: the want went back to one of the last 30 s (with / without a piece) - the tries go on counting (%d of 3)", g_fail_streak);
+                }
+            }
+            if (g_want_recent.size() >= 6)
+                g_want_recent.erase(g_want_recent.begin());
+            g_want_recent.emplace_back(d, g_now);
             g_last_want_dump = d;
-            g_fail_streak = 0;
         }
         if (g_fail_streak >= 3) {
             // Three tries and the game still shows the same difference: accept it instead of
@@ -4649,6 +4892,7 @@ void VISE_CALL on_tick(void*, double dt)
         if (g_subj.on && pptr == g_subj.ptr)
             g_subj.look_in = true;
         head_rounds = 0;
+        g_want_recent.clear();  // nopoll N3: in place = no flip; the next want starts its own three tries (review 12-11 #6)
         if (g_fail_streak) {
             logf("look is in place: %s", dump(now).c_str());
             g_fail_streak = 0;
@@ -4751,6 +4995,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
     gt_shutdown();  // first: no game thread may be in the dress gate's callback when this DLL goes
     hh_shutdown();  // nor in the hair hook's
     sk_shutdown();  // and none in our sorter callback
+    hc_shutdown();  // the hair gets the game's own colour names back
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();
     fm_shutdown();  // the head meshes: the game's own positions back (the face sliders, the research tool)

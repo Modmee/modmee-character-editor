@@ -9,7 +9,7 @@ add_library(modmee MODULE src/loader.cpp)
 set_target_properties(modmee PROPERTIES PREFIX "" SUFFIX ".asi")
 
 # The mod itself: the editor (LOOK_ONLY leaves out parts that are not in this package).
-add_library(modmee_core MODULE src/plugin.cpp)
+add_library(modmee_core MODULE src/plugin.cpp src/thumbcap.cpp)
 set_target_properties(modmee_core PROPERTIES PREFIX "" SUFFIX ".dll")
 target_compile_definitions(modmee_core PRIVATE LOOK_ONLY)
 

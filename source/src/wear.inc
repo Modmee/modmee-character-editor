@@ -238,18 +238,28 @@ void wd_places_build()
         }
     }
     logf("wardrobe: places of each kind -%s", l.c_str());
-}
-// the kind of a worn piece: a catalog piece by its own kind; another (a person's own hair, a look's beard) by its
-// place, else by its appearance page; -1: none of the wardrobe's kinds
-int wd_kind_of(uint32_t h)
-{
-    if (const wd::Piece* p = wd_find(h))
-        return p->cat;
-    if (const uint32_t sl = wd_slot(h)) {
-        const auto it = g_wd_slot_kind.find(sl);
-        if (it != g_wd_slot_kind.end())
-            return it->second;
+    {  // ui1 (12-11): makeup or nails sharing a place with tattoos (one would take the other off) - said once, for the record
+        std::string both;
+        int n = 0;
+        for (uint32_t sl : g_wd_kind_slots[38])
+            for (int k : {36, 37})
+                if (std::find(g_wd_kind_slots[k].begin(), g_wd_kind_slots[k].end(), sl) != g_wd_kind_slots[k].end()) {
+                    char b[40];
+                    snprintf(b, sizeof b, " %08x (%s)", sl, k == 36 ? "makeup" : "nails");
+                    both += b, ++n;
+                }
+        std::string tl;
+        for (uint32_t sl : g_wd_kind_slots[38]) {
+            char b[12];
+            snprintf(b, sizeof b, "%08x,", sl);
+            tl += b;
+        }
+        logf("ui1: places tattoos share with makeup or nails: %d%s; the tattoos' places: %s", n, both.c_str(), tl.c_str());
     }
+}
+// the kind the Z-ROX appearance pages give a game piece (-1: none of the wardrobe's, or not on those pages)
+int wd_kind_by_page(uint32_t h)
+{
     switch (appear_sub(h)) {
     case 0: return 31;                                            // hair styles
     case 1: return 32;                                            // hair colour
@@ -263,6 +273,37 @@ int wd_kind_of(uint32_t h)
     case 45: return 40;                                           // grills
     default: return -1;
     }
+}
+// the kind of a worn piece: a catalog piece by its own kind; another (a person's own hair, a look's beard) by its
+// place, else by its appearance page; -1: none of the wardrobe's kinds.
+// ui1 (12-11, owner: "makeup menu is attached to tattoo"): makeup, nails and tattoos are skin layers, and a place of
+// theirs can be shared - a person's tattoo whose place a makeup piece took first was filed as makeup (and offered on
+// the Makeup page, and taken off with "None" there). Between those three kinds the appearance page, where it knows the
+// piece, wins over the place.
+int wd_kind_of(uint32_t h)
+{
+    if (const wd::Piece* p = wd_find(h))
+        return p->cat;
+    if (const uint32_t sl = wd_slot(h)) {
+        const auto it = g_wd_slot_kind.find(sl);
+        if (it != g_wd_slot_kind.end()) {
+            const int k = it->second;
+            if (k >= 36 && k <= 38)
+                if (const int pk = wd_kind_by_page(h); pk >= 36 && pk <= 38 && pk != k)
+                    return pk;
+            return k;
+        }
+    }
+    return wd_kind_by_page(h);
+}
+// A hair style the game's barbers and salons sell: a catalog Hairstyle, or the hair piece one becomes on a body (not
+// its colour part). In the game's own outfit of a played character it is a choice made in the game (look_sub,
+// plugin.cpp; the look's own pieces and Lucia's stock hair are told apart there). Lucia's own hair is not in the
+// catalog. Known at once for a catalog piece; for the piece one becomes on a body once the kits and places are read.
+bool wd_shop_hair(uint32_t h)
+{
+    const wd::Piece* p = wd_piece_of_item(h);
+    return p && p->cat == 31 && wd_kind_of(h) == 31;
 }
 // ---- People's own pieces (12-10: "we need all items in the game, protag and NPC"; "doesn't let me use lucia hair at
 // all"). The catalog holds the 6311 pieces the game's shops know by name. What the people of the game wear besides -

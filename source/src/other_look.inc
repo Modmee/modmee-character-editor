@@ -95,6 +95,12 @@ bool g_ol_kick = false;  // the editor's stand-in came up: a look he wears is pu
 // keep his own pieces (put aside when the look went on him) so the look machine takes the look off him too on close.
 bool g_ol_back_real = false;       // the editor closed with his own look chosen: off the played character as well
 bool g_ol_backing_real = false;    // that is running now (a failure leaves the machine off, not "on" with nothing)
+// (12-11 01:35, the "monster" Jason: another man's head, hair, beard and body under his own sliders) When the mod's own
+// put-ons last went onto the played one (his look machine) and onto the editor's copy (the stand-in's list of what the
+// played one wears). A list read off a body in the same pass as such a put-on is still the body from before it: the
+// wardrobe keepers wait for the body after it, and a put-on of theirs asked before it is dropped, never laid over it.
+double g_ol_put_at = -1e9;
+double g_wd_copy_mirror_at = -1e9;
 std::vector<Item> g_ol_real_own;   // his own pieces, as the look machine had them for the played character
 // ... and, when that look is one of the other sex: whose clothes came with it, and his own clothes put aside then. Until
 // 12-10 these were lost when the copy got his own look back, and at the close the played one kept her clothes on his
@@ -772,7 +778,18 @@ void ol_tick()
             }
             o.st = OlState::Back, o.at = g_now, o.tries = 0;
             g_ol_backing_real = true;
-            logf("whole look: the editor closed with his own look - it goes back on the played character himself");
+            // (12-11 02:05: with Naked on the way back waits - "Switch Naked off first" - and is asked again each pass:
+            // this line came 30 times a second, 1000+ lines. Said once, then every 30 s with the count.)
+            static double said = -1e9;
+            static int again = 0;
+            if (g_now - said > 30.0) {
+                if (again)
+                    logf("whole look: the editor closed with his own look - it goes back on the played character himself (asked %d more times meanwhile: Naked is on, it waits)", again);
+                else
+                    logf("whole look: the editor closed with his own look - it goes back on the played character himself");
+                said = g_now, again = 0;
+            } else
+                ++again;
         }
     }
     if ((who != OL_JASON && !o.read_only) || o.st == OlState::Off)
@@ -1116,6 +1133,8 @@ void ol_tick()
             return;
         }
         const bool ok = apply_request(me, o.id);
+        if (ok && !g_subj.on)
+            g_ol_put_at = g_now;
         ol_drop(o.coll);
         if (o.st == OlState::Back) {
             logf("whole look: his own look back=%d after %.2f s%s", ok, g_now - o.at, g_subj.on ? " (on the editor's copy)" : "");

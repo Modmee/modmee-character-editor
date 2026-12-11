@@ -590,9 +590,15 @@ void hl_pose(uintptr_t skel)
         QueryPerformanceCounter(&t);
         const long long was = B.last_qpc.exchange(t.QuadPart, std::memory_order_relaxed);
         const double dt = was ? std::clamp(double(t.QuadPart - was) / qf, 1.0 / 240.0, 0.5) : 0.5;
-        const float prev = g_hl_now.load(std::memory_order_relaxed), step = g_hl_rate.load(std::memory_order_relaxed) * static_cast<float>(dt * 60.0);
-        if (step > 0 && std::isfinite(lift))
-            lift = prev + std::clamp(lift - prev, -step, step);
+        // 12-11 (owner: "the whole character jiggles", "pieces jitter a lot standing idle", "bent knee issue again"): the
+        // lift follows its target on a time-based smoothing (a tenth of a second), not a few millimetres a pass - a
+        // target that moved by less than the step each pass (idle sway, the legs' reach) went through unsmoothed and the
+        // body shook with it. A body standing with no lift yet (just shown, after the editor, a new look) gets the whole
+        // lift at once instead of climbing from zero with bent knees; one getting up from a seat still rises with "up".
+        const float prev = g_hl_now.load(std::memory_order_relaxed), rate = g_hl_rate.load(std::memory_order_relaxed);
+        constexpr double HL_TAU = 0.1;
+        if (rate > 0 && std::isfinite(lift) && !(prev < 0.002f && up >= 0.999f))
+            lift = prev + (lift - prev) * static_cast<float>(1.0 - std::exp(-dt / HL_TAU));
     }
     g_hl_up.store(static_cast<int>(up * 1000), std::memory_order_relaxed);
     g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
@@ -916,6 +922,18 @@ int hl_in_vehicle(vise::NativeHandle h)
     nc.push_handle(h);
     return call(0xE2DA35F466854298ULL, nc) && nc.return_bool() ? 1 : 0;  // IS_PED_IN_ANY_VEHICLE
 }
+// the body's "size - 1" for the lift: the size this mod holds on it (frame_set), else the live slot (a body we
+// do not size). Never the live slot of a body we hold: the game's own size shows there for part of a tick.
+bool hl_size_of(uintptr_t ped, float& w)
+{
+    if (held_size(ped, w, 1.5))
+        return std::isfinite(w) && std::fabs(w) < 0.3f;
+    float m[16];
+    if (!ped || !safe_read(ped + 0x40, m, sizeof m) || !std::isfinite(m[7]) || std::fabs(m[7]) >= 0.3f)
+        return false;
+    w = m[7];
+    return true;
+}
 void hl_others_tick()
 {
     static double next = 0, say_at = 0;
@@ -928,7 +946,7 @@ void hl_others_tick()
         if (!B.ped)
             continue;
         float want = 0, m[16];
-        if (g_now - B.want_at < 1.5 && g_cfg.stand && safe_read(B.ped + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
+        if (g_now - B.want_at < 1.5 && g_cfg.stand && hl_size_of(B.ped, m[7])) {
             want = (1.f + m[7]) / B.own - 1.f;
             if (want < 0.01f)
                 want = 0;
@@ -981,7 +999,7 @@ void hl_tick()
         want = g_hl_manual;
     // (Not on a stand-in that is the body of the look's own person, g_subj.cross: she stands at her own size, and his
     // own size is no measure for her legs - the lift goes off.)
-    else if (g_cfg.stand && pp && !(g_subj.on && g_subj.cross) && safe_read(pp + 0x40, m, sizeof m) && std::isfinite(m[7]) && std::fabs(m[7]) < 0.3f) {
+    else if (g_cfg.stand && pp && !(g_subj.on && g_subj.cross) && hl_size_of(pp, m[7])) {
         const float own = cc_other() ? (g_other_size > 0 ? g_other_size : 1.f) : 0.942f;
         want = (1.f + m[7]) / own - 1.f;
         if (want < 0.01f)
@@ -1225,6 +1243,8 @@ bool jg_cmd(const std::string& op)
     }
     if (w.empty() || w[0] != "jiggle")
         return false;
+    if (w.size() == 2 && (isdigit(static_cast<unsigned char>(w[1][0])) || w[1][0] == '.'))
+        return false;  // "jiggle <amount>": the soft-tissue amount (another handler) - this handler swallowed it before 12-11
     if (w.size() >= 2 && w[1] == "kick") {
         g_jg_kick.store(1);
         g_jg_peak.store(0);
