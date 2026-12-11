@@ -540,7 +540,8 @@ std::vector<SuPrompt> su_prompts(const CcView& v)
     (void)search;
     p.push_back({pad ? "LBRB" : "PgUp PgDn", "Category"});
     p.push_back({pad ? "RS" : "Drag", "Rotate"});
-    p.push_back({pad ? "B" : "Esc", "Close", 5});
+    // (another key set with editor_key= in the .ini closes the editor too: named here, since no other line on screen does)
+    p.push_back({pad ? "B" : g_cfg.editor_vk != 0x74 ? "Esc " + g_cfg.editor_key : std::string("Esc"), "Close", 5});
     return p;
 }
 
