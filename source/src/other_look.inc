@@ -25,6 +25,9 @@ struct OlState {
     bool kill = false;        // the hidden copy is done with: deleted at the next tick inside its own script
     double keep = 0;          // when the person's model was last asked for (it keeps their pieces usable)
     uintptr_t owner = 0;
+    uint32_t owner_key = 0;   // the id of the script thread the hidden copy was made in (0: not readable)
+    double kill_at = 0;       // when the hidden copy was first due to be deleted
+    int kill_tries = 0;       // deletes asked for that left it standing
     SpawnTask task;
     double at = 0, t0 = 0, next = 0, settle_at = 0;
     int settle = 0, tries = 0;
@@ -38,6 +41,11 @@ struct OlState {
     uint64_t shown_model = 0;
     std::vector<uint32_t> stays;  // his own pieces still on him right after the look went on: the game keeps them (until a load)
     double stays_at = 0;          // when: after 20 s they count again (a shop or the game's wardrobe has no loading screen)
+    std::vector<uint32_t> kept;   // his own pieces the game puts on him whatever he is dressed in: not counted (until a load)
+    std::vector<uint32_t> again_own;  // the look went on again for these pieces of his own alone (how the kept ones are told)
+    int again_clash = 0;          // ... times in a row with one of them where the look has a piece of its own (kept at 3 all the same)
+    std::vector<uint32_t> clash_own;  // ... and the pieces that count is of (others back: a new count)
+    uint64_t kept_model = 0;      // ... both learnt with this person's look
     std::vector<uint32_t> flaky;  // pieces of the look the game shows and drops on its own: not counted (until a load)
     std::map<uint32_t, int> drops;  // pieces of the look gone by themselves (a second time makes them flaky)
     std::vector<uint32_t> drop_seen;  // pieces of the look off him now (counted once each time they go)
@@ -589,12 +597,68 @@ void ol_uncache()
     o.settle = 0;
     o.last_cap.clear();
 }
+// A hidden copy of ours is deleted for sure, or said to be left. The game deletes a ped only for the script thread it
+// was made in and does nothing for any other caller - also not for another thread of the same program, which is all
+// the program check (in_owner_script) can tell. Read everyone lost about one copy in five that way: each stayed in the
+// world with its model, and the game gave up after some 110 of them (12-11). So the thread's id is compared too, the
+// ped is looked for again after the delete, and the handle is kept for the next try while it still stands.
+int g_ol_copies_made = 0, g_ol_copies_gone = 0, g_ol_copies_left = 0, g_ol_copies_other = 0;
+bool ol_in_copy_script()
+{
+    const OlState& o = g_ol;
+    if (!in_owner_script(o.owner))
+        return false;
+    if (!o.owner_key || cur_script_key() == o.owner_key)
+        return true;
+    if (++g_ol_copies_other <= 5 || g_ol_copies_other % 100 == 0)
+        logf("whole look: the hidden copy's program runs here in another thread (id %08x, made under %08x) - not deleted from this one (%d times now)", cur_script_key(),
+             o.owner_key, g_ol_copies_other);
+    return false;
+}
+// True once the copy is gone or given up on (120 s): nothing of it is held any more.
+void hv_stop(const char* why);
+bool ol_copy_delete(const char* what)
+{
+    OlState& o = g_ol;
+    if (!o.src.valid() || !o.ours) {
+        o.kill = false;
+        return true;
+    }
+    if (!o.kill_at)
+        o.kill_at = g_now;
+    bool gone = false;
+    if (ol_in_copy_script()) {
+        gone = delete_ped_checked(o.src);
+        if (gone) {
+            ++g_ol_copies_gone;
+            if (o.kill_tries)
+                logf("whole look: the hidden copy is gone at try %d, %.2f s after it was done with (%s)", o.kill_tries + 1, g_now - o.kill_at, what);
+        } else if (++o.kill_tries == 2 || o.kill_tries % 200 == 0) {
+            logf("whole look: the hidden copy still stands after %d deletes over %.2f s (script id %08x, made under %08x; %s)", o.kill_tries, g_now - o.kill_at,
+                 cur_script_key(), o.owner_key, what);
+        }
+    }
+    if (!gone) {
+        if (g_now - o.kill_at <= 120)
+            return false;
+        // its script is gone or the game keeps it: left alone (never touched from another script), and no more copies are made in a row
+        ++g_ol_copies_left;
+        logf("whole look: the hidden copy could not be deleted in 120 s (%d deletes asked; %s) - it is left where it is", o.kill_tries, what);
+        o.src = {};
+        hv_stop("stopped, a hidden copy could not be deleted");
+    }
+    o.ours = o.kill = false;
+    o.kill_at = 0;
+    o.kill_tries = 0;
+    return true;
+}
 // "Read everyone": each person on the list is read once from a hidden copy (10 m below, deleted right after) and
 // kept in a file, so that every later pick needs no copy. Nothing is put on anyone. Same adults-only check.
 struct Harvest {
     bool on = false;
     size_t idx = 0;
     int done = 0, refused = 0, known = 0;
+    int made0 = 0, gone0 = 0, left0 = 0;  // the hidden-copy counts when it started
     uint64_t cur = 0;
     double t0 = 0, at = 0;
     std::vector<uint64_t> tried;
@@ -611,6 +675,7 @@ void hv_start()
     g_hv = Harvest{};
     g_hv.on = true;
     g_hv.t0 = g_now;
+    g_hv.made0 = g_ol_copies_made, g_hv.gone0 = g_ol_copies_gone, g_hv.left0 = g_ol_copies_left;
     logf("read everyone: started, %zu people on the list", g_people.size());
 }
 void hv_stop(const char* why)
@@ -618,7 +683,8 @@ void hv_stop(const char* why)
     if (!g_hv.on)
         return;
     g_hv.on = false;
-    logf("read everyone: %s after %.0f s - %d read now, %d known before, %d refused or not readable", why, g_now - g_hv.t0, g_hv.done, g_hv.known, g_hv.refused);
+    logf("read everyone: %s after %.0f s - %d read now, %d known before, %d refused or not readable; hidden copies: %d made, %d deleted, %d left standing", why,
+         g_now - g_hv.t0, g_hv.done, g_hv.known, g_hv.refused, g_ol_copies_made - g_hv.made0, g_ol_copies_gone - g_hv.gone0, g_ol_copies_left - g_hv.left0);
     g_cc_note = "Reading people: " + std::string(why) + ".";
 }
 std::string hv_status()
@@ -683,25 +749,14 @@ void ol_tick()
     if (!who)
         return;
     if (!g_ol.loaded || g_ol.who != who) {
-        if (g_ol.src.valid() && g_ol.ours) {  // a hidden copy of ours is still there: deleted first, from inside its own script
-            if (!in_owner_script(g_ol.owner))
-                return;
-            delete_ped(g_ol.src);
-        }
+        // a hidden copy of ours is still there: deleted first, from inside its own script
+        if (!ol_copy_delete("the played character changed"))
+            return;
         ol_load(who);
     }
     OlState& o = g_ol;
-    if (o.kill && o.src.valid() && o.ours) {  // the hidden copy is done with
-        if (in_owner_script(o.owner)) {
-            if (exists(o.src))
-                delete_ped(o.src);
-            o.src = {};
-            o.ours = o.kill = false;
-        } else if (g_now - o.at > 120) {  // its script is gone: left alone, never touched from another script
-            o.src = {};
-            o.ours = o.kill = false;
-        }
-    }
+    if (o.kill)  // the hidden copy is done with
+        ol_copy_delete("done with");
     hv_tick();
     if (!who_fresh())
         return;  // the game plays the other character already (plugin.cpp: who_fresh): his look is not this body's
@@ -816,8 +871,11 @@ void ol_tick()
         o.src = h;
         o.ours = true;
         o.kill = false;
+        o.kill_at = 0, o.kill_tries = 0;
+        ++g_ol_copies_made;
         logf("whole look: the hidden copy is there after %.2f s (its script runs %.1f times a second, the busiest that can %.1f)", g_now - o.t0, g_prog_cur, g_prog_best);
         o.owner = o.task.prog;
+        o.owner_key = o.task.key;
         o.at = g_now;
         o.st = OlState::Hide;
         return;
@@ -992,7 +1050,10 @@ void ol_tick()
             ol_fail("no free outfit");
             return;
         }
-        insert_items(o.coll, want, &refused, &ref);
+        std::vector<uint32_t> bad_h;
+        insert_items(o.coll, want, &refused, &ref, &bad_h);
+        for (uint32_t h : bad_h)
+            wd_extra_refused(h);  // a person's own piece of his wardrobe set (laid over the look in ol_want): left out, the look goes on
         if (refused > 0) {
             ol_drop(o.coll);
             if (o.cached && g_now - o.at > 1.5) {
@@ -1132,6 +1193,7 @@ void ol_tick()
             static uint32_t load_seen = 0;
             if (load_seen != g_load_over_gen) {
                 load_seen = g_load_over_gen, o.tries = 0, o.said_wait = false, o.stays.clear(), o.flaky.clear(), o.drops.clear(), o.drop_seen.clear();
+                o.kept.clear(), o.again_own.clear(), o.again_clash = 0, o.clash_own.clear();
                 if (o.shown_model == o.model && o.shown_best.size() > o.shown.size())
                     o.shown = o.shown_best;  // after sleep or a cut all of the look is looked for again
             }
@@ -1146,9 +1208,12 @@ void ol_tick()
         auto own_on = [&](uint32_t h) { return !ol_clothing(h) && contains(cur, h) && !contains(want0, h) && !contains(o.items, h); };
         if (!o.stays.empty() && g_now - o.stays_at > 20.0)
             o.stays.clear();
+        if (o.kept_model != o.model)  // another person's look: learnt anew
+            o.kept.clear(), o.again_own.clear(), o.again_clash = 0, o.clash_own.clear(), o.kept_model = o.model;
+        auto kept = [&](uint32_t h) { return std::find(o.kept.begin(), o.kept.end(), h) != o.kept.end(); };
         size_t back = 0;
         for (const auto& i : o.own)
-            back += own_on(i.h) && std::find(o.stays.begin(), o.stays.end(), i.h) == o.stays.end();
+            back += own_on(i.h) && !kept(i.h) && std::find(o.stays.begin(), o.stays.end(), i.h) == o.stays.end();
         auto flaky = [&](uint32_t h) { return std::find(o.flaky.begin(), o.flaky.end(), h) != o.flaky.end(); };
         // a piece of the look (none of his own body has it too)
         auto look_piece = [&](uint32_t h) { return !ol_clothing(h) && contains(o.items, h) && !contains(o.own, h); };
@@ -1163,7 +1228,9 @@ void ol_tick()
             if (!back && o.shown.size() > o.shown_best.size())
                 o.shown_best = o.shown;
         };
-        // the same pieces, but for his clothes, the flaky ones and his wardrobe set's (the keeper's: wear_ui.inc).
+        // the same pieces, but for his clothes, the flaky ones, his wardrobe set's (the keeper's: wear_ui.inc) and
+        // those of his own the game puts on him whatever he wears (kept: one coming back later than the look's fresh
+        // picture, after a re-dress by the game, was "his pieces changed" - the whole look on again each time).
         // Also every piece in a kind the set picks or takes off: what the game shows for a picked piece is not always
         // that piece (12-10, a woman's look on him in the editor: nails "90s Neutral" showed as four other pieces and
         // took the look's own nails off - "his pieces changed", and the whole look went on again with every pick: the
@@ -1172,10 +1239,10 @@ void ol_tick()
         auto same = [&](const std::vector<Item>& a, const std::vector<Item>& b) {
             std::vector<uint32_t> x, y;
             for (const auto& i : a)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h) && !kept(i.h))
                     x.push_back(i.h);
             for (const auto& i : b)
-                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h))
+                if (!ol_clothing(i.h) && !flaky(i.h) && !set_biz(i.h) && !kept(i.h))
                     y.push_back(i.h);
             std::sort(x.begin(), x.end());
             std::sort(y.begin(), y.end());
@@ -1188,10 +1255,69 @@ void ol_tick()
             // not fought over: they count again after the next load, or 20 s on
             o.stays.clear(), o.stays_at = g_now;
             for (const auto& i : o.own)
-                if (own_on(i.h))
+                if (own_on(i.h) && !kept(i.h))
                     o.stays.push_back(i.h);
+            std::string which;  // (for the log: the first few)
+            for (size_t i = 0; i < o.stays.size() && i < 6; ++i) {
+                char b[16];
+                snprintf(b, sizeof b, " %08x", o.stays[i]);
+                which += b;
+            }
+            // A piece of his own that is on him right after the look went on again for it alone, with all of the look
+            // there too, is one the game puts on him whatever he is dressed in (12-10, Jason's 32270447 under the look
+            // of Zeek: "his own pieces are back on him" every 22 s, 289 times in one afternoon - each time the whole
+            // look, the person's body controls and his wardrobe set put on anew, for nothing: the piece was on again
+            // two seconds later). Not counted until the next load; a few at most - many of his own at once is the game
+            // putting his own look back (bed), and that is tried again as before.
+            // Only where the look has no piece of its own: not every piece of a look reads back off him, so "all of the
+            // look there" does not see a head or hair of the look that did not go on - one of his own in such a place
+            // is the look not on in full there, and is tried again as before (second review, finding 4). Three times
+            // in a row with the same pieces back is the game's doing all the same: kept then, and said so.
+            // A piece of the look whose place is not known (people's pieces the game has not in memory now) and that is
+            // not on him counts as one that may sit there; and the three times are counted over put-ons made for other
+            // reasons in between - only other pieces back, or none, start the count anew (third review, finding 4).
+            bool again = false;
+            if (!o.stays.empty() && o.stays.size() <= 3 && o.stays == o.again_own && !o.shown.empty() && o.shown_model == o.model) {
+                bool all = true;  // the look's own pieces he showed before are all on him
+                for (uint32_t h : o.shown)
+                    all = all && (flaky(h) || !contains(want0, h) || contains(cur, h));
+                if (all) {
+                    int clash = 0;
+                    std::string where;  // (for the log)
+                    for (uint32_t h : o.stays) {
+                        const auto pl = wd_places(h);
+                        bool taken = false;
+                        for (const auto& x : o.items) {
+                            if (taken || x.h == h || !look_piece(x.h))
+                                continue;
+                            const auto xp = wd_places(x.h);
+                            taken = xp.empty() ? !contains(cur, x.h) : wd_share_place(xp, pl);
+                        }
+                        clash += pl.empty() || taken;
+                        char b[72];
+                        snprintf(b, sizeof b, " %08x in place %08x%s", h, wd_slot(h), pl.empty() ? " (not known)" : taken ? " (the look has a piece of its own there)" : "");
+                        where += b;
+                    }
+                    again = clash > 0;
+                    if (clash && o.stays != o.clash_own)
+                        o.again_clash = 0, o.clash_own = o.stays;  // other pieces than the last count's
+                    if (clash && ++o.again_clash < 3)
+                        logf("whole look: %zu of his own pieces are on him again right after the look went on again for them alone -%s: the look is tried again (%d of 3)",
+                             o.stays.size(), where.c_str(), o.again_clash);
+                    else {
+                        o.kept.insert(o.kept.end(), o.stays.begin(), o.stays.end());
+                        logf("whole look: %zu of his own pieces are on him again right after the look went on again for them alone, with all of the look there - the game puts them on him itself: not counted until the next load:%s%s",
+                             o.stays.size(), where.c_str(), clash ? " - three times in a row" : "");
+                        o.stays.clear();
+                        again = false, o.again_clash = 0, o.clash_own.clear();  // settled: the next count is a new one
+                    }
+                }
+            }
+            if (!again && o.stays != o.clash_own)  // none of them back, or other pieces: the count starts anew
+                o.again_clash = 0, o.clash_own.clear();
+            o.again_own.clear();
             if (!o.stays.empty())
-                logf("whole look: %zu of his own pieces are still on him right after the look went on - left to the game for 20 s or until the next load", o.stays.size());
+                logf("whole look: %zu of his own pieces are still on him right after the look went on - left to the game for 20 s or until the next load:%s", o.stays.size(), which.c_str());
             learn();
             return;
         }
@@ -1299,6 +1425,13 @@ void ol_tick()
         if (o.kill)
             return;  // the last hidden copy is not deleted yet: wait for that first
         ++o.tries;
+        // put on again for pieces of his own alone (nothing of the look gone, no clothes of his): if the same pieces are
+        // on him right after, the game keeps them (see where the look is fresh)
+        o.again_own.clear();
+        if (back && gone == back)
+            for (const auto& i : o.own)
+                if (own_on(i.h) && !kept(i.h))
+                    o.again_own.push_back(i.h);
         std::string diff;  // what changed against what he showed after the look went on (not his clothes)
         {
             int n = 0;
@@ -1359,8 +1492,8 @@ void ol_tick()
 // Unload: nothing of ours is left behind in the world; the look he wears stays (it is saved and held again).
 void ol_shutdown()
 {
-    if (g_ol.src.valid() && g_ol.ours && in_owner_script(g_ol.owner))
-        delete_ped(g_ol.src);
+    if (g_ol.src.valid() && g_ol.ours && ol_in_copy_script())
+        delete_ped_checked(g_ol.src);
     ol_drop(g_ol.coll);
     ol_drop(g_ol.hold);
     ol_reset(0);

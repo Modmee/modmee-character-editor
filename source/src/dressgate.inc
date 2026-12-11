@@ -448,12 +448,35 @@ struct GtOut {
     uint8_t look[16] = {};
     std::vector<Item> want;
     double used = 0;
+    uint32_t who = 0;        // the main character the gate last answered the game with it for (0: never)
+    std::vector<Item> game;  // ... and the game's own outfit it stood for then (gt_out_near)
 };
 std::vector<GtOut> g_gt_outs;
 int g_gt_cur = -1;   // the outfit on the played one now (-1: not known)
 int g_gt_pend = -1;  // the outfit to put on as soon as its files are in (-1: none)
+uint32_t g_gt_pend_gen = 0;  // counted up each time the waiting outfit went on (gt_handles: waiting for it again is a new wait)
 double g_gt_pend_at = 0, g_gt_own_at = -100;  // when the pend was asked for; when the mod itself last dressed the played one
 std::atomic<bool> g_gt_own_far{false};        // the mod dressed the played one outside its tick: the outfit on now is not known
+// (12-10, "suddenly you see Lucia again for a few frames") The game dressed the played one while a tick of the mod's ran
+// on another thread: the gate could not answer, the game's own outfit (her own head) went on and stayed till the look
+// machines' next round a second later - 31 to 37 times a session in the log. Now the gate waits a moment for the tick
+// (gt_lock_wait), and what still slips through is marked here: the tick puts ours on at once (gt_missed_me).
+std::atomic<uint32_t> g_gt_me_missed{0};  // the number of the tick it happened in, + 1 (0: nothing missed)
+// ... with the game's own outfit of that re-dress, read on the game's thread where the game keeps it (gt_miss_note): the
+// tick takes it as the gate would have. Without it the played one's set was laid over what the game showed before - a
+// piece just bought in a kind the set picks was not seen as the game's new choice, and the set's piece went over it
+// (review, 12-10). Its own small lock: held for the copy alone, never together with another one.
+// The note is the game's newest outfit only while the gate has answered no re-dress of the played one since the note's
+// read began (g_gt_seen_seq) and while it is fresh (under a second: a load in between has its own reading) - else the
+// tick drops it and the outfit the gate saw stands (third review: an old note went over a newer outfit).
+SRWLOCK g_gt_miss_mx = SRWLOCK_INIT;
+Item g_gt_miss_items[GT_MAX];
+uint32_t g_gt_miss_n = 0, g_gt_miss_who = 0, g_gt_miss_seq = 0;  // under the small lock
+uint64_t g_gt_miss_ms = 0;                                      // ... when it was read (GetTickCount64)
+std::atomic<uint32_t> g_gt_seen_seq{0};  // re-dresses of the played one the gate answered, counted (gt_body)
+std::atomic<uint32_t> g_gt_tick_no{0};    // the mod's ticks, counted
+uint32_t g_gt_waited = 0, g_gt_me_put = 0;  // re-dresses answered after a wait for the tick; missed ones put right from the tick
+uint32_t g_gt_miss_old = 0;                 // ... whose note of the game's outfit was not the newest any more (dropped)
 alignas(16) uint8_t g_gt_slots[8][16];
 uint32_t g_gt_slot = 0;
 struct GtRepeat {
@@ -792,6 +815,8 @@ int gt_out_make(const std::vector<Item>& want, std::string* why)
     uint32_t bad = 0;
     const int made = gt_make_raw(want.data(), static_cast<uint32_t>(want.size()), o.look, &o.state, &bad);
     if (made != 1) {
+        if (made < 0 && bad < want.size())
+            wd_extra_refused(want[bad].h);  // a person's own piece of a wardrobe set: left out of the sets for a while, the rest goes on
         if (why) {
             char b[96];
             if (made < 0)
@@ -806,6 +831,54 @@ int gt_out_make(const std::vector<Item>& want, std::string* why)
     o.used = g_now;
     g_gt_outs.push_back(std::move(o));
     return static_cast<int>(g_gt_outs.size()) - 1;
+}
+// An outfit of ours that can go on at once in place of one still loading: one the gate gave this very character for
+// another outfit of the game's, to which the mod added exactly what it adds now, and with nothing in it of what the mod
+// takes off now - only the game's own clothes differ (an outfit from before a change of the look or of the wardrobe set
+// never passes: what the mod added then is not what it adds now). Its files in, never `not_this`. The one used last
+// wins. -1: none.
+int gt_out_near(const std::vector<Item>& want, const std::vector<Item>& game, uint32_t who, int not_this, uint64_t token)
+{
+    int best = -1;
+    for (size_t i = 0; i < g_gt_outs.size(); ++i) {
+        const GtOut& c = g_gt_outs[i];
+        if (static_cast<int>(i) == not_this || !who || c.who != who || c.game.empty() || (best >= 0 && c.used <= g_gt_outs[static_cast<size_t>(best)].used))
+            continue;
+        bool ok = true;
+        for (const auto& w : want)  // what the mod adds now: added then too
+            if (!contains(game, w.h) && (!contains(c.want, w.h) || contains(c.game, w.h))) {
+                ok = false;
+                break;
+            }
+        if (ok)
+            for (const auto& x : c.want)  // what the mod added then: added now too
+                if (!contains(c.game, x.h) && (!contains(want, x.h) || contains(game, x.h))) {
+                    ok = false;
+                    break;
+                }
+        if (ok)
+            for (const auto& g : game)  // what the mod takes off now: not in it
+                if (!contains(want, g.h) && contains(c.want, g.h)) {
+                    ok = false;
+                    break;
+                }
+        uint64_t rec = 0;
+        if (ok && gt_fits_raw(c.look, token, &rec) == 1)
+            best = static_cast<int>(i);
+    }
+    return best;
+}
+// The game's own outfit went on the played one and the gate could not put ours in its place: the look machines look in
+// `in` seconds, not at their next round (a second, or the many seconds between tries for a head)
+void gt_kick_looks(double in)
+{
+    const uint32_t who = g_who_played;
+    if (who == PERSCHAR_LUCIA && g_cfg.enabled && g_stage == Stage::Ready) {
+        g_next = std::min(g_next, g_now + in);
+        g_keep_next = std::min(g_keep_next, g_now + in);  // and whether the person's model is still in memory (keep_src)
+    }
+    if (who == PERSCHAR_JASON && g_ol.who == who && g_ol.st == OlState::On)
+        g_ol.next = std::min(g_ol.next, g_now + in);
 }
 void gt_hand(GtRegs* r, const uint8_t* look12)  // the game's dress call gets this outfit in place of its own
 {
@@ -831,6 +904,7 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
     std::vector<Item> game(raw, raw + n);
     // one of the gate's own test outfits ("gate test ..."): seen as the game's, but no baseline is taken from it
     gt_note_game(who, game, !g_gt_test && !(g_gt_test_last.size() == game.size() && wd_same(g_gt_test_last, game)));
+    g_gt_seen_seq.fetch_add(1);  // a re-dress missed before this one (gt_miss_note) is the older outfit from here on
     if (const char* why = gt_why_not(who); *why) {
         ++g_gt_left;
         gt_say("the game dresses %s (%u pieces, asked from game+%llx) - left as it is: %s", who == PERSCHAR_JASON ? "Jason" : "Lucia", n,
@@ -879,18 +953,20 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
     if (hit < 0) {
         ++g_gt_failed;
         g_gt_cur = -1;
+        gt_kick_looks(0.1);
         gt_say("the game dresses %s (%u pieces, asked from game+%llx): our outfit - %s - left as it is", name, n, static_cast<unsigned long long>(caller), why.c_str());
         return;
     }
     GtOut& o = g_gt_outs[static_cast<size_t>(hit)];
     o.used = g_now;
+    o.who = who, o.game = game;  // what it stands for (gt_out_near)
     uint64_t rec_token = 0;
     const int fits = gt_fits_raw(o.look, token, &rec_token);
     if (fits == 1) {  // ours is in: handed over in place of the game's
         gt_hand(r, o.look);
         g_gt_cur = hit;
         if (g_gt_pend == hit)
-            g_gt_pend = -1;
+            g_gt_pend = -1, ++g_gt_pend_gen;
         ++g_gt_done;
         gt_say("the game dresses %s in its outfit %08x:%08x (%u pieces, asked from game+%llx) - given ours %08x:%08x instead (%zu pieces%s):%s", name,
                *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, static_cast<unsigned long long>(caller),
@@ -901,6 +977,7 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
     if (fits == -2 || fits == 0 || fits == -3) {  // not the loading: the dress routine would not take ours at all
         ++g_gt_failed;
         g_gt_cur = -1;
+        gt_kick_looks(0.1);
         gt_say("the game dresses %s: our outfit %s does not pass the dress routine's checks (%s; token %llx, its record's %llx) - left as it is", name,
                gt_hex(o.look, 12).c_str(), fits == 0 ? "no record" : fits == -2 ? "token" : "fault", static_cast<unsigned long long>(token),
                static_cast<unsigned long long>(rec_token));
@@ -915,6 +992,20 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
         gt_say("the game dresses %s in its outfit %08x:%08x (%u pieces, asked from game+%llx) - kept in the outfit on now while ours (%zu pieces) loads:%s", name,
                *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, static_cast<unsigned long long>(caller), want.size(),
                gt_diff(game, want).c_str());
+        return;
+    }
+    // (12-10) Not known which of ours is on (the look machines dressed them last), or it is the very one loading: the
+    // game's own outfit went on here - Lucia's own head for the time ours took to load. Now another outfit of ours with
+    // the same look goes on meanwhile (one the gate made and still holds; only the game's own clothes in it may be older).
+    if (const int alt = gt_out_near(want, game, who, hit, token); alt >= 0) {
+        GtOut& o2 = g_gt_outs[static_cast<size_t>(alt)];
+        gt_hand(r, o2.look);
+        o2.used = g_now;
+        g_gt_cur = alt;
+        ++g_gt_done;
+        gt_say("the game dresses %s in its outfit %08x:%08x (%u pieces, asked from game+%llx) - given the outfit of ours with this look used last (%zu pieces) while ours (%zu pieces) loads:%s",
+               name, *reinterpret_cast<const uint32_t*>(look), *reinterpret_cast<const uint32_t*>(look + 4), n, static_cast<unsigned long long>(caller), o2.want.size(),
+               want.size(), gt_diff(game, want).c_str());
         return;
     }
     g_gt_cur = -1;  // the game's own goes on
@@ -1292,6 +1383,42 @@ void gt_person_body_safe(GtRegs* r, const uint8_t* look, uintptr_t caller, uint6
     }
     g_gt_inside = false;
 }
+// The mod's tick (or the gate itself, for another of the game's threads) holds the lock: waited for, for 4 ms at most -
+// a tick is over in well under a millisecond. Never longer: a tick that itself waits for this thread must not hang the game.
+bool gt_lock_wait()
+{
+    LARGE_INTEGER f, t0, t;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t0);
+    for (;;) {
+        if (TryAcquireSRWLockExclusive(&g_gt_mx))
+            return true;
+        QueryPerformanceCounter(&t);
+        if ((t.QuadPart - t0.QuadPart) * 1000 >= f.QuadPart * 4)
+            return false;
+        SwitchToThread();
+    }
+}
+// The game's own outfit of a re-dress of the played one the gate cannot answer (raw: no C++ objects; called from gt_cb
+// on the game's thread, without the gate's lock - nothing of the mod's state is read or written but the buffer above)
+void gt_miss_note(uintptr_t ped, const uint8_t* look)
+{
+    const uint32_t who = gt_who_of(ped);
+    if (!who)
+        return;
+    const uint32_t seq = g_gt_seen_seq.load();  // before the read: what the gate answers while it runs is the newer one
+    Item raw[GT_MAX];
+    uint32_t n = 0;
+    if (!gt_read_raw(look, raw, &n) || n == 0)
+        return;
+    AcquireSRWLockExclusive(&g_gt_miss_mx);
+    memcpy(g_gt_miss_items, raw, n * sizeof(Item));
+    g_gt_miss_n = n;
+    g_gt_miss_who = who;
+    g_gt_miss_seq = seq;
+    g_gt_miss_ms = GetTickCount64();
+    ReleaseSRWLockExclusive(&g_gt_miss_mx);
+}
 void gt_cb(GtRegs* r)
 {
     volatile bool locked = false;
@@ -1321,7 +1448,10 @@ void gt_cb(GtRegs* r)
         const DWORD tid = GetCurrentThreadId();
         if (TryAcquireSRWLockExclusive(&g_gt_mx))
             locked = true;
-        else if (!(g_gt_test && g_gt_mx_owner.load() == tid)) {  // a test put-on inside the mod's own tick: it holds the lock
+        else if (g_gt_own.load() == 0 && g_gt_mx_owner.load() != tid && g_gt_inside_tid.load() != tid && gt_lock_wait()) {
+            locked = true;  // the game's own, while the mod's tick ran on another thread: the tick was over within the wait
+            ++g_gt_waited;
+        } else if (!(g_gt_test && g_gt_mx_owner.load() == tid)) {  // a test put-on inside the mod's own tick: it holds the lock
             if (g_gt_own.load() > 0 && g_gt_mx_owner.load() == tid) {
                 // one of the mod's own put-ons, inside its tick on this thread: which of our outfits is on now
                 g_gt_own_seen.fetch_add(1);
@@ -1339,6 +1469,12 @@ void gt_cb(GtRegs* r)
             } else {
                 if (g_gt_own.load() > 0 && !copy && !person)
                     g_gt_own_far.store(true);  // the mod's own, from another thread: the tick forgets which outfit is on
+                if (g_gt_own.load() == 0 && !copy && !person) {
+                    // the game's, on the played one, unseen: its pieces kept for the tick (read from the game's own
+                    // outfit, as gt_body does), and the tick puts ours on
+                    gt_miss_note(ped, reinterpret_cast<const uint8_t*>(r->rdx));
+                    g_gt_me_missed.store(g_gt_tick_no.load() + 1);
+                }
                 if (copy && g_gt_own.load() == 0)
                     g_gt_copy_missed.store(ped);  // the game's, on a copy, unseen: the tick looks at that copy
                 if (person && g_gt_own.load() == 0)
@@ -1394,6 +1530,7 @@ bool gt_tick_enter()
         return false;
     AcquireSRWLockExclusive(&g_gt_mx);
     g_gt_mx_owner.store(tid);
+    g_gt_tick_no.fetch_add(1);
     return true;
 }
 void gt_tick_leave()
@@ -1403,6 +1540,91 @@ void gt_tick_leave()
 }
 
 // ---- The mod's tick: the hook put in, outfits of ours given back, the game's outfit read where the gate saw none
+// The game dressed the played one and the gate could not answer (the mod's tick held its lock for longer than the gate
+// waits): what the body shows now is the game's outfit. Ours from it, as at the gate: put together (or found - the one
+// kept ready) and on as soon as its files are in, mostly in this very tick. The look machines look right after, for
+// whatever the gate cannot do. Not more than 6 times in 10 s: a game that dresses them again and again is left to the
+// machines' own rounds.
+void gt_missed_me()
+{
+    static double win_t0 = -100;
+    static int win_n = 0;
+    if (g_now - win_t0 > 10.0)
+        win_t0 = g_now, win_n = 0;
+    g_gt_cur = -1;
+    g_gt_own_at = g_now;
+    {  // the game's own outfit of that re-dress (gt_miss_note): known from now on, as if the gate had answered it
+        Item raw[GT_MAX];
+        uint32_t n = 0, w = 0, seq = 0;
+        uint64_t ms = 0;
+        AcquireSRWLockExclusive(&g_gt_miss_mx);
+        n = g_gt_miss_n, w = g_gt_miss_who, seq = g_gt_miss_seq, ms = g_gt_miss_ms, g_gt_miss_n = 0;
+        if (n)
+            memcpy(raw, g_gt_miss_items, n * sizeof(Item));
+        ReleaseSRWLockExclusive(&g_gt_miss_mx);
+        // the newest the mod knows of the game's: nothing answered by the gate since, and not an old one
+        const bool newest = seq == g_gt_seen_seq.load() && GetTickCount64() - ms < 1000;
+        if (n && !newest)
+            ++g_gt_miss_old;
+        if (n && newest && w && w == g_who_played && gt_who_of(real_player_ptr()) == w) {
+            std::vector<Item> game(raw, raw + n);
+            const bool test = g_gt_test || (g_gt_test_last.size() == game.size() && wd_same(g_gt_test_last, game));
+            gt_note_game(w, std::move(game), !test);
+        }
+    }
+    if (++win_n > 6)
+        return;
+    gt_kick_looks(0.2);
+    const uint32_t who = g_who_played;
+    if (!gt_active(who) || *gt_why_not(who) || gt_who_of(real_player_ptr()) != who)
+        return;
+    const auto me = real_player_ped();
+    if (!me.valid())
+        return;
+    const auto shown = capture(me);
+    if (shown.empty())
+        return;
+    const auto want = gt_want(who, shown);
+    if (want.empty() || want.size() > GT_MAX || wd_same(want, shown))
+        return;  // as the mod would have it
+    const char* name = who == PERSCHAR_JASON ? "Jason" : "Lucia";
+    // (what the body shows is not noted as the game's outfit: a tick later it may be half the mod's own already - the
+    // game's outfit itself was noted above, from the re-dress)
+    int k = gt_out_find(want);
+    std::string why;
+    if (k < 0)
+        k = gt_out_make(want, &why);
+    if (k < 0) {
+        gt_say("the game dressed %s while the mod's tick ran - our outfit: %s (left to the look machines)", name, why.c_str());
+        return;
+    }
+    g_gt_pend = k;
+    g_gt_pend_at = g_now;
+    g_gt_outs[static_cast<size_t>(k)].used = g_now;
+    ++g_gt_me_put;
+    gt_say("the game dressed %s while the mod's tick ran - ours (%zu pieces) goes on as soon as its files are in:%s", name, want.size(), gt_diff(shown, want).c_str());
+}
+// The look machines ask before they dress the played one: is this very outfit the gate's own, waiting for its files (2 s at
+// most)? Then it goes on from the gate's tick, and a second request for the same pieces is left out.
+bool gt_handles(const std::vector<Item>& want)
+{
+    // The 2 s run from the first time this outfit is waited for, not from g_gt_pend_at: the gate sets that anew with
+    // every re-dress of the game's, and an outfit whose files never come in would be waited for without end. Once it
+    // went on, waiting for it again is a new wait (else the same outfit asked for again within 10 s was dressed twice:
+    // by the gate's tick and by the look machine).
+    static uint8_t look[12] = {};
+    static double since = -100, seen = -100;
+    static uint32_t gen = 0;
+    if (!g_gt_on || g_gt_pend < 0 || g_now - g_gt_pend_at > 2.0 || *gt_why_not(g_who_played))
+        return false;
+    const GtOut& o = g_gt_outs[static_cast<size_t>(g_gt_pend)];
+    if (o.want.size() != want.size() || !wd_same(o.want, want))
+        return false;
+    if (memcmp(look, o.look, 12) || g_now - seen > 10.0 || gen != g_gt_pend_gen)  // another outfit, this one after a while or after it went on: counted anew
+        memcpy(look, o.look, 12), since = g_now, gen = g_gt_pend_gen;
+    seen = g_now;
+    return g_now - since <= 2.0;
+}
 void gt_tick()
 {
     static bool tried = false;
@@ -1458,6 +1680,10 @@ void gt_tick()
     }
     if (!g_gt_on)
         return;
+    // the game dressed the played one while an earlier tick ran (in this very tick: looked at in the next - its dress
+    // routine may still be at work on the other thread)
+    if (uint32_t m = g_gt_me_missed.load(); m && m != g_gt_tick_no.load() + 1 && g_gt_me_missed.compare_exchange_strong(m, 0))
+        gt_missed_me();
     // the outfit waiting for its files: on as soon as they are in (the mod's own put-on, as its machines do it)
     if (g_gt_pend >= 0) {
         const GtOut& o = g_gt_outs[static_cast<size_t>(g_gt_pend)];
@@ -1481,7 +1707,7 @@ void gt_tick()
             g_gt_pend = -1;
             const bool ok = apply_request(me, req);
             if (ok)
-                g_gt_cur = pend;
+                g_gt_cur = pend, ++g_gt_pend_gen;
             gt_say("its outfit (%zu pieces) was in after %.2f s - on %s=%d", g_gt_outs[static_cast<size_t>(pend)].want.size(), waited,
                    g_who_played == PERSCHAR_JASON ? "Jason" : "Lucia", ok);
         } else if (f != -1 || g_now - g_gt_pend_at > 5.0) {
@@ -1649,6 +1875,10 @@ void gt_tick()
     // Jason with a whole look: the person's model stays in memory, else the game refuses their pieces in our outfit
     if (g_who_played == PERSCHAR_JASON && ol_on() && g_ol.who == g_who_played)
         wd_hold_look(g_who_played);
+    // people's own pieces in the played one's wardrobe set: their owners stay in memory all the while (the keeper asks
+    // too, but not in a cutscene or while a look goes on - and the game refuses the piece in our outfit without them)
+    if (!g_wear.empty() && g_who_played == (g_cc_who ? g_cc_who : PERSCHAR_LUCIA))
+        wd_hold_set(g_wear);
     // the game's outfit read off the body: at the start, for a new character, after a load the gate saw nothing of
     // (what the game put on at the load is what the body shows before the mod touches it in this tick)
     {
@@ -1699,8 +1929,8 @@ void gt_tick()
         const uint32_t now[5] = {g_gt_done, g_gt_left, g_gt_failed, g_gt_busy.load(), g_gt_faults.load()};
         if (memcmp(now, last, sizeof now)) {
             memcpy(last, now, sizeof now);
-            logf("dress gate: so far %u outfits of the game's given the look, %u left as they were, %u could not be made, %u while the mod's tick ran, %u faults; %u of the mod's own seen; %u calls in all",
-                 now[0], now[1], now[2], now[3], now[4], g_gt_own_seen.load(), g_gt_calls.load());
+            logf("dress gate: so far %u outfits of the game's given the look, %u left as they were, %u could not be made, %u while the mod's tick ran (%u more waited for it, %u put right from the tick, %u of their notes not the newest), %u faults; %u of the mod's own seen; %u calls in all",
+                 now[0], now[1], now[2], now[3], g_gt_waited, g_gt_me_put, g_gt_miss_old, now[4], g_gt_own_seen.load(), g_gt_calls.load());
         }
     }
 }

@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.26.2"
+#define CORE_VERSION "0.26.3"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -868,12 +868,14 @@ uintptr_t strong_handle_target(int slot, uint32_t handle)
 
 struct SpawnTask {
     uintptr_t prog = 0;  // the game script that spawned the ped (and owns it)
+    uint32_t key = 0;    // that script thread's id (two threads can run one program); 0: not readable
     bool active = false;
     uint64_t holder[4] = {};
     uint32_t strong = 0;
     int slot = -1;
     double started = 0;
 };
+uint32_t cur_script_key(uintptr_t* thr_out);  // below: the running script thread's id
 // Returns "" on success or why it could not start.
 std::string spawn_ped(uint64_t model, vise::Vec3 pos, float heading_rad, SpawnTask& t)
 {
@@ -912,6 +914,7 @@ std::string spawn_ped(uint64_t model, vise::Vec3 pos, float heading_rad, SpawnTa
     t.strong = static_cast<uint32_t>(t.holder[0]);
     t.slot = slot;
     t.prog = g_last_prog;
+    t.key = cur_script_key(nullptr);
     t.active = true;
     t.started = g_now;
     return {};
@@ -1165,6 +1168,24 @@ void delete_ped(vise::NativeHandle& h)
     call(nat::DELETE_PED, nc);
     h = {};
 }
+// The same, checked: true once the ped is gone. The game deletes a ped only for the script it belongs to and does
+// nothing for any other caller, so the handle is kept for another try while the ped is still there.
+bool delete_ped_checked(vise::NativeHandle& h)
+{
+    if (!exists(h)) {
+        h = {};
+        return true;
+    }
+    const vise::NativeHandle was = h;
+    AlignedHandle a{h.lo, h.hi};
+    vise::NativeCall nc{};
+    nc.push_u64(reinterpret_cast<uint64_t>(&a));
+    call(nat::DELETE_PED, nc);
+    if (exists(was))
+        return false;
+    h = {};
+    return true;
+}
 bool coll_capture_appearance(uint32_t c, vise::NativeHandle ped)
 {
     vise::NativeCall nc{};
@@ -1246,6 +1267,8 @@ struct Config {
     uint64_t head_model = 0;      // "Head from": the head side of the look comes from this second person (0 = off)
     bool pad = true;              // the editor works with a pad (creator.inc cc_pad_*)
     std::string pad_open = "RB+RIGHT";  // the pad buttons that open and close the editor together ("off": none)
+    int editor_vk = 0x74;               // the key that opens and closes the editor (editor_key=; F5 unless set)
+    std::string editor_key = "F5";      // ... and its name for the help line
     bool dress_gate = true;       // dressgate.inc: the game's own outfits for the played one get the look and the set first
     // bodyswap.inc: a look of the other sex brings that person's own body (the game's own switch to it); on in a test
     // build, off in a release until body_swap=1
@@ -1256,6 +1279,9 @@ constexpr uint64_t DEFAULT_SOURCE_MODEL = 0x95460BFDB3907738ull;  // cs_mandy
 bool src_default() { return g_cfg.src_model == DEFAULT_SOURCE_MODEL; }
 int wd_sex_of_model(uint64_t m);  // wear_ui.inc: the people list's person of that model - 1 a woman, 2 a man, 0 not known
 void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body the edited character shows now
+uint32_t wd_slot(uint32_t h);                                                         // wear.inc: the place a piece of the game's takes on a body (0: not known)
+std::vector<uint32_t> wd_places(uint32_t h);                                          // wear.inc: ... all of them (a kit: those of its parts)
+bool wd_share_place(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b);  // wear.inc
 // The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
 // body), as with source_clothes; her own are kept for the way back (g_src_cloth).
 bool src_cross()
@@ -1304,9 +1330,72 @@ void each_token(const std::string& v, F f)
     }
 }
 
+// editor_key= in the .ini: the key that opens and closes the editor, as a name (F1 to F24, INSERT, HOME, END, PAUSE,
+// SCROLLLOCK) or a virtual-key code (0x7A, or 122). Not taken: the keys the editor reads itself while it is open
+// (arrows, Enter, Esc, Delete, Backspace, PgUp/PgDn, Ctrl, Shift), the keys its search box types (letters, digits,
+// the number pad's digits, space, minus, apostrophe, full stop), Alt, Tab, Caps Lock, the Windows keys and the mouse
+// buttons - with one of those the key would do two things at once, which is what the setting is there to end. F4 is
+// not taken either: the trainer menu opens on it. A value with a minus sign in front is no key (-122 is not 122).
+bool editor_key_parse(const std::string& v, int& vk, std::string& name)
+{
+    std::string u;
+    for (const char ch : v)
+        if (ch != ' ' && ch != '\t' && ch != '_' && ch != '-')
+            u += static_cast<char>(toupper(static_cast<unsigned char>(ch)));
+        else if (ch == '-' && u.empty())
+            return false;
+    if (u.empty())
+        return false;
+    static const struct {
+        const char* word;
+        int vk;
+        const char* name;
+    } named[] = {{"INSERT", 0x2D, "Insert"}, {"INS", 0x2D, "Insert"}, {"HOME", 0x24, "Home"}, {"END", 0x23, "End"}, {"PAUSE", 0x13, "Pause"},
+                 {"SCROLLLOCK", 0x91, "Scroll Lock"}, {"SCROLL", 0x91, "Scroll Lock"}};
+    int k = 0;
+    const auto digits = [](const std::string& t, bool hex) {
+        if (t.empty() || t.size() > 4)
+            return false;
+        for (const char ch : t)
+            if (!(hex ? isxdigit(static_cast<unsigned char>(ch)) : isdigit(static_cast<unsigned char>(ch))))
+                return false;
+        return true;
+    };
+    if (u[0] == 'F' && digits(u.substr(1), false)) {  // F1 to F24
+        const int n = atoi(u.c_str() + 1);
+        if (n < 1 || n > 24)
+            return false;
+        k = 0x70 + n - 1;
+    } else if (u.rfind("0X", 0) == 0 && digits(u.substr(2), true)) {
+        k = static_cast<int>(strtol(u.c_str() + 2, nullptr, 16));
+    } else if (digits(u, false)) {
+        k = atoi(u.c_str());
+    } else {
+        for (const auto& n : named)
+            if (u == n.word)
+                k = n.vk;
+    }
+    const bool taken = k < 0x07 || k > 0xFE || k == 0x08 || k == 0x09 || k == 0x0D || (k >= 0x10 && k <= 0x12) || k == 0x14 || k == 0x1B || (k >= 0x20 && k <= 0x22) ||
+                       (k >= 0x25 && k <= 0x28) || k == 0x2E || (k >= 0x30 && k <= 0x39) || (k >= 0x41 && k <= 0x5C) || (k >= 0x60 && k <= 0x69) ||
+                       (k >= 0xA0 && k <= 0xA5) || k == 0xBD || k == 0xBE || k == 0xDE || k == 0x73;  // (0x73: F4, the trainer menu's)
+    if (taken)
+        return false;
+    vk = k;
+    char b[24];
+    if (k >= 0x70 && k <= 0x87)
+        snprintf(b, sizeof b, "F%d", k - 0x70 + 1);
+    else
+        snprintf(b, sizeof b, "key 0x%02X", k);
+    name = b;
+    for (const auto& n : named)
+        if (k == n.vk)
+            name = n.name;
+    return true;
+}
+
 const char* DEFAULT_INI =
     "# " MM_NAME ".ini - read again whenever it changes (no restart needed)\n"
-    "# 0: Lucia stays herself. 1: she wears the look of the person chosen in the menu or on F5\n"
+    "# 0: Lucia stays herself. 1: she wears the look of the person chosen in the menu or in the editor\n"
     "enabled=0\n"
     "# take the person's plain body parts (arms, torso, legs) too; 0 keeps Lucia's\n"
     "body_meshes=1\n"
@@ -1330,6 +1419,10 @@ const char* DEFAULT_INI =
     "# 1: when the game dresses the played one itself (a shop, the wardrobe, a bed, a cut), the look and the wardrobe set\n"
     "#    go on with its outfit at once; the game's new clothes stay. 0: they are put right a moment later, as before\n"
     "dress_gate=1\n"
+    "# the key that opens and closes the editor: a name (F1 to F24, INSERT, HOME, END, PAUSE, SCROLLLOCK) or a\n"
+    "# virtual-key code such as 0x7A. Keys the editor uses itself or that type in its search box are not taken, nor is\n"
+    "# F4, the trainer menu's key (F5 then)\n"
+    "editor_key=F5\n"
     "# Lucia's stock hair style and hair colours (hex): wearing these means \"no choice made\" = the person's hair\n"
     "stock=02b84ee7,afa8b4c2,18661102\n"
     "add=\n"
@@ -1356,6 +1449,7 @@ void load_cfg(bool force)
     if (!f)
         return;
     Config c;
+    std::string bad_key;  // an editor_key= that cannot be used
     char line[8192];
     while (fgets(line, sizeof line, f)) {
         std::string l = trim(line);
@@ -1397,6 +1491,13 @@ void load_cfg(bool force)
         else if (k == "head_model") c.head_model = parse_hex(v);  // experimental: "Head from"
         else if (k == "pad") c.pad = on;
         else if (k == "pad_open") c.pad_open = v;
+        else if (k == "editor_key") {
+            bad_key.clear();
+            if (!v.empty() && !editor_key_parse(v, c.editor_vk, c.editor_key)) {
+                bad_key = v.substr(0, 40);
+                c.editor_vk = 0x74, c.editor_key = "F5";  // (an earlier line of the file may have set another)
+            }
+        }
         else if (k == "dress_gate") c.dress_gate = on;
         else if (k == "body_swap") c.body_swap = on;
         else if (k == "stock") {
@@ -1422,9 +1523,13 @@ void load_cfg(bool force)
     logf("config: enabled=%d body_meshes=%d shape=%d skip_noise=%d keep_unknown=%d apply_mode=%d period=%.2f capture_shape=%d add=%zu remove=%zu keep=%zu skip=%zu",
          g_cfg.enabled, g_cfg.body_meshes, g_cfg.shape, g_cfg.skip_noise, g_cfg.keep_unknown, g_cfg.apply_mode, g_cfg.period,
          g_cfg.capture_shape, g_cfg.add.size(), g_cfg.remove.size(), g_cfg.keep.size(), g_cfg.skip.size());
-    logf("config: frame=%d glasses=%d stand=%d custom_looks=%d source_clothes=%d dress_gate=%d body_swap=%d pad=%d pad_open=%s",
+    logf("config: frame=%d glasses=%d stand=%d custom_looks=%d source_clothes=%d dress_gate=%d body_swap=%d pad=%d pad_open=%s editor_key=%s",
          g_cfg.frame, g_cfg.glasses, g_cfg.stand, g_cfg.custom_looks, g_cfg.source_clothes, g_cfg.dress_gate, g_cfg.body_swap,
-         g_cfg.pad, g_cfg.pad_open.c_str());
+         g_cfg.pad, g_cfg.pad_open.c_str(), g_cfg.editor_key.c_str());
+    if (!bad_key.empty())
+        logf("config: editor_key=%s cannot open the editor - F5 stays. Use F1 to F24, INSERT, HOME, END, PAUSE, SCROLLLOCK or a virtual-key code such as 0x7A; not a "
+             "key the editor uses itself (arrows, Enter, Esc, Delete ...), one that types in its search box, or F4 (the trainer menu's)",
+             bad_key.c_str());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1549,14 +1654,23 @@ void ask_for_src()
     if (coll_valid(g_hold))
         internal_request(g_hold);
 }
+// (12-10) Looked for again ten times a second for the first 3 s (once a second before: at every switch to Lucia the
+// game's scripts start over, the request for the person's model goes with them, and Lucia's own look showed for a whole
+// second or two although the model was back at once - "back in memory after 1.0s" 21 times of 21 in the log).
+bool src_lost_fresh() { return g_lost_at >= 0 && g_now - g_lost_at < 3.0; }
 void src_gone(const char* why)
 {
-    if (g_lost_at < 0) {
+    static double asked = -100;
+    const bool first = g_lost_at < 0;
+    if (first) {
         g_lost_at = g_now;
         logf("the person's look left memory (%s) - asking for it again; no half looks meanwhile", why);
     }
-    ask_for_src();
-    g_keep_next = g_now + 1.0;
+    if (first || g_now - asked >= 0.5) {
+        asked = g_now;
+        ask_for_src();
+    }
+    g_keep_next = g_now + (src_lost_fresh() ? 0.1 : 1.0);
 }
 void keep_src()
 {
@@ -1568,7 +1682,7 @@ void keep_src()
         return;
     }
     if (g_lost_at >= 0) {
-        logf("the person's look is back in memory after %.1fs", g_now - g_lost_at);
+        logf("the person's look is back in memory after %.2fs", g_now - g_lost_at);
         g_lost_at = -1;
         // whatever "did not stick" while she was gone may stick now
         g_nostick.clear();
@@ -1578,13 +1692,17 @@ void keep_src()
         ++g_back_gen;  // cutscene copies get fresh tries too
     }
 }
-// Puts the items in; returns how many of the person's items the game refused (0 = all in).
-int insert_items(uint32_t c, const std::vector<Item>& items, int* refused_all, std::string* ref)
+// Puts the items in; returns how many of the person's items the game refused (0 = all in). bad_h: the refused pieces
+// (a put-on with a wardrobe set in it that must go on whole tells wd_extra_refused of each, wear.inc).
+void wd_extra_refused(uint32_t h);
+int insert_items(uint32_t c, const std::vector<Item>& items, int* refused_all, std::string* ref, std::vector<uint32_t>* bad_h = nullptr)
 {
     int refused = 0, all = 0;
     for (const auto& i : items)
         if (!coll_insert(c, i.h, i.v)) {
             ++all;
+            if (bad_h)
+                bad_h->push_back(i.h);
             if (contains(g_src_items, i.h))
                 ++refused;
             if (ref) {
@@ -2754,7 +2872,7 @@ void dress_copies(vise::NativeHandle player)
             ccs.tries = 0;
     }
     if (g_now >= next_scan) {
-        next_scan = g_now + 0.5;
+        next_scan = g_now + 0.25;
         found.clear();
         for (uint64_t m : g_copy_models)
             for (auto& pg : peds_of_model(m, player))
@@ -3384,11 +3502,16 @@ void become_menu()
     }
     if (bc_other()) {  // another person's look only goes onto Lucia: say so instead of rows that cannot work
         lk_handle_t h = 0, row = 0;
-        if (e->register_submenu("modmee_become_00", "Modmee: Become someone", "For this character: in the F5 panel.", &h) != VISE_OK)
+        // (the texts name the key that opens the editor: editor_key= in the .ini, F5 unless set; kept for as long as the menu may read them)
+        static std::string t_sub, t_row, t_tip;
+        t_sub = "For this character: in the editor (" + g_cfg.editor_key + ").";
+        t_row = "Use the editor (" + g_cfg.editor_key + ")";
+        t_tip = "For this character another person's look is chosen in the editor (" + g_cfg.editor_key + "), on the page 'A person's whole look'.";
+        if (e->register_submenu("modmee_become_00", "Modmee: Become someone", t_sub.c_str(), &h) != VISE_OK)
             return;
         g_bc.ext = e;
         g_bc.pages.push_back(h);
-        e->register_action("modmee_become_00", "Use the F5 panel", "For this character another person's look is chosen in the F5 panel, on the page 'A person's whole look'.",
+        e->register_action("modmee_become_00", t_row.c_str(), t_tip.c_str(),
                            &bc_on_action, reinterpret_cast<void*>(static_cast<intptr_t>(-1)), &row);
         g_bc.built = g_bc.other = true;
         logf("become: this character is not Lucia - the menu page says so and has no people rows");
@@ -3492,12 +3615,14 @@ void become_tick()
         float d = 0;
         if (!me.valid() || !nearest_person(me, p, g, m, d)) {
             logf("become: nobody within 4 m");
+            g_cc_note = "Nobody within 4 m: stand closer to the person.";
             return;
         }
         std::string why;
         const auto worn = capture(g);
         if (m != DEFAULT_SOURCE_MODEL && !src_adult(worn, p, m, why)) {
             logf("become: the person %.1f m away (model %016llx) is refused - %s", d, (unsigned long long)m, why.c_str());
+            g_cc_note = "The nearest person is refused (adults only): the look stays as it was.";
             return;
         }
         const uint32_t kit = equipped_outfit(g);
@@ -3573,11 +3698,14 @@ void choice_tick()
                 g_lk.said = true, logf("menu: no trainer menu (vise-menu.asi) with an extension entry - the ini still works; tried again every few seconds");
         } else if (e->register_submenu("modmee_look", "Modmee: Look", "Lucia's own look, or a person's.", &g_lk.page) == VISE_OK) {
             g_lk.ext = e;
-            e->register_toggle("modmee_look", "A person's look", "On: Lucia wears the look of the person you picked (F5 panel, or Become someone). Off (the default): her own look.", g_cfg.enabled ? 1 : 0, &lk_on_toggle,
+            static std::string t_look, t_naked;  // (they name the key that opens the editor: editor_key= in the .ini, F5 unless set)
+            t_look = "On: Lucia wears the look of the person you picked (in the editor on " + g_cfg.editor_key + ", or Become someone). Off (the default): her own look.";
+            t_naked = "Your character's clothes off until you switch this off. Also in the editor (" + g_cfg.editor_key + "), page Clothes and motion.";
+            e->register_toggle("modmee_look", "A person's look", t_look.c_str(), g_cfg.enabled ? 1 : 0, &lk_on_toggle,
                                reinterpret_cast<void*>(static_cast<intptr_t>(0)), &g_lk.row[0]);
             e->register_toggle("modmee_look", "Keep shop haircuts and tattoos", "On: what you pick at a barber or tattoo shop stays. Off: always the person's own hair and skin.",
                                g_cfg.custom_looks ? 1 : 0, &lk_on_toggle, reinterpret_cast<void*>(static_cast<intptr_t>(1)), &g_lk.row[1]);
-            e->register_toggle("modmee_look", "Naked (to adjust the body)", "Your character's clothes off until you switch this off. Also on F5, page Clothes and motion.", 0,
+            e->register_toggle("modmee_look", "Naked (to adjust the body)", t_naked.c_str(), 0,
                                &lk_on_naked, nullptr, &g_lk.naked);
             g_lk.naked_shown = 0;
             g_lk.shown[0] = g_cfg.enabled, g_lk.shown[1] = g_cfg.custom_looks;
@@ -3590,7 +3718,7 @@ void choice_tick()
     for (int i = 0; i < 2; ++i) {
         const int w = g_lk_want[i].exchange(-1);
         if (i == 0 && w == 1 && !g_cfg.picked) {  // nobody was ever picked: there is no look to switch on
-            logf("menu: the look switch stays off - pick a person first (F5 panel, or the menu Become someone)");
+            logf("menu: the look switch stays off - pick a person first (in the editor, or the menu Become someone)");
             g_lk.shown[0] = -1;  // the row is put back to off below
             continue;
         }
@@ -3629,6 +3757,8 @@ void menu_shutdown()
 #include "creator.inc"
 #include "skin.inc"
 #include "dressgate.inc"
+inline void hh_tick() {}
+inline void hh_shutdown() {}
 #include "bodyswap.inc"
 #include "vn.inc"
 void VISE_CALL on_tick(void*, double dt)
@@ -3728,6 +3858,7 @@ void VISE_CALL on_tick(void*, double dt)
     }
 
     gt_tick();       // the dress gate: the game's own outfits for the played one get the look and the set first
+    hh_tick();       // hair collides with the played character's own size (hairhit.inc)
     gt_test_tick();  // its test put-ons ("gate test ...")
     if (bs_hold) {
         cc_tick();  // the editor's keys (the story body takes the controls back first) and the people of the world; its parts for the played one hold still
@@ -3767,6 +3898,17 @@ void VISE_CALL on_tick(void*, double dt)
         const uintptr_t hp = player_ptr();
         if (hp && hp == g_frame_ped)
             frame_apply(hp);
+    }
+    // (12-10) Copies of Lucia - a cutscene's, a mirror's, her own body while Jason is played - are looked at four times a
+    // second between the rounds as well (once a round before: a new copy showed her own head for a second or two, and
+    // its look, asked for in one round, went on in the next)
+    if (g_cfg.enabled && g_stage == Stage::Ready && g_now < g_next && !coll_valid(g_pending)) {
+        static double next_copies = 0;
+        if (g_now >= next_copies) {
+            next_copies = g_now + 0.25;
+            if (const auto cp = player_ped(); cp.valid())
+                dress_copies(cp);
+        }
     }
     if (g_now < g_next && !coll_valid(g_pending))
         return;
@@ -3845,7 +3987,12 @@ void VISE_CALL on_tick(void*, double dt)
                     return;
                 }
             }
-            if (!have && (!src_default() || head_on())) {  // read once before (by either character, or by "Read everyone")
+            // A person picked in the world ("Become the nearest person") is read from that person: the saved read of the model
+            // is another person of it (issue #7: a second pick of the same model put the first one's look on again)
+            const bool picked = g_pick.valid() && !head_on();
+            if (picked)
+                logf("become: the person picked in the world is read, not the saved look of model %016llx", (unsigned long long)g_cfg.src_model);
+            if (!have && !picked && (!src_default() || head_on())) {  // read once before (by either character, or by "Read everyone")
                 PersonRead r;
                 if (person_load(g_cfg.src_model, r) && (r.sure || head_on())) {
                     g_src_items = r.items;
@@ -4168,6 +4315,8 @@ void VISE_CALL on_tick(void*, double dt)
     // ---- Ready
     g_next = g_now + g_cfg.period;
     keep_src();
+    if (src_lost_fresh())
+        g_next = std::min(g_next, g_now + 0.1);  // the person's model just left memory: back within a tenth of a second or two
     if (g_cfg.enabled)
         dress_copies(ped);  // cutscene / NPC copies of Lucia, also while playing Jason
     if (!is_lucia) {
@@ -4484,9 +4633,13 @@ void VISE_CALL on_tick(void*, double dt)
                 g_next = g_now + gap, ++head_rounds;
             return;
         }
+        if (!g_subj.on && gt_handles(want)) {  // dressgate.inc: this very outfit is the gate's, its files loading - it goes on from there
+            g_next = g_now + 0.1;
+            return;
+        }
         dress(ped, want, "swap");
         if (g_dress_waited) {
-            g_next = g_now + 1.0;
+            g_next = g_now + (src_lost_fresh() ? 0.1 : 1.0);
             return;
         }
         ++g_fail_streak;
@@ -4596,6 +4749,7 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 extern "C" __declspec(dllexport) void core_shutdown()
 {
     gt_shutdown();  // first: no game thread may be in the dress gate's callback when this DLL goes
+    hh_shutdown();  // nor in the hair hook's
     sk_shutdown();  // and none in our sorter callback
     // Give back what this copy holds; the next copy asks again.
     probe_shutdown();

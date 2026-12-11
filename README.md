@@ -207,6 +207,14 @@ game gets their presses too.
 RB L3 R3 UP DOWN LEFT RIGHT START VIEW). `pad_open=off` leaves only <kbd>F5</kbd>, and `pad=0` switches the
 controller off in the editor. The file is read again when you save it, so no restart is needed.
 
+**Another key:** set `editor_key` in `modmee.ini`, for example `editor_key=F11`, when <kbd>F5</kbd> is taken by
+another program (new in 0.26.3). It takes <kbd>F1</kbd> to <kbd>F24</kbd> except <kbd>F4</kbd> (the trainer menu's),
+`INSERT`, `HOME`, `END`, `PAUSE`, `SCROLLLOCK` or a virtual-key code such as `0x7A`. Letters, digits and the keys
+the editor uses itself (arrows, <kbd>Enter</kbd>, <kbd>Esc</kbd> and so on) are not taken: <kbd>F5</kbd> stays
+then, and the log says so in a line that starts with `config: editor_key=`. With another key set, <kbd>F5</kbd> no
+longer opens the editor, and the Close prompt at the bottom of the panel names your key. This file too is read
+again when you save it.
+
 **The controller does nothing?** Check that it is connected (a Bluetooth controller can drop off without
 notice) and that the game window is in front. Then look in `modmee.log` for the lines that start with `pad:`.
 `pad: first buttons seen` means the mod sees your controller, and `pad: RB+RIGHT opens and closes the
@@ -390,6 +398,7 @@ always agree.
 | `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default in a release, keeps it on your character's own body. Test builds have 1 as the default. |
 | `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
+| `editor_key` | The key that opens and closes the editor (default `F5`; new in 0.26.3): `F1` to `F24` except `F4`, `INSERT`, `HOME`, `END`, `PAUSE`, `SCROLLLOCK` or a virtual-key code such as `0x7A`. Letters, digits and the keys the editor uses itself are not taken (F5 stays, and the log says so). |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 
 ## In this repository
@@ -471,6 +480,25 @@ always agree.
   testing. Makeup and nails are listed on a man's body too (the page says so), where the game may not show them. Hair can sink
   into the shoulders or clothes, or float off them, on a body made much larger or smaller than the game's own
   (being looked into).
+- New in 0.26.3: "Lucia's own hair" is a row of its own at the top of Hairstyles (for Lucia in any look and, with
+  "Show pieces: both sexes", for Jason and for people of the world). What the people of the game wear is in the
+  wardrobe: 3,220 pieces of 244 adults that no shop of the game sells, in the lists after the shops' pieces and
+  named after their owner ("Artim's hair"). <kbd>Enter</kbd> (<kbd>A</kbd>) puts one on; they are not tried on at
+  rest, and the first time one can take a few seconds to show. More than 800 of them show in a list so far: the
+  others sit in places of the body the wardrobe has no kind for yet (bags, badges, aprons and more). 332 unnamed
+  people of the game's events and jobs are on the "Any person" list besides the 385 named ones.
+- Fixed in 0.26.3: a crash while "Read everyone once" (Jason's "Saved characters" page) worked through the list
+  (the hidden copies it reads people from were not always removed; each one now is, before the next person is
+  read); "The nearest person" giving the saved look of someone read before instead of the person next to you
+  ([#7](https://github.com/Modmee/modmee-character-editor/issues/7)); a hairstyle, beard or tattoo picked for the
+  character you play not staying on them in the world after the game's own switch to the other character
+  ([#9](https://github.com/Modmee/modmee-character-editor/issues/9)); the character's own look showing for a
+  moment under a whole look when the game dressed them again; and a whole look going on again every 22 seconds.
+  Limit of the fix for #9: while another person's whole look is on the character, what you pick does not follow
+  them into the world yet. Tested as built from `source/` alone, from a fresh start of the game on the files of a
+  0.26.2 install, for 15 minutes at Height 1.25 (the editor by <kbd>F5</kbd>, by another key and by controller,
+  a vehicle, the game's own switch both ways with looks on, a save, a respawn): no fault in the log. Not reached
+  in that test: a shop visit, a cutscene and a mission start.
 - The game's own wardrobe shows "Not wearing" next to the outfit the character has on while a look or picks are
   on it (the label only).
 - After the game's wardrobe changes the clothes, the F5 editor's picture can show other clothes than the character
