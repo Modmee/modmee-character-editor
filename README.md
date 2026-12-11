@@ -28,6 +28,11 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.3
+
+- Modmee now checks for missing body parts before an outfit appears on Lucia or Jason, including shop previews and cutscene copies. When the new outfit needs time to load, it can keep the previous complete outfit visible.
+- This targets the brief disappearance after the 0.31.2 repair. The existing repair still runs when a safe replacement is unavailable. No reset or save conversion is required.
+
 ## New in 0.31.2
 
 - **Character switching** now checks the whole outfit for body parts left over from the other character. Modmee skips mixed outfits and checks again after the game finishes loading.

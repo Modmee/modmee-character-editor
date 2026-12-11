@@ -173,6 +173,7 @@ void story_repair_tick()
                           incoming->second.gen != f.handled && !native;
     const int visible = bs_q(bsn::IS_ENTITY_VISIBLE, me), alpha = story_alpha(me);
     const bool hidden = visible == 0 || alpha == 0;
+    if (native && !hidden) gt_prime_body(who, cur);
     if (f.verify) {
         const bool equipped = story_body::own(who, story_body::inspect(cur));
         logf("body repair: %s %s on played body, visible=%d alpha=%d head=%08x upper=%08x lower=%08x (%zu pieces)",
