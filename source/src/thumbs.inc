@@ -28,6 +28,8 @@ extern "C" void mm_tc_stop();
 void tc_stop() { mm_tc_stop(); }
 extern "C" uint32_t mm_tc_cover_begin(HWND hwnd, HWND below, const wchar_t* text, int flags);  // VIEWCOVER (thumbcap.cpp)
 extern "C" void mm_tc_cover_end();
+extern "C" void mm_tc_cover_tail(int ms);  // TWITCH fix (thumbcap.cpp): ms the still stays after the camera is back
+extern "C" int mm_tc_cover_tail_get();
 extern "C" int mm_tc_cover_state(char* why, int n, float* ms, int* w, int* h);
 
 // ================= TUNING: speed, readiness, framing =================

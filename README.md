@@ -28,6 +28,11 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.1
+
+- **Fixed:** the character no longer flickers while card pictures are taken. One frame from the picture camera could show for a moment after each picture; the view now holds until the camera is really back.
+- **Known limit:** while you are idle and a long batch of pictures runs, the view can stand still for a few seconds. Any key, mouse move or controller button brings it back at once.
+
 ## New in 0.31.0
 
 - **Your character stays in view while the card pictures are taken:** a small "Taking card pictures" line at the top instead of a still picture over the view. Any key, mouse move or controller button brings the live view back at once and pauses the pictures until you stop for 2 s; the pictures are taken in short moments between live frames.
@@ -620,6 +625,13 @@ always agree.
   test), and removes the other body after the way back. It stays off by default: walking and a car on the other body
   were not run for this release. Tested as built from `source/` in a running game: loads with `body_swap=0` and hair
   collision on, about a minute with no fault in the log.
+- New in 0.31.1: while a picture is taken the view now holds until the game's camera is really back on the
+  character, so no frame from the picture camera shows. While you are idle and a long batch of pictures runs, the
+  view can therefore stand still for a few seconds; any key, mouse move or controller button brings it back at once.
+  The fix was measured on our test build, which has the same picture code: no frame from the picture camera in 16
+  screen captures of the editor while pictures were taken (the build before showed one per picture batch). Tested
+  as built from `source/` in a running game: the build loads with hair collision on and ran for over a minute with
+  no fault in the log.
 - New in 0.31.0: the card pictures are still taken through the game's own camera, so while they are taken the
   view leaves the character for short moments (about 0.3 s on average, sometimes up to about 0.8 s); the line at
   the top shows when. About a quarter of the cards show the character off-centre. People's outfits lists only the

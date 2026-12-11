@@ -105,6 +105,12 @@ int g_way = 0;  // 0 not tried yet, 1 WGC works, 2 WGC refused: screen grab
 // VIEWCOVER state (g_mx): the newest cover asked for, whether it is still wanted, how it went
 uint32_t g_cov_ask = 0;     // the newest cover's number
 bool g_cov_want = false;    // a cover is wanted now (the game thread: from the ask until the camera is back)
+// TWITCH fix (0.31.1): the still used to go 2 composed frames after the camera was set back on the character (~20 ms
+// with frame generation at ~90 fps), but the game shows a camera change 1-3 frames late, so the picture camera's view of
+// a copy in other clothes came on the screen for one frame at the end of every picture moment (seen in a monitor capture:
+// frames of the still, then one frame of a bare copy, then the character). Now the still stays until frames composed
+// g_cov_tail_ms after the camera came back (0 = as before); a newer cover asked meanwhile ends the wait, it stays then.
+std::atomic<int> g_cov_tail_ms{250};
 int g_cov_st = 0;           // 0 none, 1 on its way, 2 on the screen, -1 none possible (g_cov_why)
 std::string g_cov_why;
 float g_cov_ms = 0;         // ask -> on the screen
@@ -891,10 +897,24 @@ void work()
             }
             if (g_cov.vis.load() && !again) {
                 try {
-                    if (g_wgc.session)
+                    const int tail = g_cov_tail_ms.load(std::memory_order_relaxed);
+                    if (g_wgc.session) {
                         g_wgc.frames_after(a.qpc, 2, 300);  // rel31 (slices): 2 frames with his view, then the still goes
-                    else
-                        Sleep(60);
+                        if (tail > 0) {  // TWITCH fix: and frames composed tail ms after the camera came back
+                            const int64_t until = a.qpc + static_cast<int64_t>(tail) * 10000;
+                            const ULONGLONG t0 = GetTickCount64();
+                            while (GetTickCount64() - t0 < static_cast<ULONGLONG>(tail) + 300) {
+                                {
+                                    std::lock_guard<std::mutex> lk(g_mx);
+                                    if (g_cov_want)
+                                        break;  // a newer cover is wanted: it stays anyway
+                                }
+                                if (g_wgc.frames_after(until, 1, 20) >= 1)
+                                    break;
+                            }
+                        }
+                    } else
+                        Sleep(60 + tail);
                 } catch (...) {
                     g_wgc.close();
                 }
@@ -1051,6 +1071,12 @@ extern "C" uint32_t mm_tc_cover_begin(HWND hwnd, HWND below, const wchar_t* text
     g_cv.notify_one();
     return g_cov_ask;
 }
+// TWITCH fix: ms the still stays after the camera is back (0..2000; 0 = 2 frames as before)
+extern "C" void mm_tc_cover_tail(int ms)
+{
+    g_cov_tail_ms.store(std::clamp(ms, 0, 2000), std::memory_order_relaxed);
+}
+extern "C" int mm_tc_cover_tail_get() { return g_cov_tail_ms.load(std::memory_order_relaxed); }
 // the camera is back on the editor's view: the cover goes once frames with it are composed
 extern "C" void mm_tc_cover_end()
 {
