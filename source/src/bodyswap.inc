@@ -15,7 +15,6 @@
 // The body is only touched from the game script that made it: natives on a script's ped need that script, and a hide
 // is kept per asking script (only that script's show takes it back, creator.inc). The state is kept in the process
 // environment too, so a newer core build loaded while the game runs finds the body and brings the story body back.
-// "body" (status), "body on|off" (this run), "body back", "body test <model hex>" (that body whatever the look).
 // ------------------------------------------------------------------------------------------------
 namespace bsn {
 constexpr uint64_t CHANGE_PLAYER_TO_PED = 0x0AB768C90340657CULL;        // (u32 0, Ped, b keep tasks, b, b) -> b
@@ -101,8 +100,8 @@ struct BodySwap {
     int tries = 0, refusals = 0;
     std::string last;            // the last reason nothing was done (status)
 } g_bs;
-int g_bs_rt = -1;              // "body on|off" for this run; -1: the ini (body_swap)
-uint64_t g_bs_test = 0;        // "body test <model>": that body whatever the look
+int g_bs_rt = -1;
+uint64_t g_bs_test = 0;
 bool g_bs_back_ask = false;    // "body back"
 int g_bs_load = 0;             // this tick: 0 no load, 1 the screen fades out, 2 black or the loading screen (nothing is touched)
 struct BsOrphan {              // a body of ours left behind: deleted once its own script runs the mod again
@@ -422,7 +421,7 @@ void bs_story_normal(const char* why, bool col = true)
     bs_hurt_put(B.story, B.could_hurt < 0 ? 1 : B.could_hurt);
     const int now = bs_hurt_get(B.story);
     if (now != (B.could_hurt < 0 ? 1 : B.could_hurt))
-        logf("body: %s can be hurt=%d after the swap, %d before - NOT as before (\"body hurt\" puts it right)", bs_name(B.who), now, B.could_hurt);
+        logf("body: %s can be hurt=%d after the swap, %d before - NOT as before", bs_name(B.who), now, B.could_hurt);
     const bool same = cur_script_key() == B.hide_key;  // the game files and takes back by the script's id
     if (B.hidden && same)
         bs_vis(B.story, true);
@@ -1121,51 +1120,4 @@ std::string bs_status()
     snprintf(b, sizeof b, "; save flags: a save runs %d, an autosave is queued %d; bodies deleted %d, waiting %zu, given up %d; script threads that made one %zu", g_bs_sv,
              g_bs_sq, g_bs_bodies_gone, g_bs_orphans.size(), g_bs_bodies_left, g_bs_makers.size());
     return s + b;
-}
-bool bs_cmd_op(const std::string& op)
-{
-    if (op != "body" && op.rfind("body ", 0) != 0)
-        return false;
-    std::vector<std::string> w;
-    for (size_t p = 0; p < op.size();) {  // the words of the command
-        const size_t q = op.find(' ', p);
-        const std::string t = trim(op.substr(p, q == std::string::npos ? std::string::npos : q - p));
-        if (!t.empty())
-            w.push_back(t);
-        if (q == std::string::npos)
-            break;
-        p = q + 1;
-    }
-    if (w.size() >= 2 && w[1] == "on")
-        g_bs_rt = 1, g_bs.quiet_until = 0, g_bs.refusals = 0;
-    else if (w.size() >= 2 && w[1] == "off") {
-        g_bs_rt = 0;
-        if (g_bs.st != BodySwap::On)
-            bs_cancel("switched off");
-    } else if (w.size() >= 2 && w[1] == "back")
-        g_bs_back_ask = true;
-    else if (w.size() >= 3 && w[1] == "test") {
-        const uint64_t m = parse_hex(w[2]);
-        const int s = wd_sex_of_model(m);
-        if (!m || model_child(m) || !s)
-            logf("body test: model %016llx is not an adult of the people list - refused", (unsigned long long)m);
-        else
-            g_bs_test = m, g_bs_rt = 1, g_bs.quiet_until = 0;
-    } else if (w.size() >= 2 && w[1] == "untest")
-        g_bs_test = 0;
-    else if (w.size() >= 3 && w[1] == "health") {  // "body health <n>": the played one's health (at most their maximum)
-        const auto me = real_player_ped();
-        const int mx = bs_hp(me, true), was = bs_hp(me, false), v = atoi(w[2].c_str());
-        if (mx > 0 && v > 0) {
-            bs_hp_set(me, std::min(v, mx));
-            logf("body health: the played character's health %d -> %d of %d", was, bs_hp(me, false), mx);
-        }
-    } else if (w.size() >= 2 && w[1] == "hurt") {  // the played one can be hurt again (invincible off, can-be-damaged on); before/after in the log
-        const auto me = real_player_ped();
-        const int before = bs_hurt_get(me);
-        bs_hurt_put(me, 1);
-        logf("body hurt: the played character can be hurt %d -> %d", before, bs_hurt_get(me));
-    }
-    logf("%s", bs_status().c_str());
-    return true;
 }

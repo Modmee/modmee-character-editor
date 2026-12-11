@@ -1,0 +1,140 @@
+// Pure outfit checks, also compiled by tests/test_story_body.cpp. The story heads are NOT in zt::HEADS.
+// The human catalog maps 144e6ee3 and 1ffa54dc to the slot of the 581 loaded heads. 9b098d4e is
+// another part altogether. Never infer a body from that piece, a tooth, a haircut, or an item count.
+namespace story_body {
+constexpr uint32_t face = 0xea24b45e, head = 0x378ad10c, upper = 0x3817131d, lower = 0x44925bfd;
+constexpr uint32_t hair = 0x864b03ae, colour = 0x83bc550a, base = 0x44e21c90;
+struct Part {
+    uint32_t h, place, variant = base;
+};
+// 1.0.2.1 fresh outfits, excluding the five garments/accessories from each. Deliberately independent
+// of the current save, the editor's "before", and g_lucia_ident (which learns from the played body).
+// 12-07 19:20:29 Lucia, 12-11 14:59:49 fresh Jason. Catalog 0, record +0x18, as in wd_slots_tick.
+constexpr Part lucia[] = {
+    {0xadb206b7,0xf87ba513}, {0x9b098d4e,face}, {0x144e6ee3,head}, {0x9a20772d,0x96edae5c},
+    {0x343c3d48,0x9d283797}, {0x07d27af3,lower}, {0x492eee75,upper}, {0x2e50b2e8,0x7c50ad43},
+    {0x20b0fcc8,0xea89141b}, {0x117d2b10,0x089f5a97}, {0x09ee558b,0x56b9e6b8}, {0x3556a951,0xdafc38d7},
+    {0xc59b1098,0x7def79ea}, {0x5305781b,0x83a664e7}, {0x9d40f390,0x1e047664}, {0x776b20b8,0xbc5d1108},
+    {0x72c83830,0xbb5a1e47}, {0x9df06b83,0x0458b227}, {0xc4a50ff5,0x560bfb65}, {0x1058a252,0xa228cc57},
+    {0x5ba5864b,0xc8bc4e01}, {0x49400ca6,0xdc6b933b}, {0x446b58a5,0x88f6a116}, {0x02b84ee7,hair}, {0xafa8b4c2,colour}
+};
+constexpr Part jason[] = {
+    {0x6324c736,hair}, {0x025f155a,0x7c50ad43}, {0x5d08bce5,0x83a664e7}, {0xc8c73da0,0x904bb7ce},
+    {0xbf43d9dd,0xf87ba513}, {0x90355d25,face}, {0x9bb292b4,0x96edae5c}, {0x1ffa54dc,head},
+    {0xb9bab173,upper}, {0x25789079,lower}, {0xb543c553,0x5a52cdb7}, {0x32fe9e34,0x533a38d4},
+    {0xb2024167,0x775184b7}, {0x8595c4c1,0x1e047664}, {0xbdbfef4d,0xbc5d1108}, {0xbb795106,0xc551e613},
+    {0x38c92bd2,0x926f8865}, {0xaf03009b,0x0efe3892}, {0xaf85056d,0xc23fb388}, {0x9b355f82,0x56b9e6b8},
+    {0x0a10293e,0xdafc38d7}, {0x97cea2b6,0x7def79ea}, {0x55a08b23,0x2b7f9bc8}, {0x879757f2,0xea89141b},
+    {0x1aa4451f,0xbb5a1e47}, {0x404369b4,0x7b51b7c8}, {0x4763f298,0x4db1720b}, {0x7d49e472,0x2a7a13a4,0x339ebdba},
+    {0x76978833,0x8c8f5410}, {0x8580b9d6,0x44d2709f}, {0xca00e972,colour}, {0xb0d52151,0x435c1aa9}
+};
+uint32_t place(uint32_t h)
+{
+    if (const auto sl = wd_slot(h))
+        return sl;
+    for (const auto& p : lucia)
+        if (p.h == h) return p.place;
+    for (const auto& p : jason)
+        if (p.h == h) return p.place;
+    if (h == 0xc3705dc9) return hair;  // fresh editor Lucia also uses this cut
+    if (in(zt::HEADS, h)) return head;
+    if (in(zt::BODY_UPPER, h)) return upper;
+    if (in(zt::BODY_LOWER, h)) return lower;
+    return 0;
+}
+bool essential(uint32_t sl) { return sl == face || sl == head || sl == upper || sl == lower; }
+struct Seen {
+    Item f{}, h{}, u{}, l{};
+    bool has_lucia = false, has_jason = false;
+    bool mixed(uint32_t who) const {
+        return (who == PERSCHAR_LUCIA && has_jason) || (who == 0x072b3ff4 && has_lucia);
+    }
+};
+// During a switch the new player handle can still report parts of the previous body.
+// Count every identity piece, even one hidden by a later item in the same slot.
+// Clothes and salon choices are independent of the story character.
+template<size_t N> bool identity_piece(const Part (&parts)[N], uint32_t h)
+{
+    for (const auto& p : parts)
+        if (p.h == h) return p.place != hair && p.place != colour;
+    return false;
+}
+Seen inspect(const std::vector<Item>& items)
+{
+    Seen s;
+    for (const Item& i : items) {  // last piece wins a place
+        s.has_lucia = s.has_lucia || identity_piece(lucia, i.h);
+        s.has_jason = s.has_jason || identity_piece(jason, i.h);
+        switch (place(i.h)) {
+        case face: s.f = i; break;
+        case head: s.h = i; break;
+        case upper: s.u = i; break;
+        case lower: s.l = i; break;
+        }
+    }
+    return s;
+}
+bool own(uint32_t who, const Seen& s)
+{
+    if (s.mixed(who)) return false;
+    if (s.h.v != base || s.u.v != base || s.l.v != base) return false;
+    if (who == PERSCHAR_LUCIA)
+        return s.h.h == 0x144e6ee3 && s.u.h == 0x492eee75 && s.l.h == 0x07d27af3 && s.f == Item{0x9b098d4e,base};
+    return who == 0x072b3ff4 && s.h.h == 0x1ffa54dc && s.u.h == 0xb9bab173 && s.l.h == 0x25789079 &&
+           s.f.h == 0x90355d25 && (s.f.v == base || s.f.v == 0x6fa34840 || s.f.v == 0xb8ccc339);
+}
+// A very specific damaged base can be hidden underneath a complete, selected whole look.
+// Require story remnants as well as three empty slots. A clothing-only delta, a bare head,
+// a deliberate NPC look or one missing salon item is insufficient evidence to clear a choice.
+bool stripped(uint32_t who, const std::vector<Item>& items)
+{
+    const auto s = inspect(items);
+    if (s.h.h || s.u.h || s.l.h || items.size() < 8) return false;
+    if (who == PERSCHAR_LUCIA)
+        return contains(items, 0x9a20772d) && contains(items, 0x343c3d48) && contains(items, 0x9d40f390);
+    return who == 0x072b3ff4 && contains(items, 0x9bb292b4) && contains(items, 0xbf43d9dd) && contains(items, 0x8595c4c1);
+}
+// An intentional look can have a head private to its model (not in the catalog). In that case
+// insist on the same private pieces as the selected source, never accept just a handful of clothes.
+bool selected(const Seen& s, const std::vector<Item>& items, const std::vector<Item>& source, bool meshes, uint32_t who)
+{
+    if (s.mixed(who)) return false;
+    Seen ref = inspect(source);
+    if (!meshes) {
+        ref.u = {who == PERSCHAR_LUCIA ? 0x492eee75u : 0xb9bab173u, base};
+        ref.l = {who == PERSCHAR_LUCIA ? 0x07d27af3u : 0x25789079u, base};
+    }
+    if (!ref.u.h || !ref.l.h || !(s.u == ref.u && s.l == ref.l)) return false;
+    if (ref.h.h) return s.h == ref.h;
+    int n = 0;
+    for (const auto& i : source)
+        if (!place(i.h) && !is_wearable(i.h) && !in(zt::APPEAR, i.h) &&
+            std::find(items.begin(), items.end(), i) != items.end() && ++n >= 2)
+            return true;
+    return false;
+}
+// Keep clothing in its original order and variant. In particular do not replace a mission outfit
+// with a default suit. Drop competing anatomy even if the game also calls that piece wearable.
+template<class Keep>
+std::vector<Item> rebuild(uint32_t who, const std::vector<Item>& worn, Keep keep)
+{
+    std::vector<Item> out, rest;
+    if (worn.empty() || (who != PERSCHAR_LUCIA && who != 0x072b3ff4)) return {};
+    for (const auto& i : worn) {
+        if (!i.h || in(zt::CHILD_ITEMS, i.h)) return {};
+        if (who == PERSCHAR_LUCIA ? identity_piece(jason, i.h) : identity_piece(lucia, i.h)) continue;
+        const auto sl = place(i.h);
+        if (!essential(sl) && keep(i.h) && !contains(rest, i.h))
+            rest.push_back(i);
+    }
+    auto add = [&](const auto& parts) {
+        for (const Part& p : parts)
+            if (std::none_of(rest.begin(), rest.end(), [&](const Item& i) { return place(i.h) == p.place; }))
+                out.push_back({p.h, p.variant});
+    };
+    if (who == PERSCHAR_LUCIA) add(lucia); else add(jason);
+    out.insert(out.end(), rest.begin(), rest.end());
+    if (out.size() > 255 || !own(who, inspect(out))) return {};
+    return out;
+}
+}  // namespace story_body

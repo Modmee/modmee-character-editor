@@ -19,10 +19,9 @@
 //     brows, look, colour or body is another look: its pictures are taken again in the background while the body's
 //     folder shows meanwhile; the newest g_tbt.looks_keep looks stay on disk.
 // Nothing here is put on the played character, and nothing runs while the editor is closed (modmee-intercept-rule).
-// TUNING (tqb1): g_tbt just below ("panel pictures set <name> <value>"), TB_FRAME / TB_RACK_PITCH / TB_RACK_MIN_M (framing),
 // tb_view_for (which view a piece is taken in). Logs: "ui2 B2:" lines (per piece and per picture, before/after times).
 extern "C" uint32_t mm_tc_ask_n(HWND hwnd, int n, const float* cx, const float* cy, const float* half, int out, const wchar_t* const* paths,
-                                const wchar_t* const* paths2);  // thumbcap.cpp
+                                const wchar_t* const* paths2, bool window_only);  // thumbcap.cpp
 extern "C" int mm_tc_poll_n(uint32_t id, char* why, int n, uint32_t* mask, float* wait_ms, float* total_ms);
 extern "C" void mm_tc_stop();
 void tc_stop() { mm_tc_stop(); }
@@ -34,6 +33,8 @@ extern "C" int mm_tc_cover_state(char* why, int n, float* ms, int* w, int* h);
 
 // ================= TUNING: speed, readiness, framing =================
 constexpr int TB_SIDE = 192;  // the PNG's side (px); the cards draw it scaled
+bool tb_capture_blocked() { return g_cfg.f5_clean_cards; }
+bool tb_studio_only() { return g_cfg.f5_clean_cards; }
 struct TbTune {
     int n = 6;                 // RACK: copies side by side (0: none - one piece at a time on the editor's copy, build B's way); at most 8
     int prefetch = 1;          // PREFETCH: pieces asked of the game ahead (rack: per copy; one-copy way: the next ones in the queue)
@@ -416,6 +417,8 @@ bool tb_in_flight_ticket(uint32_t key)
 uint32_t tb_ask(const std::vector<TbItem>& items, const std::vector<float>& cx, const std::vector<float>& cy, const std::vector<float>& half, uint32_t look,
                 uint32_t body, int group)
 {
+    if (tb_capture_blocked())
+        return 0;  // final common gate, including passive picture requests
     const HWND game = tb_game_wnd();
     if (!game || items.empty())
         return 0;
@@ -427,7 +430,7 @@ uint32_t tb_ask(const std::vector<TbItem>& items, const std::vector<float>& cx, 
     }
     for (size_t i = 0; i < items.size(); ++i)
         a1.push_back(p1[i].c_str()), a2.push_back(look ? p2[i].c_str() : nullptr);
-    const uint32_t id = mm_tc_ask_n(game, static_cast<int>(items.size()), cx.data(), cy.data(), half.data(), TB_SIDE, a1.data(), a2.data());
+    const uint32_t id = mm_tc_ask_n(game, static_cast<int>(items.size()), cx.data(), cy.data(), half.data(), TB_SIDE, a1.data(), a2.data(), tb_studio_only());
     if (!id)
         return 0;
     TbTicket t;
@@ -1075,7 +1078,7 @@ struct VcHold {  // VIEWCOVER hold (viewcover.h, below)
 } g_vch;
 bool tb_cover_hold()  // true: the editor's view stays this tick (its cover is on its way)
 {
-    if (!g_cfg.view_cover || g_tbv.st == 2 || g_tbv.st == -1)
+    if (tb_capture_blocked() || !g_cfg.view_cover || g_tbv.st == 2 || g_tbv.st == -1)
         return false;
     static int said = 0;
     char why[160] = {};
@@ -1132,7 +1135,7 @@ void vc_end(const char* by)
 }
 void vc_hold(const char* why, double max_s)
 {
-    if (!g_cfg.view_cover || !g_cc.open)
+    if (tb_capture_blocked() || !g_cfg.view_cover || !g_cc.open)
         return;
     const double cap = max_s > 0 ? std::min(max_s, 15.0) : 2.5;
     if (g_vch.on) {
@@ -1165,6 +1168,8 @@ void vc_tick()  // tb_tick, every tick
 {
     if (!g_vch.on)
         return;
+    if (tb_capture_blocked())
+        return vc_end("FIX3 clean");
     if (!g_cc.open)
         return vc_end("close");
     if (g_tb_view_in.load(std::memory_order_relaxed) != g_vch.vin)
@@ -1181,6 +1186,8 @@ void vc_tick()  // tb_tick, every tick
 void cc_input_poll();
 void tb_cam_over()  // creator.inc cc_cam_tick, just before the view goes on: the rack's framing over the editor's own
 {
+    if (g_tbc.on && tb_studio_only())
+        tb_cam_back("camera kept on character");
     {  // rel31 (owner 12-11 16:30): any editor input - the camera is back on him in this very frame (tb_tick pauses the bake)
         static uint32_t seen = 0;
         cc_input_poll();
@@ -1219,6 +1226,8 @@ void tb_cam_over()  // creator.inc cc_cam_tick, just before the view goes on: th
 // the framing of a group: false when its copies' bones cannot be read
 bool tb_group_frame(const TbGroup& g)
 {
+    if (tb_studio_only())
+        return false;
     std::vector<std::array<float, 3>> cs;
     float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
     for (const TbMember& m : g.m) {
@@ -1295,7 +1304,7 @@ bool tb_cam_ready()
 struct TbBake {
     bool on = false;
     int mode = 0;          // 1 one piece at a time on the editor's copy, 2 the rack
-    bool all = false;      // "panel pictures all": every kind of every page, no idle wait
+    bool all = false;
     std::string kind_name;
     int body = 0;
     uint32_t owner = 0;
@@ -1339,8 +1348,8 @@ bool tb_same_owner() { return g_tb.pe == g_pe.on && g_tb.owner == su_set_owner()
 double g_tb_pause_at = -10;   // the last pause (a click on a row, Esc, a try-on given back)
 double g_tb_any_at = -10;     // rel31: the last editor input of any kind (creator.inc g_tb_any_in)
 double g_tb_esc_at = -10;
-bool g_tb_off = false;        // "panel pictures stop": none this visit
-bool g_tb_all = false;        // "panel pictures all": every kind of every page
+bool g_tb_off = false;
+bool g_tb_all = false;
 double g_tb_sup_since = -1;   // since when a piece is tried on
 double tb_idle()
 {
@@ -1450,6 +1459,8 @@ void tb_stop(const char* why)
 }
 bool tb_begin(int mode, std::vector<TbItem> pre, bool pre_only, const char* why)
 {
+    if (tb_studio_only())  // only offscreen work may borrow a copy, never the player camera
+        return false;
     if (g_tb.on || !g_cc.open || g_cc.cmp)
         return false;
     if (mode == 1 || !pre.empty())
@@ -1468,12 +1479,15 @@ bool tb_begin(int mode, std::vector<TbItem> pre, bool pre_only, const char* why)
     const int k = cc_is_wd(g_cc.page) ? g_wd_sel[cc_wd_index(g_cc.page)] : -1;
     b.kind_name = pre_only ? "portrait" : g_tb_all ? "every kind" : k >= 0 && k < WD_N ? WD_SHORT[k] : "this page";
     g_tb = std::move(b);
-    logf("ui2 B2: pictures (%s) begin for %s (%ls, look %08x): %s", mode == 2 ? "rack" : "one at a time", wd_who().c_str(), su_tb_folder(g_tb.body), g_tbl.cur, why);
+    logf("ui2 B2: pictures (%s) begin for %s (%ls, look %08x): %s", tb_studio_only() ? "offscreen" : mode == 2 ? "rack" : "one at a time",
+         wd_who().c_str(), su_tb_folder(g_tb.body), g_tbl.cur, why);
     return true;
 }
 // the camera to the view a picture is taken in (one-copy way; the end puts the player's view back)
 void tb_cam(int view, bool behind)
 {
+    if (tb_studio_only())
+        return;
     if (g_ccam.view == view && std::fabs(std::remainder(g_ccam.head - (behind ? 0.f : 180.f), 360.f)) < 25.f && std::fabs(g_ccam.lift) < 0.01f)
         return;
     cc_cam_view(view);
@@ -1622,7 +1636,6 @@ void tb_queue(const CcView& v)
         }
     }
     // the neighbouring kinds (the page's other kinds by their distance on the strip, then the pages either side): only
-    // while nothing is pressed for a moment, or for "panel pictures all" every kind of every page
     const bool page_left = std::any_of(g_tbq.begin(), g_tbq.end(), [](const TbItem& i) { return !i.retake; });
     if ((idle && !page_left && wd) || g_tb_all) {
         const int sex = wd_ui_sex();
@@ -1691,6 +1704,12 @@ bool tb_shoot_one(const TbItem& it, int view, uint32_t look, uint32_t body, uint
 }
 void tb_watch(const CcView& v)
 {
+    if (tb_capture_blocked()) {
+        g_tb_w = TbWatch{};
+        return;
+    }
+    if (tb_studio_only() && (g_sul.on || vc_held() || g_now - g_tb_any_at < 0.25))
+        return;
     if (g_tb_w.ticket && !tb_grabbed(g_tb_w.ticket))
         return;
     g_tb_w.ticket = 0;
@@ -1727,6 +1746,14 @@ void tb_watch(const CcView& v)
         g_tb_w = TbWatch{it.key, g_now, g_ccam.view, g_ccam.head};
     if (g_now - g_tb_w.ready_since < g_tbt.cam_settle * 0.5 + 0.4)
         return;
+    if (tb_studio_only() && it.arg >= 0) {
+        if (tb_in_flight(it.key) || !in_owner_script(g_doll.owner))
+            return;
+        if (!contains(capture(g_doll.h), it.key)) {
+            g_tb_w.ready_since = g_now;  // avoid a read every tick when the preview isn't dressed yet
+            return;
+        }
+    }
     uint32_t t = 0;
     tb_shoot_one(it, view, look, body, t);
     g_tb_w = TbWatch{};
@@ -2128,6 +2155,14 @@ void tb_tick(const CcView& v)
                 tb_timing_line("all the cards on the screen have their pictures");
         }
     }
+    if (tb_studio_only()) {
+        if (g_tb.on)
+            tb_stop("camera kept on character");
+        g_tbr.want = false;
+        if (!g_tb_off)
+            tb_watch(v);
+        return;
+    }
     const bool rack = tb_rack_way();
     if (rack && g_tbr.want)
         tb_rack_base();
@@ -2257,6 +2292,8 @@ void tb_after_slot_save(int n)
 {
     const uint32_t k = tb_slot_key(g_cc_who == PERSCHAR_JASON, n);
     tb_set_have(SU_TB_PORTRAIT, k, 2);  // (a place used again: the old face goes)
+    if (tb_capture_blocked())
+        return;
     if (g_tb.on || g_su_thumb_dir.empty() || !tb_ready())
         return;
     tb_begin(1, {TbItem{-1, k, -1, "the saved character's portrait"}}, true, "a character was saved");

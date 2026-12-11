@@ -28,6 +28,16 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.2
+
+- **Character switching** now checks the whole outfit for body parts left over from the other character. Modmee skips mixed outfits and checks again after the game finishes loading.
+- **Taller characters** move more naturally in loose shorts. Knees are less likely to poke through the fabric when walking or running.
+- **F5** reduces flicker when you open the editor, adjust a face slider or try on clothes.
+- **Closing F5** with the keyboard releases controls on the same game thread that locked them. Body sliders can still take a few seconds to settle after a switch.
+- **Invisible Lucia or Jason** gets an automatic check when you load a save or the game dresses them again. If their saved outfit is missing body parts, Modmee tries to restore their original body. You don't need to reset your character.
+
+Existing card pictures stay available. By default the camera stays on your character, so missing pictures may remain blank. Set `f5_clean_cards=0` in `modmee.ini` to use the previous picture rack.
+
 ## New in 0.31.1
 
 - **Fixed:** the character no longer flickers while card pictures are taken. One frame from the picture camera could show for a moment after each picture; the view now holds until the camera is really back.
@@ -493,6 +503,13 @@ always agree.
 | `custom_looks` | 0: always the person's own look, shop choices ignored. |
 | `glasses` | 0 leaves the look's sunglasses off (also a row on page 1 of the panel). |
 | `head_model` | Experimental "Head from": the model of the person whose head is on (set by the panel; 0 = off). |
+| `knee_fix` | 1 adjusts loose clothes to match taller legs. 0 restores the previous cloth motion. |
+| `f5_clean_cards` | 1 keeps the editor camera on your character and blocks window captures. 0 allows the older picture rack and still covers. |
+| `f5_lamp_tls`, `f5_face_hold`, `f5_reveal` | 1 keeps the lights and face steadier and gives the character time to finish loading. Each can be disabled with 0. |
+| `f5_slider_ms` | Wait 85 ms after a face slider change before refreshing the shape. 0 disables the delay. |
+| `f5_tryon_still` | 1 avoids switching between copies during try-ons when the twin and view cover are enabled. With clean pictures on, the editor uses one live character. |
+| `f5_body_calm`, `f5_session_yield` | 1 lets the game keep control of animated body movements. Moving a slider manually asks for that value again. |
+| `f5_thread_release`, `close_unfreeze` | 1 releases controls on the opening game thread and checks whether the same character could move when the editor opened. |
 | `stand` | 1 (the default): a body taller than the character's own stands and walks on straight legs. 0 switches that off; the game then keeps the hips at the old height and the knees bend. |
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
 | `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default, keeps it on your character's own body. |
@@ -500,7 +517,7 @@ always agree.
 | `pad_lock` | 1 (the default; new in 0.31.0): while the editor is open the game takes no controls from the player (the lock the game's shops use). 0: as before. |
 | `close_hold` | New in 0.31.0: after the editor closes, the played character stays hidden at most this many seconds (default 1.5; up to 4 after "Back to the original") until what the close puts on is on, so they show already dressed. 0: shown at once. |
 | `look_clothes` | 1 (the default; new in 0.31.0): a person's look picked on their page brings their clothes once, as wardrobe picks. |
-| `view_cover` | 1 (the default; new in 0.31.0): while Surprise me or a person's look is put on, the view holds still until the whole change is on. 0: as before. |
+| `view_cover` | With `f5_clean_cards=0`, 1 (the default; new in 0.31.0): while Surprise me or a person's look is put on, the view holds still until the whole change is on. 0: as before. |
 | `edit_twin` | 0 (the default). Experimental, new in 0.31.0: 1 = a second, unseen copy shows the look before while the copy changes; 2 = the still view holds during a try-on. |
 | `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |

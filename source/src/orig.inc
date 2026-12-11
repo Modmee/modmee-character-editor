@@ -60,6 +60,11 @@ OrigKeep& orig_read(uint32_t who)
                 k.deflt = orig_parse(line + 8);
         }
         fclose(f);
+        for (auto list : {&k.before, &k.deflt})
+            if (!list->empty() && !story_body::own(who, story_body::inspect(*list))) {
+                logf("back to the original: ignored %s's cached outfit with incomplete or foreign body", orig_name(who));
+                list->clear();
+            }
         logf("back to the original: %s's file read - before %zu pieces, default %zu pieces", orig_name(who), k.before.size(), k.deflt.size());
     }
     return k;
@@ -93,6 +98,8 @@ bool orig_write(uint32_t who)
 // mod has ever changed may wear the mod's pieces in its outfit, also with the look off now.
 const char* orig_dirty(uint32_t who, const std::vector<Item>& worn)
 {
+    if (!story_body::own(who, story_body::inspect(worn)))
+        return "the story head and body are incomplete or foreign";
     std::error_code ec;
     if (std::filesystem::exists(cc_char_file_of(who), ec))
         return "the editor has kept changes for them (their character file is there)";
@@ -175,8 +182,7 @@ void orig_fresh(uint32_t who, const std::vector<Item>& fresh)
         return;
     orig_read(who);
     const size_t cloth = static_cast<size_t>(std::count_if(fresh.begin(), fresh.end(), [](const Item& i) { return ol_clothing(i.h); }));
-    const bool head = who == PERSCHAR_LUCIA ? contains(fresh, g_lucia_face[0].h)
-                                            : std::any_of(fresh.begin(), fresh.end(), [](const Item& i) { return in(zt::APPEAR, i.h); });
+    const bool head = story_body::own(who, story_body::inspect(fresh));
     if (fresh.size() < 10 || !cloth || !head) {
         logf("back to the original: a fresh copy of %s wears %zu pieces (%zu clothing, own head %d) - not kept as the default outfit", orig_name(who), fresh.size(), cloth,
              head ? 1 : 0);
@@ -451,7 +457,7 @@ void orig_tick_one(OrigDue& d)
         if (copy)
             d.copy_done = true;
         else {
-            logf("back to the original: %s is the original again - nothing of the mod's is chosen for them; the game's next save keeps this outfit", orig_name(d.who));
+            logf("back to the original: %s's original outfit was accepted on the played character. The body check follows.", orig_name(d.who));
             d = OrigDue{};
         }
         return;

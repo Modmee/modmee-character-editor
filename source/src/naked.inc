@@ -76,9 +76,10 @@ const char* un_manual_set(bool on)
             child = child || nk_has(zt::CHILD_ITEMS, std::size(zt::CHILD_ITEMS), it.h);
             const bool known = nk_has(zt::CLOTHING, std::size(zt::CLOTHING), it.h) || nk_has(zt::WARDROBE, std::size(zt::WARDROBE), it.h) ||
                                it.h == 0x016A3A89u || it.h == 0xD4E2C10Du || it.h == 0x08006A1Cu;
-            const bool body = nk_has(zt::HEADS, std::size(zt::HEADS), it.h) || nk_has(zt::BODY_UPPER, std::size(zt::BODY_UPPER), it.h) ||
+            const bool body = story_body::essential(story_body::place(it.h)) ||
+                              nk_has(zt::HEADS, std::size(zt::HEADS), it.h) || nk_has(zt::BODY_UPPER, std::size(zt::BODY_UPPER), it.h) ||
                               nk_has(zt::BODY_LOWER, std::size(zt::BODY_LOWER), it.h) || nk_has(zt::APPEAR, std::size(zt::APPEAR), it.h);
-            if (!(known || (!body && nk_defined_clothing(it.h))))
+            if (body || (!known && !nk_defined_clothing(it.h)))
                 bare.push_back(it);  // stays on
         }
         if (child || worn.empty() || bare.empty() || bare.size() == worn.size()) {
@@ -112,8 +113,12 @@ const char* un_manual_set(bool on)
     g_nk.coll = coll_new();
     if (!coll_valid(g_nk.coll))
         return "No free outfit: try again.";
-    insert_items(g_nk.coll, g_nk.saved, nullptr, nullptr);
-    internal_request(g_nk.coll);
+    int refused = 0;
+    insert_items(g_nk.coll, g_nk.saved, &refused, nullptr);
+    if (refused || !internal_request(g_nk.coll)) {
+        nk_drop();
+        return "Outfit unavailable. No partial outfit applied.";
+    }
     g_nk.id = coll_request_id(g_nk.coll);
     g_nk.st = NkState::Restore;
     g_nk.at = g_now;
@@ -139,7 +144,7 @@ void nk_tick()
         }
         return;
     }
-    const bool ok = apply_request(g_nk.ped, g_nk.id);
+    const bool ok = story_collection_ok(g_nk.ped, g_nk.coll) && apply_request(g_nk.ped, g_nk.id);
     logf("naked: %s=%d after %.2f s", strip ? "clothes off" : "dressed again", ok, g_now - g_nk.at);
     nk_drop();
     if (strip && ok)
@@ -153,8 +158,9 @@ void nk_shutdown()
     if (g_nk.st == NkState::Off && exists(g_nk.ped)) {
         const uint32_t c = coll_new();
         if (coll_valid(c)) {
-            insert_items(c, g_nk.saved, nullptr, nullptr);
-            const bool ok = coll_force_apply(c, g_nk.ped);
+            int refused = 0;
+            insert_items(c, g_nk.saved, &refused, nullptr);
+            const bool ok = !refused && coll_force_apply(c, g_nk.ped);
             coll_release(c);
             logf("naked: unload - dressed again at once (%d)", ok);
         }

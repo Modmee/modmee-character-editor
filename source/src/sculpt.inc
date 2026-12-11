@@ -107,7 +107,6 @@ double g_fs_fail_since = 0;
 // list not on this body" at 08:26:32) is tried again each second for up to 60 s; a try that finds fewer is not taken
 int g_fs_missing = 0;
 double g_fs_partial_since = 0;
-// raw test entry ("sculpt raw <bone> <kind 0..6> <value>"): one more bone by name
 std::string g_fs_raw_bone;
 int g_fs_raw_kind = 0;
 float g_fs_raw_v = 0;
@@ -287,9 +286,38 @@ bool fs_mesh_any()
 int fs_mesh_who();
 bool bs_game_switching();  // bodyswap.inc
 // Puts the mesh sliders' shape into that head; checks every second that it is still in (the game may load the head again).
+bool mf_editor_open();
+// F5CLEAN GUESS F2. Debounce only repeated edits of the same applied mesh. A new body,
+// a reload or a missing shape must be handled immediately. Continuous drags still update
+// within 240 ms. The final value is read again every tick, never replayed from this cache.
+struct F5Slider {
+    uintptr_t head = 0;
+    double visit = 0, start = 0, changed = 0;
+    std::vector<float> last;
+    bool wait(uintptr_t at, double since, const std::vector<float>& want, double now, int ms)
+    {
+        if (!at || !ms) {
+            head = 0;
+            return false;
+        }
+        if (head != at || visit != since) {
+            head = at, visit = since, start = changed = now;
+            last = want;
+        } else if (last != want)
+            changed = now, last = want;
+        if (now - changed < ms * 0.001 && now - start < 0.24)
+            return true;
+        head = 0;
+        return false;
+    }
+};
 void fs_mesh_tick()
 {
     static double next_check = 0, next_find = 0, next_say = 0;
+    static F5Slider slider;
+    static uintptr_t confirmed = 0;
+    static uint32_t confirmed_load = 0, confirmed_who = 0;
+    static double absent_since = -1;
     static int puts_back = 0;
     fm_tick();  // a finished search: which head is whose
     // 12-10: the game crashed twice as it switched Lucia -> Jason. A switch (and a load) unloads and moves the
@@ -305,6 +333,8 @@ void fs_mesh_tick()
         last_tick = g_now;
         const bool switching = g_load_now || bs_game_switching();
         if (switching || gap || g_who_played != who_seen) {
+            confirmed = slider.head = 0;
+            absent_since = -1;
             if (g_now >= quiet_until && (g_fmh[0].at || g_fmh[1].at))
                 logf("face mesh: %s - the heads are left alone until 8 s after it, then looked for again",
                      switching ? "the game switches the played character or loads" : gap ? "the mod's ticks stopped (a load or a pause)"
@@ -341,7 +371,31 @@ void fs_mesh_tick()
         next_check = g_now + 1.0;
     if (check && !g_fm_blobs.empty()) {
         // whose head: the one the body in the editor (or the played body) wears, found from that body
-        const uintptr_t at = fm_ped_head(player_ptr());
+        const uintptr_t ped = player_ptr(), at = fm_ped_head(ped);
+        const FmHead& held = g_fmh[w];
+        const auto listed = [](uintptr_t v) { return v && std::any_of(g_fm_blobs.begin(), g_fm_blobs.end(), [&](const FmBlob& x) { return x.at == v; }); };
+        // F5CLEAN GUESS F1. 16:26:02.745 and four later misses gave the same 8983-vertex head
+        // back to the game for a second at a time. This can happen across the player -> copy
+        // change, before AL1's first positive read on the new ped. Retain only a verified,
+        // already shaped story head, through a short *absence*. Never infer a replacement
+        // or write through a miss. A real head, load, changed bytes or reset wins immediately.
+        if (g_cfg.f5_face_hold && mf_editor_open() && !at && ped && g_subj.on && !g_subj.cross &&
+            g_subj.ptr == ped && g_subj.who == g_subj.real_who && g_subj.who == g_who_played &&
+            confirmed_who == g_who_played && confirmed_load == g_load_over_gen && confirmed && held.at == confirmed &&
+            any && held.mine && listed(held.at) && fm_holds(held, held.cur)) {
+            if (absent_since < 0) {
+                absent_since = g_now;
+                logf("F5CLEAN face: retaining verified head %p through a missing read", reinterpret_cast<void*>(held.at));
+            }
+            if (g_now - absent_since < 2.5) {
+                next_check = g_now + 0.20;
+                return;
+            }
+        }
+        if (absent_since >= 0)
+            logf("F5CLEAN face: %s after %.2f s", at && at == confirmed ? "same head" : "released", g_now - absent_since);
+        absent_since = -1;
+        confirmed = at, confirmed_load = g_load_over_gen, confirmed_who = g_who_played;
         static uintptr_t said_none = 1;
         if (!at && any && said_none != player_ptr()) {
             said_none = player_ptr();
@@ -387,7 +441,8 @@ void fs_mesh_tick()
         logf("face mesh: the game put %s's own head back %d times (put on again each time)", FM_WHO[w], puts_back);
         puts_back = 0;
     }
-    if (want == h.applied)
+    const bool editing = g_subj.on && mf_editor_open() && h.mine && !h.applied.empty() && want != h.applied;
+    if (slider.wait(editing ? h.at : 0, g_subj.since, want, g_now, g_cfg.f5_slider_ms) || want == h.applied)
         return;
     if (!fm_head_there(h)) {  // right before a write: still the same head there
         logf("face mesh: %s's head is gone from %p (the game unloaded it) - nothing written, looking for it again", FM_WHO[w], reinterpret_cast<void*>(h.at));
@@ -438,6 +493,10 @@ void fs_mesh_tick()
         out[i] = fm_encode(h, h.P[3 * i] + d[0], h.P[3 * i + 1] + d[1], h.P[3 * i + 2] + d[2]);
         ++moved;
         most = std::max(most, len);
+    }
+    if (g_cfg.f5_slider_ms && editing && out == h.cur) {
+        h.applied = want;  // same quantized vertices, no refresh
+        return;
     }
     if (!fm_write(h.at + 0x80, reinterpret_cast<const uint8_t*>(out.data()), bytes)) {
         logf("face mesh: writing %s's head faulted - left alone", FM_WHO[w]);

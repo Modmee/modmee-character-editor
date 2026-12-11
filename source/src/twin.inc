@@ -130,7 +130,7 @@ int tw_body_sync(const CcDoll& d)
                 continue;
             const auto it = have.find(id);
             const bool has = it != have.end();
-            n += ctl_put(t.hold, st, id, v, has, has ? it->second : 0.f, false, 40, 30.0, "twin", t.ptr) == 1;
+            n += ctl_put(t.hold, st, id, v, has, has ? it->second : 0.f, false, 40, 30.0, "twin", t.ptr, t.model) == 1;
         }
     }
     // the size: what this mod holds on the copy (else what its own matrix shows)

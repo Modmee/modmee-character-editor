@@ -127,7 +127,7 @@ void ol_base_load()
     while (fscanf(f, "%x %x", &a, &b) == 2 && g_ol_base_own.size() < 200)
         g_ol_base_own.push_back({a, b});
     fclose(f);
-    if (std::none_of(g_ol_base_own.begin(), g_ol_base_own.end(), [](const Item& i) { return in(zt::APPEAR, i.h); }))
+    if (!story_body::own(OL_JASON, story_body::inspect(g_ol_base_own)))
         g_ol_base_own.clear();  // not a whole head: not used
 }
 // From the fresh copy (creator.inc, once it stands): only a list with his appearance pieces (head, face) is kept.
@@ -138,7 +138,7 @@ void ol_base_take(const std::vector<Item>& fresh)
         if (!ol_clothing(i.h))
             b.push_back(i);
     const int heads = static_cast<int>(std::count_if(b.begin(), b.end(), [](const Item& i) { return in(zt::APPEAR, i.h); }));
-    if (heads < 1 || b.size() < 5)
+    if (heads < 1 || b.size() < 5 || !story_body::own(OL_JASON, story_body::inspect(b)))
         return;
     std::vector<Item> x = b, y = g_ol_base_own;
     auto key = [](const Item& i) { return (static_cast<uint64_t>(i.h) << 32) | i.v; };
@@ -1096,6 +1096,10 @@ void ol_tick()
         // (Nothing of his own is read off a stand-in that is the body of the look's own person, g_subj.cross: what she
         // wears is hers.)
         const bool hers = g_subj.on && g_subj.cross;
+        if (!hers && story_body::inspect(cur).mixed(o.who)) {
+            ol_fail("Character switch in progress. Try the look again once the outfit is ready.");
+            return;
+        }
         if ((!o.was_on || o.own.empty()) && !hers) {  // his own pieces, put aside once: never those of a look he already wears
             o.own.clear();
             for (const auto& i : cur)
@@ -1165,14 +1169,22 @@ void ol_tick()
             ol_base_load();
             const bool base = o.who == OL_JASON && !g_ol_base_own.empty();
             // his own head and body as the game gives them (else the list put aside when the look went on), his clothes after
-            const auto want = ol_want(cur, base ? g_ol_base_own : o.own);
+            auto want = ol_want(cur, base ? g_ol_base_own : o.own);
+            if (!story_body::own(OL_JASON, story_body::inspect(want)))
+                want = story_restore(OL_JASON, cur, {});
             logf("whole look: the way back - %zu pieces of his own (%s) with the clothes he wears", want.size(), base ? "as the game gives a fresh body of his" : "as put aside");
             o.coll = coll_new();
             if (!coll_valid(o.coll))
                 return;
             int refused = 0;
             insert_items(o.coll, want, &refused, nullptr);
-            internal_request(o.coll);
+            if (want.empty() || refused || !internal_request(o.coll)) {
+                ol_drop(o.coll);
+                logf("whole look: Jason's own outfit refused, no partial body applied");
+                o.st = g_ol_backing_real ? OlState::Off : OlState::On;
+                g_ol_backing_real = false;
+                return;
+            }
             o.id = coll_request_id(o.coll);
             o.at = g_now;
             return;
@@ -1190,7 +1202,7 @@ void ol_tick()
             }
             return;
         }
-        const bool ok = apply_request(me, o.id);
+        const bool ok = story_collection_ok(me, o.coll) && apply_request(me, o.id);
         if (ok && !g_subj.on)
             g_ol_put_at = g_now;
         ol_drop(o.coll);

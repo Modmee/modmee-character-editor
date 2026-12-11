@@ -95,7 +95,7 @@ void jg_pose(uintptr_t skel)
             e.init = true;
         }
         if (kick)
-            e.v[2] += 1.2f;  // "jiggle kick": a push upwards, to see the spring work
+            e.v[2] += 1.2f;
         const int steps = again ? 0 : std::max(1, static_cast<int>(std::ceil(dt * 240.0)));
         const float h = steps ? static_cast<float>(dt / steps) : 0.f;
         for (int s = 0; s < steps; ++s)
@@ -167,6 +167,28 @@ struct HlBody {
     std::atomic<int> geo[10] = {};
     std::atomic<uint32_t> passes{0}, lifted{0};
     std::atomic<long long> last_qpc{0};  // when this body's lift was last worked out (the rate limit is per time)
+    // Bone numbers in the animation map, and originals to restore on input. Frame notes under HlLock.
+    int legb[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
+    struct LegFr {
+        uintptr_t f;
+        uint8_t mask;  // bit i: bone i holds our turn
+        float put[6][4], game[6][4];
+    } lf[8] = {};
+    int lf_next = 0;
+    // GUESS: AL1. Both copies precede the pose. Carry the rig geometry and lift together,
+    // never a mixture of one pass's lift and another pass's knee turn.
+    struct Rig {
+        uintptr_t skel = 0, map = 0, frame = 0;
+        uint32_t gen = 0;
+        float lift = 0;
+        int bone[2][3] = {};
+        int pelvis = -1;
+        float parent[2][4] = {}, segment[2][2][3] = {};
+        unsigned mask = 0;
+    } rig, staged;
+    int pelvis = -1;
+    uint32_t generation = 0;
+    uintptr_t rig_owner = 0;
 };
 constexpr int HL_N = 25;  // 0 the played body, then up to 24 other people standing taller than their own size
 HlBody g_hlb[HL_N];
@@ -233,7 +255,7 @@ inline void hl_arc(const float* a, const float* b, float* q)  // shortest turn t
 // The job that calls the pose routine holds the frame in rsi and the bone -> frame map in rdi across the call; they are
 // read back by unwinding out of the hook's stub. Nothing is returned unless the caller is that exact call.
 constexpr uint32_t HL_JOB_RET = 0x048AB43B;
-std::atomic<int> g_hl_frame{1};  // "hip frame 0|1"
+std::atomic<int> g_hl_frame{1};
 std::atomic<uint32_t> g_hl_fr_put{0}, g_hl_fr_miss{0}, g_hl_fr_diff{0};
 bool hl_job_frame(uintptr_t skel, uintptr_t& frame, uintptr_t& map)
 {
@@ -273,7 +295,7 @@ bool hl_job_frame(uintptr_t skel, uintptr_t& frame, uintptr_t& map)
 // works out the lift, so they get the lift of the pass before (it changes by a fraction of a millimetre per pass).
 // A small table remembers which frames hold a lift, so a copy of a raised frame is not raised twice, and the pose
 // routine knows when the frame it posed from was raised already.
-std::atomic<int> g_hl_copy{2};   // "hip copy 0|1|2|3": off, the output copies, also the stored state, every copy
+std::atomic<int> g_hl_copy{2};
 // Which copy is which. Each pass the game copies its stored state into a working frame (the input of the character's
 // movement: raising that one made the body sink into the ground, 2026-12-08), works on it, copies it back to the stored
 // state and out to a further frame, and poses the skeleton from the working frame. Working frames are known from the
@@ -297,8 +319,8 @@ inline void hl_note_work(HlBody& B, uintptr_t f)  // pose routine only (one thre
     }
 }
 std::atomic<uint32_t> g_hl_cp_put{0}, g_hl_cp_inh{0}, g_hl_cp_seen{0}, g_hl_pre{0}, g_hl_cp_leak{0};
-std::atomic<float> g_hl_rate{0.003f};  // "hip rate <mm per pass>", 0 = follow at once
-std::atomic<int> g_hl_step{0};  // the largest change of the lift from one pass to the next since the last "hip show", 0.01 mm
+std::atomic<float> g_hl_rate{0.003f};
+std::atomic<int> g_hl_step{0};
 struct HlFr {
     uintptr_t f;
     float z, lift;
@@ -312,7 +334,6 @@ struct HlLock {
     }
     ~HlLock() { g_hl_lk.clear(std::memory_order_release); }
 };
-// "hip trace": the next jobs of the played character, in order (test)
 struct HlEv {
     uint8_t kind, act, flag, pad;  // kind 0 pose routine, 1 pose job, 2 copy, 3 tree result
     uint32_t tid, lim;
@@ -359,6 +380,280 @@ inline float* hl_frame_z(uintptr_t frame, uintptr_t map, size_t lim)
         return nullptr;
     return reinterpret_cast<float*>(frame + static_cast<size_t>(ix & 0x7FFF) * 4) + 2;
 }
+std::atomic<uint32_t> g_al_out{0}, g_al_state{0}, g_al_skip{0}, g_al_empty{0}, g_al_range{0}, g_al_invalid{0}, g_al_alias{0}, g_al_parent{0};
+std::atomic<uint32_t> g_al_empty0[3] = {};  // body 0 only, first empty track per leg (thigh, calf, foot)
+std::atomic<uint32_t> g_hl_kn_put{0}, g_hl_kn_part{0}, g_hl_kn_back{0}, g_hl_kn_had{0}, g_hl_kn_unw{0};
+// A bone's rotation in a frame (x, y, z, w: the skeleton's local rotation), or null when the
+// frame holds none for it. lim: the frame's size in bytes; 0 = not known = null (a frame can be smaller than its map
+// says: writing past one broke the game's job records, 2026-12-07).
+inline float* hl_frame_q(uintptr_t frame, uintptr_t map, int bone, size_t lim, int* why = nullptr)
+{
+    if (why)
+        *why = 1;  // no place for it
+    if (frame < 0x10000 || map < 0x10000 || (frame & 3) || bone < 0 || bone >= 4096 || lim < 16)
+        return nullptr;
+    const uint16_t ix = reinterpret_cast<const uint16_t*>(map + static_cast<size_t>(bone) * 12)[1];
+    if (ix == 0xFFFF || static_cast<size_t>(ix & 0x7FFF) * 4 + 16 > lim)
+        return nullptr;
+    uint32_t* d = reinterpret_cast<uint32_t*>(frame + static_cast<size_t>(ix & 0x7FFF) * 4);
+    if (d[0] == 0xFFFFFFFFu && d[3] == 0xFFFFFFFFu) {
+        if (why)
+            *why = 2;  // marked empty
+        return nullptr;
+    }
+    if (why)
+        *why = 0;
+    return reinterpret_cast<float*>(d);
+}
+// lock held. What we know of frame f (a copy, or null).
+inline const HlBody::LegFr* hl_lf_get(const HlBody& B, uintptr_t f)
+{
+    for (const auto& x : B.lf)
+        if (x.f && x.f == f)
+            return &x;
+    return nullptr;
+}
+// lock held. Remembers which leg bones of frame e.f hold our turns (mask 0: none, the frame is forgotten).
+inline void hl_lf_set(HlBody& B, const HlBody::LegFr& e)
+{
+    for (auto& x : B.lf)
+        if (x.f == e.f) {
+            x = e;
+            if (!e.mask)
+                x.f = 0;
+            return;
+        }
+    if (!e.mask)
+        return;
+    for (auto& x : B.lf)  // a free place first
+        if (!x.f) {
+            x = e;
+            return;
+        }
+    // all taken: the oldest goes, never the stored state's (its turns must come out of the next input copy)
+    const uintptr_t keep = B.state.load(std::memory_order_relaxed);
+    if (B.lf[B.lf_next].f == keep)
+        B.lf_next = (B.lf_next + 1) % 8;
+    B.lf[B.lf_next] = e;
+    B.lf_next = (B.lf_next + 1) % 8;
+}
+inline bool hl_q_unit(const float* q)
+{
+    const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+    return std::isfinite(n2) && std::fabs(n2 - 1.f) <= 0.01f;
+}
+// AL1. The copies come BEFORE hl_pose. Applying yesterday's turn to today's knee gives
+// a false kick even when every job succeeds. Solve the actual copy, without touching
+// the input, the skeleton, a saved pointer to another job, or the game's empty markers.
+inline void al_inverse(const float* q, float* inv)
+{
+    inv[0] = -q[0], inv[1] = -q[1], inv[2] = -q[2], inv[3] = q[3];
+}
+inline bool al_unit(float* q)
+{
+    if (!hl_q_unit(q))
+        return false;
+    const float r = 1.f / std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+    for (int i = 0; i < 4; ++i)
+        q[i] *= r;
+    return true;
+}
+// Same pole, reach and planted foot as hl_pose. seg = hip->knee and knee->ankle
+// in their respective bones' spaces (includes the body's actual scale).
+bool al_solve(const float* parent, const float seg[2][3], const float game[3][4], float lift, float out[3][4])
+{
+    float qt[4], qc[4], qf[4], a[3], b[3];
+    hl_qmul(parent, game[0], qt);
+    hl_qmul(qt, game[1], qc);
+    hl_qmul(qc, game[2], qf);
+    st_qrot(qt, seg[0], a);
+    st_qrot(qc, seg[1], b);
+    const float l1 = hl_len(a), l2 = hl_len(b);
+    float dir[3] = {a[0] + b[0], a[1] + b[1], a[2] + b[2] - lift};
+    const float d = hl_len(dir);
+    if (!(l1 > 0.001f && l2 > 0.001f && d > 0.001f))
+        return false;
+    for (float& v : dir)
+        v /= d;
+    const float dist = std::min(d, (l1 + l2) * 0.998f);
+    const float x = (l1*l1 - l2*l2 + dist*dist) / (2.f * dist);
+    const float y = std::sqrt(std::max(0.f, l1*l1 - x*x));
+    float pole[3];
+    auto project = [&](const float* v, float sign) {
+        const float dot = v[0]*dir[0] + v[1]*dir[1] + v[2]*dir[2];
+        for (int i = 0; i < 3; ++i)
+            pole[i] = sign * (v[i] - dir[i]*dot);
+        return hl_len(pole);
+    };
+    float pl = project(a, 1.f);
+    if (pl < 1e-4f)
+        pl = project(b, -1.f);
+    if (!(pl >= 1e-5f))
+        return false;  // dead straight with no pole, as in hl_pose
+    float nk[3], nf[3];
+    for (int i = 0; i < 3; ++i) {
+        nk[i] = dir[i]*x + pole[i]/pl*y;
+        nf[i] = dir[i]*dist - nk[i];
+    }
+    float r1[4], r2[4], b1[3], t[4], nt[4], nc[4], inv[4];
+    hl_arc(a, nk, r1);
+    st_qrot(r1, b, b1);
+    hl_arc(b1, nf, r2);
+    hl_qmul(r1, qt, nt);
+    hl_qmul(r1, qc, t);
+    hl_qmul(r2, t, nc);
+    al_inverse(parent, inv);
+    hl_qmul(inv, nt, out[0]);
+    al_inverse(nt, inv);
+    hl_qmul(inv, nc, out[1]);
+    al_inverse(nc, inv);
+    hl_qmul(inv, qf, out[2]);
+    return al_unit(out[0]) && al_unit(out[1]) && al_unit(out[2]);
+}
+// The GUARDED reads below are of the destination of this job only. Never use
+// a previous frame's size, nor fill an absent component from an earlier pose.
+void al_put(HlBody& B, uintptr_t to, uintptr_t from, size_t lim, int role, const HlBody::Rig& r, float lift)
+{
+    HlBody::LegFr e{}, src{};
+    e.f = to;
+    {
+        HlLock lk;
+        if (const auto* x = hl_lf_get(B, from))
+            src = *x;
+        hl_lf_set(B, e);
+    }
+    if (!(lift >= 0.002f && lift <= 0.5f))
+        return;
+    // GUESS: Jason's SKEL_ROOT -> Pelvis -> both thighs chain (also verified
+    // at bind). A constant track may be absent: keep the measured parent then.
+    float parent[4] = {};
+    bool live = false;
+    if (r.pelvis >= 0) {
+        const float *root = hl_frame_q(to, r.map, 0, lim), *pel = hl_frame_q(to, r.map, r.pelvis, lim);
+        if (root && pel && hl_q_unit(root) && hl_q_unit(pel)) {
+            hl_qmul(root, pel, parent);
+            live = al_unit(parent);
+        }
+    }
+    if (!live)
+        ++g_al_parent;
+    for (int k = 0; k < 2; ++k) {
+        if (!(r.mask & (1u << k))) {
+            ++g_al_skip;
+            continue;
+        }
+        float* p[3] = {};
+        float q[3][4], o[3][4];
+        bool ok = true;
+        for (int j = 0; j < 3; ++j) {
+            const int i = k * 3 + j, bone = r.bone[k][j];
+            int why = 0;
+            p[j] = hl_frame_q(to, r.map, bone, lim, &why);
+            if (!p[j]) {
+                ++(why == 2 ? g_al_empty : g_al_range);
+                if (why == 2 && &B == &g_hlb[0])
+                    ++g_al_empty0[j];
+                ok = false;
+                break;
+            }
+            const bool ours = (src.mask & (1u << i)) && !memcmp(p[j], src.put[i], 16);
+            if (ours)
+                ++g_hl_kn_had;
+            memcpy(e.game[i], ours ? src.game[i] : p[j], 16);
+            memcpy(q[j], e.game[i], 16);
+            if (!al_unit(q[j])) {
+                ++g_al_invalid;
+                ok = false;
+                break;
+            }
+        }
+        if (!ok || !al_solve(live ? parent : r.parent[k], r.segment[k], q, lift, o)) {
+            if (ok)
+                ++g_al_skip;
+            else
+                ++g_hl_kn_part;
+            continue;
+        }
+        for (int j = 0; j < 3; ++j) {
+            const int i = k*3 + j;
+            memcpy(e.put[i], o[j], 16);
+            e.mask |= static_cast<uint8_t>(1u << i);
+        }
+        // Only commit a complete leg, after validation of all three rotations.
+        for (int j = 0; j < 3; ++j)
+            memcpy(p[j], o[j], 16);
+    }
+    if (!e.mask)
+        return;
+    ++g_hl_kn_put;
+    ++(role == 1 ? g_al_out : g_al_state);
+    {
+        HlLock lk;
+        if (r.skel != B.skel.load() || r.map != B.map.load())
+            return;
+        hl_lf_set(B, e);
+    }
+}
+// lock NOT held. The input copy (the stored state back into the working frame): every leg bone still holding our turn
+// gets the game's own back. Like the lift, our legs never go into the frame the game moves the body from.
+void hl_legs_back(HlBody& B, uintptr_t to, uintptr_t from, uintptr_t map, size_t lim)
+{
+    HlBody::LegFr e{}, gone{};
+    gone.f = to;
+    {
+        HlLock lk;
+        const HlBody::LegFr* x = hl_lf_get(B, from);
+        if (x)
+            e = *x;  // snapshot before forgetting the destination, even for an in-place copy
+        hl_lf_set(B, gone);
+        if (to == from && g_knee_fix.load(std::memory_order_relaxed))
+            g_al_alias.fetch_add(1, std::memory_order_relaxed);
+        if (!x)
+            return;
+    }
+    int back = 0;
+    for (int i = 0; i < 6; ++i) {
+        if (!(e.mask & (1u << i)))
+            continue;
+        float* p = hl_frame_q(to, map, B.legb[i / 3][i % 3], lim);
+        if (p && memcmp(p, e.put[i], 16) == 0) {
+            memcpy(p, e.game[i], 16);
+            ++back;
+        }
+    }
+    if (back)
+        g_hl_kn_back.fetch_add(1, std::memory_order_relaxed);
+}
+// Pose routine, before the lift is worked out: when the skeleton was posed from a working frame that still holds
+// our turns (the frame of the last pass posed again), its legs hold them too and get the game's own back - the
+// straightening works from the game's pose, never from its own.
+int hl_legs_unwork(HlBody& B, uintptr_t frame, uintptr_t buf)
+{
+    HlBody::LegFr e{};
+    {
+        HlLock lk;
+        const HlBody::LegFr* x = hl_lf_get(B, frame);
+        if (!x)
+            return 0;
+        e = *x;
+    }
+    int back = 0;
+    for (int i = 0; i < 6; ++i) {
+        if (!(e.mask & (1u << i)))
+            continue;
+        float* l = reinterpret_cast<float*>(buf + static_cast<size_t>(B.leg[i / 3][i % 3]) * 48);
+        const float dot = l[0] * e.put[i][0] + l[1] * e.put[i][1] + l[2] * e.put[i][2] + l[3] * e.put[i][3];
+        const float nn = std::sqrt((l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3]) *
+                                   (e.put[i][0] * e.put[i][0] + e.put[i][1] * e.put[i][1] + e.put[i][2] * e.put[i][2] + e.put[i][3] * e.put[i][3]));
+        if (nn > 0.5f && std::fabs(dot) / nn > 0.99999f) {  // the pose routine may not copy bit for bit: the same rotation, either sign
+            memcpy(l, e.game[i], 16);
+            ++back;
+        }
+    }
+    if (back)
+        g_hl_kn_unw.fetch_add(1, std::memory_order_relaxed);
+    return back;
+}
 // Called after the game's pose job: tells which character's jobs are the played character's.
 void hl_posejob(uintptr_t job)
 {
@@ -367,8 +662,23 @@ void hl_posejob(uintptr_t job)
     if (!pb)
         return;
     HlBody& B = *pb;
-    g_hl_map.store(*reinterpret_cast<const uintptr_t*>(job + 0x38), std::memory_order_relaxed);
-    g_hl_owner.store(*reinterpret_cast<const uintptr_t*>(job + 0x40), std::memory_order_relaxed);
+    const uintptr_t map = *reinterpret_cast<const uintptr_t*>(job + 0x38);
+    const uintptr_t owner = *reinterpret_cast<const uintptr_t*>(job + 0x40);
+    const uintptr_t f = *reinterpret_cast<const uintptr_t*>(job + 0x28);
+    if (g_knee_fix.load()) {
+        HlLock lk;
+        if (B.skel.load() != skel)
+            return;
+        if (B.staged.skel == skel && B.staged.frame == f && B.staged.map == map) {
+            B.rig = B.staged;
+            B.rig_owner = owner;
+        } else if (B.rig.map != map || B.rig_owner != owner)
+            B.rig_owner = 0;
+        B.staged.gen = 0;
+        B.staged.frame = 0;
+    }
+    g_hl_map.store(map, std::memory_order_relaxed);
+    g_hl_owner.store(owner, std::memory_order_release);
     hl_ev(1, 0, 0, 0, *reinterpret_cast<const uintptr_t*>(job + 0x28), skel, 0, 0);
 }
 // Called after the game's motion tree job (trace only).
@@ -408,7 +718,7 @@ void hl_copyjob(uintptr_t job)
     if (!zt || !zf || lim < 16)
         return;
     g_hl_cp_seen.fetch_add(1, std::memory_order_relaxed);
-    const float lift = g_hl_now.load(std::memory_order_relaxed);
+    float lift = g_hl_now.load(std::memory_order_relaxed);
     const float vt = *zt, vf = *zf;  // read (and so proven readable) before the lock is taken
     *zt = vt;
     const uint8_t fl = *reinterpret_cast<const uint8_t*>(job + 0x48);
@@ -419,6 +729,8 @@ void hl_copyjob(uintptr_t job)
         g_hl_state.store(from, std::memory_order_relaxed);
     } else if (to == g_hl_state.load(std::memory_order_relaxed))
         role = 2;
+    if (role == 3)  // Restore any previous turns even when the option has just been disabled.
+        hl_legs_back(B, to, from, map, lim);
     if (role == 3 && mode < 3) {  // the input never carries a lift: when the stored state still holds ours, it comes out
         float had = 0;
         if (memcmp(&vt, &vf, 4) == 0) {
@@ -435,6 +747,22 @@ void hl_copyjob(uintptr_t job)
     if (role > mode || (!hl_is_work(B, from) && role != 3)) {
         hl_ev(2, static_cast<uint8_t>(4 + role), fl, static_cast<uint32_t>(lim), to, from, vt, vf);
         return;
+    }
+    if (role != 3 && g_knee_fix.load()) {
+        HlBody::Rig rig;
+        float had = 0;
+        {
+            HlLock lk;
+            rig = B.rig;
+            if (B.rig_owner != owner || rig.skel != B.skel.load() || rig.map != map || !rig.gen) {
+                ++g_al_skip;
+                return;
+            }
+            if (!memcmp(&vt, &vf, 4))
+                had = hl_fr_get(B, from, vf);
+        }
+        lift = rig.lift;
+        al_put(B, to, from, lim, role, rig, had > 0 ? had : std::isfinite(vt) ? lift : 0.f);
     }
     HlLock lk;
     const float had = memcmp(&vt, &vf, 4) == 0 ? hl_fr_get(B, from, vf) : 0.f;
@@ -527,6 +855,8 @@ void hl_pose(uintptr_t skel)
         upd(skel);
         g_hl_pre.fetch_add(1, std::memory_order_relaxed);
     }
+    if (fz && hl_legs_unwork(B, frame, buf))  // legs posed from our own turns get the game's back first
+        upd(skel);
     g_hl_base[0] = d[4], g_hl_base[1] = d[5], g_hl_base[2] = d[6];
     // before: where the feet are (they stay there) and how high the hips stand over the lower foot
     float F[2][3], Qf[2][4], T0[2][3];
@@ -604,6 +934,12 @@ void hl_pose(uintptr_t skel)
     g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
     B.geo[9].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
     if (!std::isfinite(lift) || lift < 0.002f || lift > 0.5f) {
+        if (fz && g_knee_fix.load()) {
+            HlLock lk;
+            B.staged = {};
+            B.staged.skel = skel, B.staged.map = fmap, B.staged.frame = frame;
+            B.staged.gen = ++B.generation;
+        }
         g_hl_seen = false;
         return;
     }
@@ -627,6 +963,12 @@ void hl_pose(uintptr_t skel)
     g_hl_seen = true;
     upd(skel);
     int err[2] = {};
+    const bool al = fz && g_knee_fix.load();
+    HlBody::Rig rig;
+    if (al) {
+        rig.skel = skel, rig.map = fmap, rig.frame = frame, rig.lift = lift, rig.pelvis = B.pelvis;
+        memcpy(rig.bone, B.legb, sizeof rig.bone);
+    }
     for (int k = 0; k < 2; ++k) {
         const int st = g_hl_leg[k][0], sc = g_hl_leg[k][1], sf = g_hl_leg[k][2];
         float T[3], K[3], E[3], Qt[4], Qc[4];
@@ -684,8 +1026,47 @@ void hl_pose(uintptr_t skel)
         hl_qmul(inv, Qf[k], of);
         if (!std::isfinite(oc[0] + oc[1] + oc[2] + oc[3] + of[0] + of[1] + of[2] + of[3]))
             continue;
+        {  // knee fix: the turn each bone gets (the game's local is still in the skeleton here)
+            const float* was[3] = {lt, lc, lf};
+            const float* fresh[3] = {o, oc, of};
+            float t3[3][4];
+            bool fine = true;
+            for (int j = 0; j < 3; ++j) {
+                const float inv_was[4] = {-was[j][0], -was[j][1], -was[j][2], was[j][3]};
+                hl_qmul(fresh[j], inv_was, t3[j]);
+                const float nn = std::sqrt(t3[j][0] * t3[j][0] + t3[j][1] * t3[j][1] + t3[j][2] * t3[j][2] + t3[j][3] * t3[j][3]);
+                if (!std::isfinite(nn) || nn < 0.5f) {
+                    fine = false;
+                    break;
+                }
+                for (float& c : t3[j])
+                    c /= nn;
+                if (t3[j][3] < 0)  // the short way round: an identity turn reads w = 1
+                    for (float& c : t3[j])
+                        c = -c;
+            }
+            if (fine) {
+                if (al && hl_q_unit(Qt) && hl_q_unit(Qc)) {
+                    float it[4], ic[4];
+                    al_inverse(Qt, it);
+                    al_inverse(Qc, ic);
+                    st_qrot(it, a, rig.segment[k][0]);
+                    st_qrot(ic, b, rig.segment[k][1]);
+                    memcpy(rig.parent[k], qp, 16);
+                    if (al_unit(rig.parent[k]))
+                        rig.mask |= 1u << k;
+                }
+            }
+        }
         memcpy(lt, o, 16), memcpy(lc, oc, 16), memcpy(lf, of, 16);
         err[k] = 1;
+    }
+    if (al) {
+        HlLock lk;
+        if (B.skel.load() == skel && B.off.load() > 0) {
+            rig.gen = ++B.generation;
+            B.staged = rig;  // published with the owner by the matching pose job
+        }
     }
     upd(skel);
     for (int k = 0; k < 2; ++k) {
@@ -840,6 +1221,10 @@ std::string hl_set(float off, int body = 0, uintptr_t of = 0)
     HlBody& B = g_hlb[std::clamp(body, 0, HL_N - 1)];
     if (off == 0) {
         g_hl_off.store(0);
+        HlLock lk;
+        B.rig_owner = 0;
+        B.rig = {};
+        B.staged = {};
         return "hip lift off";
     }
     StSkel s;
@@ -860,6 +1245,10 @@ std::string hl_set(float off, int body = 0, uintptr_t of = 0)
         for (int j = 0; j < 3; ++j)
             if ((leg[k][j] = slot_of(names[k][j])) < 0)
                 return std::string("no bone ") + names[k][j];
+    int legb[2][3];  // knee fix: the same bones by bone number (found above, so below the count)
+    for (int k = 0; k < 2; ++k)
+        for (int j = 0; j < 3; ++j)
+            legb[k][j] = un_bone_idx(s.obj, st_bone_id(names[k][j]));
     if (slot < 0)
         return "no root bone on this body";
     if (g_hl_skel.load() != s.obj || g_hl_slot.load() != slot) {
@@ -870,6 +1259,24 @@ std::string hl_set(float off, int body = 0, uintptr_t of = 0)
         g_hl_work_n.store(0);
         g_hl_seen = false;
         memcpy(g_hl_leg, leg, sizeof leg);
+        memcpy(B.legb, legb, sizeof legb);
+        const auto parent_of = [&](int b) { return b >= 0 && b < int(s.count) ? fs_parent(s, b) : -1; };
+        const int pelvis = parent_of(legb[0][0]);
+        B.pelvis = pelvis > 0 && parent_of(legb[1][0]) == pelvis && parent_of(pelvis) == 0 ? pelvis : -1;
+        {
+            HlLock lk;
+            B.rig = {};
+            B.staged = {};
+            B.rig_owner = 0;
+            if (g_knee_fix.load()) {  // no old body's smoothed lift or frame notes on a new skeleton
+                B.now.store(0);
+                B.last_qpc.store(0);
+                for (auto& x : B.fr)
+                    x = {};
+            }
+            for (auto& x : B.lf)
+                x.f = 0;
+        }
         g_hl_slot.store(slot);
         g_hl_skel.store(s.obj, std::memory_order_release);
     }
@@ -989,6 +1396,13 @@ void hl_tick()
         }
     }
     static double next = 0;
+    // GUESS: the F5 subject changes between checks. Do not leave the new
+    // skeleton at stock height until the next 1 s size check.
+    static uintptr_t subject = 0;
+    const uintptr_t current = g_subj.on && g_subj.tick ? g_subj.ptr : 0;
+    if (g_knee_fix.load() && subject != current)
+        next = 0;
+    subject = current;
     if (g_now < next)
         return;
     next = g_now + 1.0;
@@ -1154,120 +1568,4 @@ int jg_find(const std::string& key)
         if (key == JG_CTLS[c].key)
             return c;
     return -1;
-}
-// "jiggle <key> <value>", "jiggle kick", "jiggle bones <breast|butt> <left bone> <right bone>", "jiggle off"
-bool jg_cmd(const std::string& op)
-{
-    if (op.rfind("hip ", 0) == 0) {  // test: hip <share of the hip height, 0..0.3> | hip auto | hip show
-        const std::string v = op.substr(4);
-        if (v.rfind("frame ", 0) == 0)
-            g_hl_frame.store(atoi(v.c_str() + 6) != 0);
-        else if (v.rfind("copy ", 0) == 0)
-            g_hl_copy.store(std::clamp(atoi(v.c_str() + 5), 0, 3));
-        else if (v.rfind("rate ", 0) == 0)
-            g_hl_rate.store(std::clamp(static_cast<float>(atof(v.c_str() + 5)), 0.f, 100.f) / 1000.f);
-        else if (v == "trace") {
-            memset(g_hl_ev, 0, sizeof g_hl_ev);
-            g_hl_ev_dump = g_now + 0.5;
-            g_hl_ev_n.store(0);
-            return true;
-        }
-        else if (v == "auto")
-            g_hl_manual = -1;
-        else if (v == "geo") {  // every raised body's leg geometry, and where the ground is under it
-            int said = 0;
-            for (int i = 0; i < HL_N; ++i) {
-                HlBody& b = g_hlb[i];
-                const uintptr_t pp = i ? b.ped : player_ptr();
-                if (!pp || (i && b.off.load() <= 0))
-                    continue;
-                const vise::NativeHandle hh = i ? b.h : player_ped();
-                vise::Vec3 at{};
-                alignas(16) float gz = 0;
-                alignas(16) float nrm[4] = {};
-                bool have = false;
-                int veh = -1;
-                if (hh.valid() && exists(hh)) {
-                    at = coords_of(hh);
-                    veh = hl_in_vehicle(hh);
-                    vise::NativeCall nc{};
-                    nc.push_vec3(vise::Vec3{at.x, at.y, at.z + 0.5f});
-                    nc.push_u64(reinterpret_cast<uint64_t>(&gz));
-                    nc.push_u64(reinterpret_cast<uint64_t>(nrm));
-                    have = call(0x9CE61954D5D63565ULL, nc) && nc.return_bool() && std::isfinite(gz);  // GET_GROUND_Z_AND_NORMAL
-                }
-                float m[16] = {};
-                const bool hm = safe_read(pp + 0x40, m, sizeof m);
-                std::string bones;
-                StSkel sk;
-                if (site_ok(S_BONE_ID_TO_IDX) && st_open(pp, sk))
-                    for (const char* nm : {"skel_root", "skel_l_thigh", "skel_r_thigh", "skel_l_calf", "skel_l_foot", "skel_r_foot", "skel_l_toe0", "skel_r_toe0", "skel_l_hand", "skel_r_hand",
-                                           "skel_head"}) {
-                        const int bi = un_bone_idx(sk.obj, st_bone_id(nm));
-                        int16_t sl = -1;
-                        char t[96];
-                        float g[12] = {};
-                        if (bi < 0 || bi >= static_cast<int>(sk.count) || !rd(sk.slot_tab() + size_t(bi) * 2, sl) || sl < 0 || sl >= sk.n || !safe_read(sk.global(sl), g, sizeof g))
-                            snprintf(t, sizeof t, " %s none;", nm + 5);
-                        else
-                            snprintf(t, sizeof t, " %s %.3f;", nm + 5, g[6]);
-                        bones += t;
-                    }
-                ++said;
-                logf("hip geo: body %d share %.3f own %.3f size %.4f, in a vehicle %d (flag %d); hips over the lower ankle %d mm, reach allows %d, legs %d, lift wanted %d, given %d (now %.0f), "
-                     "standing %d/1000, straightest leg %d/1000; root z %d, ankle z %d, thigh z %d; passes %u, with a lift %u; body at z %.3f, ground %s %.3f (origin %.3f over it); now z:%s",
-                     i, b.off.load(), i ? b.own : 0.f, hm ? 1.f + m[7] : -9.f, veh, b.seat.load(), b.geo[0].load(), b.geo[1].load(), b.geo[2].load(), b.geo[3].load(), b.geo[9].load(),
-                     b.now.load() * 1000, b.geo[8].load(), b.geo[7].load(), b.geo[4].load(), b.geo[5].load(), b.geo[6].load(), b.passes.load(), b.lifted.load(), at.z,
-                     have ? "at" : "not found", gz, have ? at.z - gz : 0.f, bones.c_str());
-            }
-            if (!said)
-                logf("hip geo: no body to show");
-            return true;
-        }
-        else if (v != "show")
-            g_hl_manual = std::clamp(static_cast<float>(atof(v.c_str())), 0.f, HL_MAX);
-        logf("hip: %s, share now %.3f; last pass: lift %d mm, hips rose %d mm, feet off by %d / %d mm, standing %d/1000 (%u pose passes); frame %s: written %u, no frame %u, frame differs %u, came raised %u; copies %s: seen %u, raised %u, already raised %u, taken out of the input %u; largest lift change per pass %.2f mm", g_hl_manual < 0 ? "automatic" : "by hand",
-             g_hlb[0].off.load(), g_hl_dbg[0].load(), g_hl_dbg[1].load(), g_hl_dbg[2].load(), g_hl_dbg[3].load(), g_hl_up.load(), g_hl_hits.load(),
-             g_hl_frame.load() ? "on" : "off", g_hl_fr_put.load(), g_hl_fr_miss.load(), g_hl_fr_diff.load(), g_hl_pre.load(),
-             g_hl_copy.load() == 0 ? "off" : g_hl_copy.load() == 1 ? "output" : g_hl_copy.load() == 2 ? "output+state" : "all", g_hl_cp_seen.load(), g_hl_cp_put.load(), g_hl_cp_inh.load(), g_hl_cp_leak.load(), g_hl_step.exchange(0) / 100.f);
-        return true;
-    }
-    std::vector<std::string> w;
-    for (size_t i = 0; i < op.size();) {
-        const size_t j = op.find(' ', i);
-        if (j != i)
-            w.push_back(op.substr(i, j == std::string::npos ? j : j - i));
-        if (j == std::string::npos)
-            break;
-        i = j + 1;
-    }
-    if (w.empty() || w[0] != "jiggle")
-        return false;
-    if (w.size() == 2 && (isdigit(static_cast<unsigned char>(w[1][0])) || w[1][0] == '.'))
-        return false;  // "jiggle <amount>": the soft-tissue amount (another handler) - this handler swallowed it before 12-11
-    if (w.size() >= 2 && w[1] == "kick") {
-        g_jg_kick.store(1);
-        g_jg_peak.store(0);
-        g_jg_proof_at = g_now + 3.0;
-        g_jg_proof_hits = g_jg_hits.load();
-        logf("jiggle: a push upwards on every spring");
-        return true;
-    }
-    if (w.size() >= 5 && w[1] == "bones") {
-        const int g = w[2] == "butt" ? 1 : 0;
-        g_jg_bone[g][0] = w[3], g_jg_bone[g][1] = w[4];
-        logf("jiggle: %s bones are now '%s' and '%s'", g ? "butt" : "breast", w[3].c_str(), w[4].c_str());
-    } else if (w.size() >= 2 && w[1] == "off") {
-        g_jg_v[0] = g_jg_v[1] = 0;
-    } else if (w.size() >= 3) {
-        const int c = jg_find(w[1]);
-        if (c < 0) {
-            logf("jiggle: no setting '%s'", w[1].c_str());
-            return true;
-        }
-        g_jg_v[c] = std::clamp(static_cast<float>(atof(w[2].c_str())), JG_CTLS[c].lo, JG_CTLS[c].hi);
-        logf("jiggle: %s = %.2f", JG_CTLS[c].label, g_jg_v[c]);
-    }
-    g_jg_dirty = true;
-    return true;
 }

@@ -185,7 +185,7 @@ struct SuAnim {
     std::string load_who, load_how;
     uint32_t load_key = 0;  // ui2: the portrait of the one coming in
 } g_sua;
-bool g_su_still = false;  // a picture for a file ("panel snap"): everything drawn where it ends up, nothing on its way
+bool g_su_still = false;
 int su_scroll_now() { return static_cast<int>(std::lround(g_sua.scroll - g_sua.rise)); }
 bool cc_sbar(const CcLay& L, int& bh, int& by)
 {

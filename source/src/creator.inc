@@ -752,9 +752,7 @@ struct CgPub {
     const char* vname[CG_MAX] = {};
     uint32_t ver = 0;
 };
-std::atomic<int> g_su_snap{0};
-std::atomic<bool> g_su_snap_raw{false};  // "panel rawsnap": the next picture as the screen has it (a page's fade frame included)
-std::atomic<HWND> g_cc_wnd{nullptr};  // the panel's window ("panel click x y" posts the mouse to it: tests without the game in front)  // "panel snap [n]": the panel thread writes the panel as modmee_ui_snap<n>.png
+std::atomic<HWND> g_cc_wnd{nullptr};  // window used to order the editor cover
 bool g_cg_on = CC_GRAB != 0;  // game thread; on from the start (the header button switches it off)
 struct CcUi {
     HANDLE th = nullptr;
@@ -1145,18 +1143,6 @@ LRESULT CALLBACK cc_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         return m == WM_ERASEBKGND ? 1 : m == WM_MOUSEACTIVATE ? MA_NOACTIVATE : DefWindowProcW(h, m, wp, lp);
     CcWin& w = g_ccw;
     switch (m) {
-    case WM_APP + 8: {  // "panel wheel x y notches": the wheel at the panel's own pixels (tests)
-        POINT pt{static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))};
-        ClientToScreen(h, &pt);
-        return cc_wndproc(h, WM_MOUSEWHEEL, MAKEWPARAM(0, static_cast<short>(static_cast<int>(wp) * 120)), MAKELPARAM(pt.x, pt.y));
-    }
-    case WM_APP + 7:  // "panel click|hover|rclick x y": the mouse as the panel's own pixels (tests)
-        cc_wndproc(h, WM_MOUSEMOVE, 0, lp);
-        if (wp == 1)
-            cc_wndproc(h, WM_LBUTTONDOWN, MK_LBUTTON, lp), cc_wndproc(h, WM_LBUTTONUP, 0, lp);
-        else if (wp == 2)
-            cc_wndproc(h, WM_RBUTTONDOWN, MK_RBUTTON, lp);
-        return 0;
     case WM_SETCURSOR:
         SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)));
         return TRUE;
@@ -1487,40 +1473,6 @@ DWORD WINAPI cc_ui_thread(void*)
             EnumWindows(&cc_enum, reinterpret_cast<LPARAM>(&best));
             game = best.first;
         }
-        if (const int sn = g_su_snap.exchange(0); sn && game) {  // "panel snap": the panel as a picture, also with the game in the background
-            RECT gr{};
-            POINT go{0, 0};
-            GetClientRect(game, &gr);
-            ClientToScreen(game, &go);
-            if (gr.right >= 900 && gr.bottom >= 500) {
-                g_ccw.W = gr.right, g_ccw.H = gr.bottom;
-                g_ccw.s = std::clamp(gr.bottom / 1080.f, 0.75f, 2.5f);
-                wchar_t nm[64];
-                swprintf(nm, 64, L"modmee_ui_snap%d.png", sn > 1 ? sn : 0);
-                LARGE_INTEGER f0{}, t0{}, t1{}, t2{};
-                QueryPerformanceFrequency(&f0);
-                QueryPerformanceCounter(&t0);
-                g_su_still = !g_su_snap_raw.exchange(false);  // (the file shows the page as it settles, not a frame of its fade)
-                bool ok = v.open && su_render(v, g_ccw, gr.right, gr.bottom);
-                g_su_still = false;
-                QueryPerformanceCounter(&t1);
-                if (ok && shown)
-                    su_present(wnd, go.x, go.y);
-                QueryPerformanceCounter(&t2);
-                ok = ok && su_save_png((g_dir / nm).wstring());
-                const double ms_draw = (t1.QuadPart - t0.QuadPart) * 1000.0 / f0.QuadPart, ms_put = (t2.QuadPart - t1.QuadPart) * 1000.0 / f0.QuadPart;
-                logf("panel snap %d: %s (%dx%d, drawn in %.1f ms, put on the window in %.1f ms)", sn, ok ? "written" : v.open ? "could not be drawn" : "the editor is closed",
-                     static_cast<int>(gr.right), static_cast<int>(gr.bottom), ms_draw, ms_put);
-                if (ok) {  // where the buttons were drawn (kind,index:x0,y0,x1,y1): for "panel click" tests
-                    std::string b;
-                    for (const auto& x : g_suh.boxes)
-                        b += std::to_string(x.kind) + "," + std::to_string(x.i) + ":" + std::to_string(static_cast<int>(x.x0)) + "," + std::to_string(static_cast<int>(x.y0)) + "," +
-                             std::to_string(static_cast<int>(x.x1)) + "," + std::to_string(static_cast<int>(x.y1)) + " ";
-                    const CcLay L = su_lay();
-                    logf("panel boxes: list %d..%d x %d..%d scroll %d | %s", L.top, L.bot, L.list_x0, L.list_x1, g_ccw.scroll, b.c_str());
-                }
-            }
-        }
         const HWND fg = GetForegroundWindow();
         const bool want = v.open && game && (fg == game || fg == wnd);
         if (!want && g_ty_hook) {
@@ -1711,6 +1663,7 @@ enum CcAct {
     A_HC, A_HC_ON, A_HC_TIP,  // any colour for hair and beard (haircol.inc): a slider (arg: target * 16 + which), the two switches (arg: target)
     A_MARKS,  // #6 freckles and moles of a person's look (the Body page; arg: 0 face, 1 upper body, 2 legs): chip 0 as the look has them, 1 off
     A_ORIGINAL,  // "Back to the original Lucia / Jason" (orig.inc, issue #14)
+    A_REPAIR_BODY,
     A_LOOK_CLOTHES,  // the look page's "Their clothes too" switch (lc_*, 12-11)
     A_WD_DEFAULT,  // ui2: a category's Default card - Lucia's / Jason's default outfit's pieces of that kind, a person's own (cat_reset.inc)
     A_DEFAULTS,  // "Return to Defaults": the first row of every category page - only that category goes back (cc_defaults)
@@ -1732,7 +1685,6 @@ struct CcKey {
     double since = 0, next = 0;
     bool fresh = false;  // this tick's hit was a new press, not a repeat
 };
-// shop-ui test seam ("panel key NAME [s]" / "panel pad NAME [s]", private build): a key or pad button held for a while
 // as if pressed, and the game counted as the window in front meanwhile, so the keyboard and pad paths can be driven
 // while the game runs in the background. Nothing sets it in the public build (no command reader there).
 struct HcKeys {  // the colour wheel moved by the arrow keys: the last move (the let-go step runs 0.8 s after it)
@@ -2119,7 +2071,7 @@ void cg_pair_range(uint32_t m, uint32_t l, float& lo, float& hi)
     lo = std::min(hl ? -(CC_MAX_CTL - bl) : CC_MIN_CTL - bm, 0.f);
     hi = std::max(CC_MAX_CTL - bm, 0.f);
 }
-void cg_pair_add(uint32_t m, uint32_t l, float d, bool reset)
+void cg_pair_add(uint32_t m, uint32_t l, float d, bool reset, bool direct = true)
 {
     if (!cg_has(m))
         return;
@@ -2128,13 +2080,13 @@ void cg_pair_add(uint32_t m, uint32_t l, float d, bool reset)
     float lo = 0, hi = 0;
     cg_pair_range(m, l, lo, hi);
     const float s = reset ? 0.f : std::clamp(cg_pair(m, l) + d, lo, hi);
-    auto put = [](uint32_t id, float v, float base) {
+    auto put = [direct](uint32_t id, float v, float base) {
         if (std::fabs(v - base) < 1e-4f) {
             if (!g_cc_over.erase(id))
                 return;
         } else
             g_cc_over[id] = std::clamp(v, CC_MIN_CTL, CC_MAX_CTL);
-        g_cc_retry.insert(id);
+        cc_retry_slider(id, direct);
     };
     put(m, bm + (hl ? std::max(s, 0.f) : s), bm);
     if (hl)
@@ -2311,6 +2263,12 @@ CcSnap cc_snap_base()  // nothing changed: the base look
 }
 void cc_snap_put(const CcSnap& s, bool save)
 {
+    if (save && g_cfg.f5_session_yield) {  // reset / undo / redo, never temporary Compare
+        if (auto* controls = f5_controls(sk_model_of(player_ptr())))
+            for (const auto& [id, value] : g_cc_over)
+                if (!s.over.count(id))
+                    controls->manual.erase(id);
+    }
     g_cc_over = s.over;
     g_cc_size = s.size;
     g_cc_skin = s.skin;
@@ -2860,6 +2818,8 @@ void cc_slot_load(int n)
     cc_mark(-1);
     std::string look;
     cc_load_from(cc_slot_file(n), &look);
+    if (auto* controls = f5_controls(sk_model_of(player_ptr())))
+        controls->manual.clear();  // choosing a different slot ends the old manual overrides
     g_cc_retry_all = true;
     cc_touch();
     g_cc_note = "Character " + std::to_string(n) + " is on.";
@@ -2942,12 +2902,12 @@ struct CvShared {
     std::atomic<float> head{0}, pitch{0};    // radians: where the camera sits around it, how high
     std::atomic<float> dist{2.f}, fov{32.f}, side{0}, farc{0}, nearc{0.05f};
     std::atomic<uint32_t> frames{0};
-    std::atomic<float> ease{0.30f};  // "panel ease <0..1>": how fast the picture follows a turn (1: at once)
-    std::atomic<int> dof{1};          // "panel dof 0|1": the view keeps its own focus, on the character (1), or the game camera's (0)
-    std::atomic<float> fnum{3.5f};    // "panel fnum <x>": its lens (the game's cameras use 2 and 3.5)
+    std::atomic<float> ease{0.30f};
+    std::atomic<int> dof{1};
+    std::atomic<float> fnum{3.5f};
     std::atomic<uint32_t> flips{0};   // times the game's camera changed its focus settings under the view
-    float seen[0x2c] = {};  // the game's own frame, as it was before ours went over it (for "panel frame")
-    struct Dbg {  // "panel camdbg": the last pictures the hook wrote, per frame address (two hooks write)
+    float seen[0x2c] = {};
+    struct Dbg {
         std::atomic<uintptr_t> f{0};
         std::atomic<uint32_t> origin{0}, n{0};
         std::atomic<float> x{0}, y{0}, z{0}, gx{0}, gy{0}, gz{0};  // ours (as written) and the game's own position (as found)
@@ -2963,10 +2923,13 @@ const Site S_DRAW_LIGHT{0x03C07A90, {0x56, 0x57, 0x48, 0x83, 0xec, 0x48, 0x83, 0
 const Site S_DRAW_LIGHT_FN{0x03C34B80, {0x48, 0x83, 0xec, 0x48, 0xc5, 0xf8, 0x28, 0x11, 0xc5, 0xfa, 0x10, 0x44, 0x24, 0x70, 0xc5, 0xfa}};  // its routine
 constexpr uint32_t CVL_LOCK_RVA = 0x0AAD44E0;  // the lock the handler takes (lea rdi at +0xf), checked against the code
 struct CvLamps {
-    std::atomic<int> on{1};              // "panel hooklamp 0|1"
+    std::atomic<int> on{1};
     std::atomic<float> key{0.f};         // the key lamp's intensity for the hook (0: none from the hook)
     std::atomic<uintptr_t> fn{0}, lock{0};  // the light routine and its lock, once checked (fn 0 again after a fault)
     std::atomic<uint32_t> lit{0}, other_thread{0}, faults{0};
+    std::atomic<int> title_slot{-1};  // -2 legacy, -1 unknown, otherwise the script-verified process TLS index
+    std::atomic<uint32_t> lazy{0}, missing{0}, unready{0};
+    std::atomic<bool> lazy_ok{false};
 } g_cvl;
 // ui2 B2 (thumbs.inc tb_cam_over): while the camera is on the picture rack, each copy gets its own key and fill lamp
 // (n copies at x/y/z: the middle of what is photographed), range and strength from g_tbt.lamp_range / lamp_k
@@ -2975,12 +2938,33 @@ struct CvRack {
     std::atomic<float> x[8], y[8], z[8];
     std::atomic<float> range{2.f}, k{1.f};
 } g_cvr;
-bool cvl_game_thread()  // a thread of the game's own: its thread slot is set (the game's lock needs one)
+// F5CLEAN GUESS L1. At 16:23:22..27 local 25/179 camera callbacks skipped their lights.
+// The game reads its own thread block at the title index.
+// A load in this DLL has no such redirection. array[0]+1454 was unrelated runner memory.
+// The script tick publishes the index only. The callback must read its OWN thread's block.
+// 1.0.2.1 lock enter 4B61 reads the cached thread ID. -1 means lazy GetCurrentThreadId
+// (4BF3 -> 10D65A0), not a missing thread. Only accept that case with initialized title
+// TLS and the matching native path. The lock itself initializes the ID, we never write TLS.
+const Site S_CVL_TID{0x4B5E, {0x48,0x8b,0x00,0x8b,0xb8,0x54,0x14,0x00,0x00,0x83,0xff,0xff,0x0f,0x84,0x83,0x00,0x00,0x00}};
+const Site S_CVL_LAZY{0x4BF3, {0x4c,0x8d,0xb0,0x54,0x14,0x00,0x00,0xe8,0xa1,0x19,0x0d,0x01,0x89,0xc7,0x41,0x89,0x06,0xe9,0x67,0xff,0xff,0xff}};
+bool cvl_game_thread()
 {
-    const uintptr_t tls = __readgsqword(0x58);
-    uintptr_t blk = 0;
+    const int slot = g_cvl.title_slot.load(std::memory_order_acquire);
+    const uintptr_t blk = tls_block(slot == -2 ? 0 : slot);
     int32_t idx = -1;
-    return tls && safe_read(tls, &blk, 8) && blk && safe_read(blk + 0x1454, &idx, 4) && idx != -1;
+    if (!blk || !rd(blk + 0x1454, idx)) {
+        ++g_cvl.missing;
+        return false;
+    }
+    if (idx != -1)
+        return true;
+    uint8_t init = 0;
+    if (slot >= 0 && g_cvl.lazy_ok.load() && rd(blk + 8, init) && init) {
+        ++g_cvl.lazy;
+        return true;
+    }
+    ++g_cvl.unready;
+    return false;
 }
 // One lamp. A plain function: the fault guard allows no C++ objects here.
 bool cvl_draw(uintptr_t fn, uintptr_t lock, uintptr_t enter, uintptr_t leave, float x, float y, float z, int r, int g, int b, float range, float inten)
@@ -3039,7 +3023,7 @@ void cv_frame_cb(uintptr_t F)
         m[4 + i] = f[i];
         m[8 + i] = u[i];
     }
-    {  // (for "panel camdbg")
+    {
         const int k = g_cv.dbg[0].f.load() == F || g_cv.dbg[0].f.load() == 0 ? 0 : 1;
         auto& D = g_cv.dbg[k];
         D.f.store(F), D.origin.store(w), D.n.fetch_add(1);
@@ -3279,13 +3263,13 @@ struct CcCam {
     float face = 0;               // where the character faced when the screen opened (radians, world)
     std::string why;              // why the editor view is not on
 } g_ccam;
-float g_ccam_far = 2.5f;   // how far behind the character the picture ends ("panel far <m>", 0: the game's own)
-float g_ccam_fov = 32.f;   // "panel fov <deg>"
-float g_ccam_light = 200.f;  // "panel light <x>": the editor lamp (0: off)
-bool g_cc_quiet = true;      // "panel quiet 0|1": nobody new comes into the world while the editor is open
-float g_ccam_settle = 0.02f;  // "panel settle <0..1>": how fast the camera follows the body (1: rides on the bones, as before)
-float g_ccam_facez = -0.04f;  // "panel facez <m>": the face view looks at the head bone + this (was +0.06: the face sat low)
-float g_ccam_near = 0.9f;  // "panel near <m>": the picture starts this far in front of the character (0: the game's own)
+float g_ccam_far = 2.5f;
+float g_ccam_fov = 32.f;
+float g_ccam_light = 200.f;
+bool g_cc_quiet = true;
+float g_ccam_settle = 0.02f;
+float g_ccam_facez = -0.04f;
+float g_ccam_near = 0.9f;
 bool g_ccam_behind = false;  // cc_auto_frame turned the view round for the Back page; a view button turns it to the front
 void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the front; 3 legs, 4 feet (the shop's lower framings)
 {
@@ -3312,7 +3296,6 @@ void cc_cam_zoom(float steps)
     g_ccam.dist = std::clamp(g_ccam.dist * std::pow(0.88f, steps), 0.3f, 6.f);
     g_ccam.view = -1;
 }
-// "panel show <0|1>": 1 = the editor view looks at the other main character where they stand. Nothing about them is changed.
 int g_ccam_show = 0;
 uintptr_t cc_show_ptr()
 {
@@ -3335,7 +3318,6 @@ uintptr_t cc_show_ptr()
     was = ped;
     return ptr = p;
 }
-// The editor's stand-in ("panel show 2 [metres up]"): a copy of the other main character that this mod makes and
 // owns. It stands still in its own spot, away from wherever the played character is, and is deleted when the screen closes.
 constexpr uint64_t CC_DOLL_JASON = 0xFBF1DAE41545B75Dull;  // his model as the game plays him: accepted for a copy
 // ---- A person in the world ("Person nearby"): the adult-checked person next to the played character is edited on a
@@ -4291,6 +4273,7 @@ WorldSelf& wself_of(uint32_t who)
                 }
             }
             fclose(f);
+            if (story_body::inspect(w.items).mixed(who)) w.items.clear();
         }
     }
     return w;
@@ -4373,7 +4356,7 @@ void wself_snapshot(uint32_t who, uintptr_t doll, vise::NativeHandle dh, bool to
     }
     if (dh.valid()) {
         auto it = capture(dh);
-        if (it.size() >= 10 && !(it.size() == w.items.size() && converged(it, w.items))) {
+        if (it.size() >= 10 && !story_body::inspect(it).mixed(who) && !(it.size() == w.items.size() && converged(it, w.items))) {
             w.items = std::move(it);
             ++w.gen;
         }
@@ -4515,14 +4498,13 @@ void wself_tick()
             if (!st)
                 continue;
             const auto cur = read_body(p);
+            const uint64_t body_model = g_cfg.f5_session_yield ? sk_model_of(p) : 0;
             int wrote = 0;
             for (const auto& [id, v] : w.ctl) {
                 const auto it = std::find_if(cur.begin(), cur.end(), [&](const auto& c) { return c.first == id; });
                 if (it == cur.end())
                     continue;
-                // the world copy's values are the edited body as a whole (look + sliders): the 40 cap stays for good,
-                // (now within 30 s), a control the game moves is let go at once
-                if (ctl_put(sn.hold, st, id, v, true, it->second, false, 40, 30.0, "world copy", p) > 0)
+                if (ctl_put(sn.hold, st, id, v, true, it->second, false, 40, 30.0, "world copy", p, body_model) > 0)
                     ++wrote;
             }
             if (w.size >= CC_MIN_SIZE) {  // the size set in the editor, as it stands on the editor's copy
@@ -4947,7 +4929,6 @@ void npc_world_tick()
         }
     }
 }
-// A person from the list of people read before ("panel person <part of the name>"): their saved record passed the adult
 // check when it was written and is checked again when loaded; nothing is taken from a record that fails.
 bool npc_pick_named(const std::string& part)
 {
@@ -5002,7 +4983,7 @@ bool npc_pick_index(int i)
     return true;
 }
 // "Person nearby": the person next to the played character goes into the editor, if they pass the adult check.
-float g_npc_reach = 12.f;  // "panel reach <m>": how far "Person nearby" looks
+float g_npc_reach = 12.f;
 uintptr_t g_doll_leaving = 0;  // the stand-in between the end of its edit and its deletion: never a person of the world
 bool g_wd_changed_in_subj = false;  // the wardrobe changed while the editor worked on the played character's copy
 double g_wd_keep_kick = 0;          // when the editor closed with a changed set: the played character gets it at once
@@ -5076,9 +5057,9 @@ bool npc_pick()
     return true;
 }
 int g_cc_vis_test = -1;
-// "panel hidecall <0|1>": 1 = the editor also calls 0x7CD027BC15860A21 on the played character when it hides and shows
 // him (as before); 0 = only SET_ENTITY_VISIBLE. That second call is not a visibility call (test 12-09 22:09: (0,0) left
 // him visible; the game's table names it _ENSURE_ENTITY_IS_HIGH_PRIORITY).
+bool g_story_editor_hide = false;  // the editor still owns a hide on the player
 int g_cc_hide_mode = 0;  // off since 12-09 22:33: hiding is SET_ENTITY_VISIBLE alone
 double g_show_until = -1;  // until then every show call goes onto the played character, ten times a second
 // Copies of ours the editor no longer holds (deleted but still in the world, or left by an earlier load of the mod).
@@ -5160,7 +5141,7 @@ bool cc_seen(vise::NativeHandle h)  // IS_ENTITY_VISIBLE
     nc.push_handle(h);
     return call(0x805BFB3500369134ULL, nc) && nc.return_bool();
 }
-bool g_ccam_doll_auto = true;  // "panel own <0|1>": the played character is edited on a stand-in in the editor's own place too
+bool g_ccam_doll_auto = true;
 constexpr uint64_t CC_DOLL_MODEL = 0x6B13B6B43F959856ull;  // the game's own copy of the player (its barber-shop copy); the player models themselves are refused
 struct CcDoll {
     enum St { Off, Ask, Wait, Setup, On, Gone } st = Off;
@@ -5354,11 +5335,68 @@ int cc_vis_untangle(const char* why, bool take = true)
 bool ch_hold();
 void ch_tick();
 void ch_left(const CcDoll& d, bool relook, bool gone);
+double g_unfz_at = -1;  // > 0: the check is due then
+int g_unfz_step = 0;
+// Act only on the SAME real player that stood there at the open, only when he was free (0) at the
+// open and reads frozen 1 now; FREEZE 0 only (no collision write: its prior state is not known). Anything else: log, no write.
+vise::NativeHandle g_unfz_h{};
+int g_unfz_open_fz = -1;  // his frozen bit at the open (-1 unread)
+static bool unfz_same(const vise::NativeHandle& a, const vise::NativeHandle& b) { return a.lo == b.lo && a.hi == b.hi; }
+void cc_unfreeze_mark_open()
+{
+    g_unfz_h = real_player_ped();
+    g_unfz_open_fz = exists(g_unfz_h) ? cc_q(0xA848BFF0F7C2B682ULL, g_unfz_h) : -1;
+    g_unfz_at = -1;
+    logf("close unfreeze: at the open the played one %llx:%llx frozen %d", static_cast<unsigned long long>(g_unfz_h.lo),
+         static_cast<unsigned long long>(g_unfz_h.hi), g_unfz_open_fz);
+}
+bool cc_unfreeze_now(const char* why)  // true = FREEZE 0 sent
+{
+    const vise::NativeHandle me = real_player_ped();
+    if (!exists(me) || !unfz_same(me, g_unfz_h)) {
+        logf("close unfreeze: %s - the played one is not the one from the open (%llx:%llx now) - nothing sent", why,
+             static_cast<unsigned long long>(me.lo), static_cast<unsigned long long>(me.hi));
+        return false;
+    }
+    const int fz = cc_q(0xA848BFF0F7C2B682ULL, me);
+    if (fz != 1 || g_unfz_open_fz != 0) {
+        logf("close unfreeze: %s - frozen %d now, %d at the open - nothing sent", why, fz, g_unfz_open_fz);
+        return false;
+    }
+    ent_call(nat::FREEZE_ENTITY_POSITION, me, 0);
+    logf("close unfreeze: %s - the played one was free at the open and is frozen now; FREEZE 0 sent (collision untouched)", why);
+    return true;
+}
+void cc_unfreeze_tick()
+{
+    if (g_unfz_at < 0 || g_now < g_unfz_at || g_cc.open) {
+        if (g_cc.open)
+            g_unfz_at = -1;
+        return;
+    }
+    const vise::NativeHandle me = real_player_ped();
+    if (!exists(me) || !unfz_same(me, g_unfz_h)) {
+        logf("close unfreeze: check after the close - the played one changed, retry dropped");
+        g_unfz_at = -1;
+        return;
+    }
+    const int fz = cc_q(0xA848BFF0F7C2B682ULL, me);
+    if (fz == 1 && g_unfz_step < 3) {
+        ++g_unfz_step;
+        if (cc_unfreeze_now("1 s after the close he is still frozen")) {
+            g_unfz_at = g_now + 1.0;
+            return;
+        }
+    }
+    logf("close unfreeze: check %.1f s after the close - frozen %d%s", 1.0 * g_unfz_step + 1.0, fz, fz == 1 ? " (STILL FROZEN - left as it is)" : " (free)");
+    g_unfz_at = -1;
+}
 void cc_doll_tick()
 {
     CcDoll& d = g_doll;
     static bool hid = false;
     ch_tick();
+    cc_unfreeze_tick();
     {  // the played character is not in the picture while the editor shows the copy in his place
         static double again = 0, need_until = 0, need_from = 0, ask_at = 0;
         if (g_show_until < 0)  // after a start: shown for certain (a load while he was hidden must not leave him so)
@@ -5466,7 +5504,7 @@ void cc_doll_tick()
                 call(0xE2618458F20896D4ULL, na);  // SET_ENTITY_ALPHA
             }
         }
-        hid = filed;
+        g_story_editor_hide = hid = filed;
         {  // Still unseen 3 s after the editor let him go (or after a start) with no hide of ours standing: the game's
            // list holds hides of scripts that no longer run the mod - taken back with the game's own routine, once.
             static double untangled = -1;
@@ -6156,7 +6194,6 @@ void pe_tick()
         s.size_on = false;
     }
 }
-// "panel vis <n>": one of the game's visibility calls on the played character, with the game's own answer before and
 // after (1 SET_ENTITY_VISIBLE on, 2 the two-flag call 1 0, 3 the two-flag call 1 1, 4 alpha reset, 5 SET_ENTITY_VISIBLE
 // off, 6 the two-flag call 0 0, 7 the two-flag call 0 1, 0 only asks).
 void cc_vis_test()
@@ -6341,8 +6378,8 @@ void cc_orphan_tick()
 }
 // The editor lamps, drawn every game tick (GRAPHICS::DRAW_LIGHT_WITH_RANGE lasts one frame); also in the ticks the rest
 // of the mod skips while the editor works on a stand-in.
-float g_ccam_doll_light = 8.f;  // "panel dlight <x>": the lamps on a stand-in, times this (no light from the world in its place)
-float g_ccam_doll_up = 0.f;     // "panel up <m>": how far above the played character the stand-in's place is
+float g_ccam_doll_light = 8.f;
+float g_ccam_doll_up = 0.f;
 // how the ticks fall on the pictures while the view is on (for the check every few seconds in cc_cam_tick)
 struct CvTicks {
     uint32_t cur = 0xffffffffu;
@@ -6370,7 +6407,7 @@ struct CvFrames {  // the pictures while the view is on (its hook counts them): 
     double at = 0;      // when the count last moved
     uint32_t frames = 0, lost = 0;
 } g_cvf;
-struct CvWhy {  // "panel diag": where the view's ticks stopped (counts since the view opened)
+struct CvWhy {
     uint32_t skel = 0, pelvis = 0, lamp_calls = 0, lamp_shut = 0, lamp_same = 0, lamp_lit = 0;
 } g_cvw;
 void cc_cam_lamp()
@@ -6426,6 +6463,7 @@ void cc_cam_lamp()
             else if (!why && !(safe_read(hd + 0x5d, &b1, 1) && b1 == 0xe9 && safe_read(hd + 0x5e, &rel, 4) && hd + 0x62 + rel == lv_at))
                 why = "the handler leaves its lock another way";
             if (!why) {
+                g_cvl.lazy_ok.store(site_ok(S_CVL_TID) && site_ok(S_CVL_LAZY));
                 g_cvl.lock.store(g_base + CVL_LOCK_RVA);
                 g_cvl.fn.store(fn_at);
                 logf("editor view: the lamps go in from the view's hook (the light handler's lock and routine as this build expects%s)",
@@ -6438,6 +6476,7 @@ void cc_cam_lamp()
             faults_said = f;
             logf("editor view: a lamp drawn in the view's hook faulted - the lamps are drawn in the ticks until the next start");
         }
+        g_cvl.title_slot.store(g_cfg.f5_lamp_tls ? g_tls_slot : -2, std::memory_order_release);
         g_cvl.key.store(g_cvl.on.load(std::memory_order_relaxed) ? lamp : 0.f, std::memory_order_relaxed);
     }
     // The picture: the lamps go into it once, whichever script's tick comes first in it (a second set in one picture
@@ -6614,6 +6653,8 @@ void cc_cam_tick()  // open: every tick the point the camera circles follows the
                  g_cv.flips.load(), g_cv.seen[29], g_cv.seen[28], idle ? "on" : "off",
                  g_cv.dof.load() ? "own," : "the game's,", g_cv.dist.load());
             lit0 = lit1, oth0 = oth1;
+            logf("F5CLEAN lamps: slot %d, lazy path checked %d; totals: lazy %u, missing %u, unready %u",
+                 g_cvl.title_slot.load(), g_cvl.lazy_ok.load(), g_cvl.lazy.load(), g_cvl.missing.load(), g_cvl.unready.load());
             // game4 12-11: what the ticks cost meanwhile (pictures no tick falls on: a tick too long, or none asked)
             if (g_tkp.ticks > 0 && g_tkp.since >= 0 && g_now - g_tkp.since < 6.5) {
                 int ord[40];
@@ -6907,7 +6948,7 @@ std::vector<std::string> su_chips_of(const CcRow& r)
 struct SuSet {
     std::string head, label, desc;
     int kind = 0;                    // 0 action, 1 on/off, 2 one of a group
-    std::vector<int> rows;           // the menu's rows (private build) or the look page's switches (look build: 0 look, 1 shop looks, 2 naked)
+    std::vector<int> rows;
     std::vector<std::string> chips;
 };
 std::vector<SuSet> su_settings()
@@ -7041,7 +7082,8 @@ void wself_follow_tick()
             if (!ol_clothing(i.h) && contains(g_ol.items, i.h) && !contains(g_ol.own, i.h))
                 theirs = false;
     } else
-        theirs = !g_was_enabled && !coll_valid(g_pending) && (contains(worn, g_lucia_face[0].h) || (g_cc_head && contains(worn, g_cc_head)));
+        theirs = !g_was_enabled && !coll_valid(g_pending);
+    theirs = theirs && story_body::own(who, story_body::inspect(worn));
     if (!theirs) {
         wait();
         return;
@@ -7272,10 +7314,10 @@ void su_surprise_part()
             float lo = 0, hi = 0;
             cg_pair_range(p->m, p->l, lo, hi);
             const float want = std::round((r < 0 ? -r * lo : r * hi) * 0.6f * 100.f) / 100.f;
-            cg_pair_add(p->m, p->l, want - cg_pair(p->m, p->l), false);
+            cg_pair_add(p->m, p->l, want - cg_pair(p->m, p->l), false, false);
         } else {
             g_cc_over[c->id] = std::clamp(std::round((cc_base_of(c->id) + r * 0.5f) * 100.f) / 100.f, CC_MIN_CTL, CC_MAX_CTL);
-            g_cc_retry.insert(c->id);
+            cc_retry_slider(c->id, false);
         }
         ++n;
     }
@@ -8073,7 +8115,7 @@ void cc_defaults(int arg)
     } else if (pg == P_BODY) {
         for (const auto& c : g_cc_ctls)
             if (c.group != CC_UNNAMED && g_cc_over.erase(c.id))
-                g_cc_retry.insert(c.id), ++n;
+                cc_retry_slider(c.id), ++n;
         n += (g_cc_size > 0 ? 1 : 0) + (g_cc_skin != 0 ? 1 : 0) + (g_cc_wet != 0 ? 1 : 0) + (g_cc_marks & 1) + ((g_cc_marks >> 1) & 1) + ((g_cc_marks >> 2) & 1);
         g_cc_size = 0, g_cc_skin = 0, g_cc_wet = 0;
         cc_marks_set(0, "the Body page reset");
@@ -8094,9 +8136,9 @@ void cc_defaults(int arg)
     } else {
         for (const CcCtl* c : cc_page_ctls()) {
             if (g_cc_over.erase(c->id))
-                g_cc_retry.insert(c->id), ++n;
+                cc_retry_slider(c->id), ++n;
             if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id && g_cc_over.erase(p->l))
-                g_cc_retry.insert(p->l), ++n;
+                cc_retry_slider(p->l), ++n;
         }
     }
     if (!n) {
@@ -8203,6 +8245,8 @@ void cc_build(CcView& v)
         } else if (!g_npc_browse) {
             if (g_cc_who == PERSCHAR_LUCIA || g_cc_who == PERSCHAR_JASON)  // issue #14
                 cc_row(v, 0, "Back to the original " + who, A_ORIGINAL, 0, orig_what(g_cc_who));
+            if ((g_cc_who == PERSCHAR_LUCIA || g_cc_who == PERSCHAR_JASON) && (!g_subj.on || g_subj.real_who == g_cc_who))
+                cc_row(v, 0, "Repair " + who + " body", A_REPAIR_BODY, 0, "Restore the played character's head, skin and body");
             cc_row(v, 0, "Reset everything to the base look", A_RESET_ALL, 0, "every slider; the look and clothes stay");
         }
         su_who_build(v);  // ui1: the Character page
@@ -8589,7 +8633,7 @@ void cc_build(CcView& v)
 }
 // shop logic: each category frames the character the way a shop does (face for hair and makeup, the upper body for
 // the chest and arms, the whole body for clothes and legs). The view buttons, the wheel and the stick still work after.
-bool g_su_autoframe = true;  // "panel autoframe 0|1"
+bool g_su_autoframe = true;
 void su_kind_pick(int i)  // shop-ui: the kinds strip (a click, an arrow, Left/Right on the list): kind i of the page
 {
     if (cc_is_wd(g_cc.page) && i >= 0)
@@ -8671,7 +8715,7 @@ void cc_auto_frame()
 // shop's rack does; Enter / A keeps it. Going off it (another row, another page or kind, closing, another character)
 // gives back everything as it was. Only kinds that hold one piece: tattoos, makeup and jewellery stack and keep their
 // own press-to-add, press-to-remove.
-bool g_su_preview = true;  // "panel preview 0|1"
+bool g_su_preview = true;
 struct SuPrev {
     bool on = false, pe = false;
     WearSet saved;           // the whole set before the first try-on
@@ -8934,6 +8978,11 @@ void cc_publish()
     }
     CcView v;
     cc_build(v);
+    // F5CLEAN GUESS S1. 16:26:03.240 ready vs 05.235 first calm body. Only extend a curtain
+    // already up on entry/remake. Never re-arm it on slider or wardrobe changes. If the body
+    // never settles, after 3 s go back to the usual 350 ms wardrobe check and its existing cap.
+    if (g_cfg.f5_reveal && g_sul.on && g_subj.on && !g_subj.cross && g_now - g_sul.t0 < 3.0 && !subj_body_ready())
+        g_sul.ready_at = 0;
     su_load_fill(v);  // ui1: a character coming into the editor - the curtain's steps
     su_open_on_worn(v);
     cc_pick_hold_tick();  // VIEWCOVER hold
@@ -9094,6 +9143,8 @@ constexpr int CCL_REASONS[] = {0, 2};                           // the two the s
 struct CcLock {
     bool on = false;
     int rec = 0;  // the record the reasons went on
+    uintptr_t program = 0;
+    uint32_t key = 0;
 } g_cc_lock;
 int ccl_record()
 {
@@ -9112,32 +9163,42 @@ bool ccl_reasons(uint64_t h, int rec)
     }
     return ok;
 }
-void cc_lock(bool on, const char* why)
+bool cc_lock(bool on, const char* why)
 {
     CcLock& l = g_cc_lock;
-    if (on == l.on || (on && !g_cfg.pad_lock))
-        return;
+    if (on == l.on)
+        return true;
     if (on) {
+        int slot = -1;
+        l.program = current_program(slot);
+        l.key = cur_script_key();
+        if (!g_cfg.pad_lock)
+            return true;
+        if (g_cfg.f5_thread_release && (!l.program || !l.key)) {
+            logf("FIX3 pad: no script identity at open - lock skipped");
+            return false;
+        }
         const int rec = ccl_record();
         if (rec == 0) {
             logf("pad lock: not set (%s) - the game names no player record now; the game still gets the pad", why);
-            return;
+            return false;
         }
         if (!ccl_reasons(CCL_REASON_ADD, rec)) {
             ccl_reasons(CCL_REASON_REMOVE, rec);
             logf("pad lock: not set (%s) - the game refused the call; the game still gets the pad", why);
-            return;
+            return false;
         }
         l.on = true, l.rec = rec;
         logf("pad lock: on (%s) - the game takes no controls from the player while the editor is open (reasons 0, 2 under our own key, record %d)", why, rec);
-        return;
+        return true;
     }
     const int rec = l.rec, now = ccl_record();
     l = CcLock{};
-    ccl_reasons(CCL_REASON_REMOVE, rec);
+    const bool removed = ccl_reasons(CCL_REASON_REMOVE, rec);
     if (now != 0 && now != rec)
         ccl_reasons(CCL_REASON_REMOVE, now);  // (another record since: ours come off that one too - a key of ours, nobody else's)
-    logf("pad lock: off (%s) - our reasons removed (record %d%s); what the game holds itself stays", why, rec, now != 0 && now != rec ? ", and the one played now" : "");
+    logf("pad lock: off (%s) - asked to remove our reasons (record %d%s, calls ok %d)", why, rec, now != 0 && now != rec ? ", and the one played now" : "", removed);
+    return removed;
 }
 void cc_lock_boot()  // a hot-load after a run that ended without its close: any reason of ours it left comes off, once
 {
@@ -9146,10 +9207,78 @@ void cc_lock_boot()  // a hot-load after a run that ended without its close: any
         ccl_reasons(CCL_REASON_REMOVE, rec);
 }
 void ch_begin();
+// FIX3 GUESS A. 16:43:31 the pad ADD changed frozen 0 -> 1. At 16:45:10
+// REMOVE on thread 26 left both MME5 entries (lists 0 and 2) under thread 7.
+// A script program can run on both threads. Never borrow the copy's identity.
+struct CcRelease {
+    bool pending = false;
+    uintptr_t program = 0;
+    uint32_t key = 0;
+    int rec = 0, tries = 0;
+    uint64_t start = 0, next = 0;
+} g_cc_release;
+void cc_release_tick()
+{
+    auto& r = g_cc_release;
+    if (!r.pending)
+        return;
+    const uint64_t now = GetTickCount64();
+    if (now - r.start > 5000) {
+        logf("FIX3 release: timeout after %d tries on program %p thread %u, no confirmed release", r.tries, reinterpret_cast<void*>(r.program), r.key);
+        r.pending = false;
+        return;
+    }
+    if (now < r.next || !in_owner_script(r.program) || cur_script_key() != r.key || in_load())
+        return;
+    ++r.tries;
+    r.next = now + 100;
+    const bool removed = g_cc_lock.on ? cc_lock(false, "the editor closed on its opening script")
+                                      : !r.rec || ccl_reasons(CCL_REASON_REMOVE, r.rec);
+    const auto me = real_player_ped();
+    if (!unfz_same(me, g_unfz_h) || !exists(me)) {
+        logf("FIX3 release: try %d thread %u - played body changed or gone, no FREEZE", r.tries, r.key);
+        r.pending = !removed;
+        return;
+    }
+    int fz = cc_q(0xA848BFF0F7C2B682ULL, me);
+    const bool eligible = g_cfg.close_unfreeze && g_unfz_open_fz == 0;
+    if (eligible && fz == 1 && cc_unfreeze_now("FIX3 opening script"))
+        fz = cc_q(0xA848BFF0F7C2B682ULL, me);
+    logf("FIX3 release: try %d +%llu ms program %p thread %u frozen %d (open %d, record %d)", r.tries,
+         static_cast<unsigned long long>(now - r.start), reinterpret_cast<void*>(r.program), r.key, fz, g_unfz_open_fz, r.rec);
+    if (removed && (fz == 0 || !eligible))
+        r.pending = false;
+}
+void cc_pad_toggle()
+{
+    if (!g_cc.open && g_cfg.f5_thread_release) {
+        const auto& l = g_cc_lock;
+        if (!l.program || !l.key) {
+            logf("FIX3 release: no opening script identity, no FREEZE");
+            cc_lock(false, "no opening script identity");
+            return;
+        }
+        g_cc_release = {true, l.program, l.key, l.rec, 0, GetTickCount64(), 0};
+        logf("FIX3 release: close on thread %u queued for program %p thread %u", cur_script_key(), reinterpret_cast<void*>(l.program), l.key);
+        cc_release_tick();  // same script: synchronous, otherwise drained before the subject gate in on_tick
+        return;
+    }
+    cc_lock(g_cc.open, g_cc.open ? "the editor opened" : "the editor closed");
+    if (!g_cc.open && g_cfg.close_unfreeze) {
+        cc_unfreeze_now("the editor closed");
+        g_unfz_at = g_now + 1.0, g_unfz_step = 0;
+    }
+}
 void cc_toggle()
 {
+    if (g_cc_release.pending) {
+        logf("FIX3 release: open ignored while the previous pad release is pending");
+        return;
+    }
     if (!g_cc.open && bs_editor_wait())
         return;  // bodyswap.inc: the story character's own body takes the controls back first; the editor opens then
+    if (!g_cc.open)
+        cc_unfreeze_mark_open();
     if (g_cc.open) {
         su_prev_back("the editor closed");
         g_cc.search.clear();  // shop-ui: a shop starts each visit unfiltered
@@ -9171,7 +9300,7 @@ void cc_toggle()
     }
     logf("creator: %s", g_cc.open ? "opened (the panel takes keyboard and mouse from the game)" : "closed");
     cc_guard(g_cc.open);
-    cc_lock(g_cc.open, g_cc.open ? "the editor opened" : "the editor closed");  // #15
+    cc_pad_toggle();
     cc_publish();
 }
 void cc_reset_all()
@@ -9239,14 +9368,14 @@ void cc_random_body()
     for (const CcPair& p : CC_PAIRS)
         if (cg_has(p.m)) {
             const float want = p.fat ? fat + cc_rand(-0.15f, 0.15f) : cc_rand(-0.4f, 0.45f);
-            cg_pair_add(p.m, p.l, want - cg_pair(p.m, p.l), false);
+            cg_pair_add(p.m, p.l, want - cg_pair(p.m, p.l), false, false);
         }
     for (uint32_t id : CC_MUSCLE)
         if (cg_has(id))
-            cg_pair_add(id, 0, mus + cc_rand(-0.12f, 0.12f) - cg_pair(id, 0), false);
+            cg_pair_add(id, 0, mus + cc_rand(-0.12f, 0.12f) - cg_pair(id, 0), false, false);
     for (uint32_t id : {0x5a502ae2u, 0xa1aede2au, 0x6c83d62bu})  // butt size, belly roundness, hip width
         if (cg_has(id))
-            cg_pair_add(id, 0, cc_rand(-0.15f, 0.5f) - cg_pair(id, 0), false);
+            cg_pair_add(id, 0, cc_rand(-0.15f, 0.5f) - cg_pair(id, 0), false, false);
     g_cc_note = "A random body (again for another; Undo goes back).";
 }
 void cc_reset_body()
@@ -9258,7 +9387,7 @@ void cc_reset_body()
     const int skin_was = g_cc_skin;
     for (const auto& c : g_cc_ctls)
         if (c.group != CC_UNNAMED && g_cc_over.erase(c.id))
-            g_cc_retry.insert(c.id);
+            cc_retry_slider(c.id);
     g_cc_size = 0;
     g_cc_skin = 0;
     g_cc_wet = 0;
@@ -9392,7 +9521,7 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
         const uint32_t id = g_cc_ctls[c].id;
         if (reset) {
             if (g_cc_over.erase(id))
-                g_cc_retry.insert(id);
+                cc_retry_slider(id);
             break;
         }
         if (g_cc_ctls[c].rev)
@@ -9400,7 +9529,7 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
         const float cur = cg_val(id);
         const float nv = have_frac ? std::round((CC_MIN_CTL + frac * (CC_MAX_CTL - CC_MIN_CTL)) * 100.f) / 100.f : std::round((cur + step * 0.05f) * 20.f) / 20.f;
         g_cc_over[id] = std::clamp(nv, CC_MIN_CTL, CC_MAX_CTL);
-        g_cc_retry.insert(id);
+        cc_retry_slider(id);
         break;
     }
     default:
@@ -9422,6 +9551,7 @@ bool su_confirm(const CcRow& r)
                      : r.act == A_FS_RESET   ? "reset the face shape"
                      : r.act == A_WD_RESET   ? "give everything on this page back"
                      : r.act == A_PE_RESET   ? "put them back as the game made them: every change not saved goes"
+                     : r.act == A_REPAIR_BODY ? "remove the active whole look and restore the played character's own body after closing"
                      : r.act == A_ORIGINAL   ? "go back to the original: everything Modmee changed on them comes off and their own clothes go on (saved characters stay)"
                                              : nullptr;
     if (!what) {
@@ -9437,7 +9567,7 @@ bool su_confirm(const CcRow& r)
     }
     g_su_conf = {r.act, r.arg, g_now + 4.0, g_now};
     // (the wardrobe's give-back and a person's reset are not in the undo: the note does not promise it there)
-    const bool undo = r.act != A_WD_RESET && r.act != A_PE_RESET && !(r.act == A_DEFAULTS && g_pe.on);
+    const bool undo = r.act != A_REPAIR_BODY && r.act != A_WD_RESET && r.act != A_PE_RESET && !(r.act == A_DEFAULTS && g_pe.on);
     g_cc_note = std::string("Press again to ") + what + (undo ? ". Undo also brings it back." : ".");
     return false;
 }
@@ -9721,6 +9851,9 @@ void cc_press_do(const CcRow& r, int chip)
     case A_RESET_ALL:
         cc_reset_all();
         break;
+    case A_REPAIR_BODY:
+        story_request(g_cc_who);
+        break;
     case A_ORIGINAL:
         cc_original();
         break;
@@ -9910,7 +10043,6 @@ void cg_tick()
 // NPCs etc and only show the editing place"). People and vehicles within 250 m of the editor's copy are hidden like the
 // played character - from the copy's own script, the one script they are shown again from when the editor closes - and
 // only what the game draws: what the game itself hides (the other story character it parks) stays the game's.
-// "panel others 0|1" turns it off and on.
 struct CcGone {
     vise::NativeHandle h;
     uintptr_t p;  // the person (for the game's own list if their script stops running the mod); 0 for a vehicle
@@ -10104,6 +10236,7 @@ void cc_wet_tick()
         logf("wet skin: %d %%%s", g_cc_wet, ok ? "" : " - the game did not take it");
     was = g_cc_wet;
 }
+bool mf_editor_open() { return g_cc.open; }
 int fs_mesh_who() { return g_cc_who == PERSCHAR_JASON ? 1 : (!g_cc_who || g_cc_who == PERSCHAR_LUCIA) ? 0 : -1; }
 // Another story character is played (or the editor's chip went to the other one's copy): their own choices are read,
 // never the other one's used. Also called by the look step the moment it sees who is played, before it dresses and

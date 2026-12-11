@@ -146,8 +146,8 @@ HhSlot g_hh_tab[HH_N];
 std::atomic<uint64_t> g_hh_ped{0}, g_hh_ped2{0};
 std::atomic<bool> g_hh_live{false};  // copies are used (off: the stub only notes the capsules)
 std::atomic<uint32_t> g_hh_calls{0}, g_hh_mine{0}, g_hh_swaps{0}, g_hh_full{0};
-bool g_hh_on = true;          // "hair hit on|off" (12-11: cleared by the owner, "hair collision was fine")
-float g_hh_scale_set = 0.f;   // "hair hit scale <x>": a fixed factor for tests (0: the character's size)
+bool g_hh_on = true;
+float g_hh_scale_set = 0.f;
 uint8_t* g_hh_pool = nullptr;  // our copies, 0xA0 apart
 int g_hh_pool_used = 0;
 constexpr int HH_POOL_N = 400;

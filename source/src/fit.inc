@@ -411,37 +411,3 @@ void cf_shutdown()
         Sleep(40);
     }
 }
-// "fit <region> <cm>", "fit all <cm>", "fit off" in the command file.
-bool cf_cmd(const std::string& op)
-{
-    std::vector<std::string> w;
-    for (size_t i = 0; i < op.size();) {
-        const size_t j = op.find(' ', i);
-        if (j != i)
-            w.push_back(op.substr(i, j == std::string::npos ? j : j - i));
-        if (j == std::string::npos)
-            break;
-        i = j + 1;
-    }
-    if (w.empty() || w[0] != "fit")
-        return false;
-    if (w.size() == 2 && w[1] == "off") {
-        for (float& v : g_cf_v)
-            v = 0;
-    } else if (w.size() == 3) {
-        const float v = static_cast<float>(atof(w[2].c_str()));
-        bool hit = false;
-        for (int c = 0; c < CF_N; ++c)
-            if (w[1] == CF_CTLS[c].key || (w[1] == "all" && c < 5))
-                g_cf_v[c] = std::clamp(v, CF_CTLS[c].lo, FIT_HI), hit = true;
-        if (!hit) {
-            logf("clothes fit: no region '%s' (chest waist hips legs shoulders bust all)", w[1].c_str());
-            return true;
-        }
-    } else {
-        logf("clothes fit: fit <chest|waist|hips|legs|shoulders|bust|all> <cm>, or fit off");
-        return true;
-    }
-    g_cf_dirty = true;
-    return true;
-}

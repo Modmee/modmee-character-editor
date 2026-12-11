@@ -878,7 +878,7 @@ struct WdPut {
         if (tw_wait(h))  // (edit_twin=1: 1 s at most, so this change is covered too)
             return 0;
         if (request_loaded(req)) {
-            const bool ok = apply_request(h, req);
+            const bool ok = story_collection_ok(h, coll) && apply_request(h, req);
             drop();
             return ok ? 1 : -1;
         }
@@ -1339,6 +1339,10 @@ void wd_exact_note(uint32_t who, std::vector<Item> items)
 {
     g_wd_exact = WdExact{};
     const char* name = who == PERSCHAR_JASON ? "Jason" : "Lucia";
+    if (orig_due_for(who) || g_story_manual == who || g_own_back_real || !story_ok(who, items)) {
+        logf("wardrobe: skipped %s's closing copy - reset or repair pending, or incomplete or stale body", name);
+        return;
+    }
     if (items.size() < 8) {
         logf("wardrobe: the copy of %s read only %zu pieces at the close - its list is not put on her (the set goes on as before)", name, items.size());
         return;

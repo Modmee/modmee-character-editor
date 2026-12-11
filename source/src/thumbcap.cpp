@@ -69,6 +69,7 @@ struct Crop {
     std::wstring path2;  // B2: also copied here once written (the body's folder: the newest picture of any look), empty: none
 };
 struct Ask {
+    bool window_only = false;
     uint32_t id = 0;
     int kind = 0;  // 0 pictures; VIEWCOVER: 1 take the frame for the cover and show it, 2 take the cover away once the view is back
     uint32_t gen = 0;  // VIEWCOVER: which cover (kind 1)
@@ -100,6 +101,7 @@ std::deque<Ask> g_q;
 std::unordered_map<uint32_t, Answer> g_ans;
 std::thread g_th;
 bool g_quit = false;
+bool g_block = true;  // FIX3 GUESS C, under g_mx. No new window or screen reads until explicitly unlocked.
 uint32_t g_next = 0;
 int g_way = 0;  // 0 not tried yet, 1 WGC works, 2 WGC refused: screen grab
 // VIEWCOVER state (g_mx): the newest cover asked for, whether it is still wanted, how it went
@@ -848,7 +850,7 @@ void work()
             std::unique_lock<std::mutex> lk(g_mx);
             // the open session is closed after TC_IDLE_MS without an ask (no capture runs between bakes)
             while (!g_quit && g_q.empty()) {
-                if (g_wgc.session && GetTickCount64() - g_wgc.used >= TC_IDLE_MS) {
+                if (g_wgc.session && (g_block || GetTickCount64() - g_wgc.used >= TC_IDLE_MS)) {
                     lk.unlock();
                     g_wgc.close();
                     lk.lock();
@@ -860,6 +862,13 @@ void work()
                 break;
             a = std::move(g_q.front());
             g_q.pop_front();
+            if (g_block && a.kind != 2) {  // clean turned on while the work was queued. Cover removal still runs.
+                if (a.kind == 0)
+                    g_ans.erase(a.id);  // poll returns -1
+                else if (a.gen == g_cov_ask)
+                    g_cov_st = -1, g_cov_want = false, g_cov_why = "FIX3 clean";
+                continue;
+            }
         }
         if (a.kind == 1) {  // VIEWCOVER: the frame, then the cover with it
             std::string why;
@@ -954,7 +963,9 @@ void work()
                 else if (g_way == 0 && why1 != "the frame was black")
                     g_way = 2;  // refused at the first try: the screen grab from now on (said in this answer)
             }
-            if (!ok && g_way == 2) {
+            if (!ok && g_way == 2 && a.window_only)
+                why = "game window capture unavailable";
+            else if (!ok && g_way == 2) {
                 ok = screen_grab(a, px, mask, why);
                 wait_ms = static_cast<float>(GetTickCount64() - a.t0);
                 way = why1.empty() ? "screen grab" : nullptr;
@@ -996,15 +1007,16 @@ void work()
 // The game thread: ask for pictures - n squares cut from one frame (0: not asked - the queue is full or stopping). C
 // names: plugin.cpp's code sits in an unnamed namespace, these are found from there by their C names.
 extern "C" uint32_t mm_tc_ask_n(HWND hwnd, int n, const float* cx, const float* cy, const float* half, int out, const wchar_t* const* paths,
-                                const wchar_t* const* paths2)
+                                const wchar_t* const* paths2, bool window_only)
 {
     std::lock_guard<std::mutex> lk(g_mx);
-    if (g_quit || g_q.size() >= 8 || !hwnd || n < 1 || n > TC_MAX_CROPS)
+    if (g_block || g_quit || g_q.size() >= 8 || !hwnd || n < 1 || n > TC_MAX_CROPS)
         return 0;
     if (!g_th.joinable())
         g_th = std::thread(work);
     Ask a;
     a.id = ++g_next ? g_next : ++g_next;
+    a.window_only = window_only;
     a.hwnd = hwnd, a.out = std::clamp(out, 32, 512);
     for (int i = 0; i < n; ++i)
         a.crops.push_back({cx[i], cy[i], half[i], paths[i] ? paths[i] : L"", paths2 && paths2[i] ? paths2[i] : L""});
@@ -1016,7 +1028,7 @@ extern "C" uint32_t mm_tc_ask_n(HWND hwnd, int n, const float* cx, const float* 
 }
 extern "C" uint32_t mm_tc_ask(HWND hwnd, float cx, float cy, float half, int out, const wchar_t* path)
 {
-    return mm_tc_ask_n(hwnd, 1, &cx, &cy, &half, out, &path, nullptr);
+    return mm_tc_ask_n(hwnd, 1, &cx, &cy, &half, out, &path, nullptr, false);
 }
 // 0 still being taken, 2 the frame is in hand and its squares are being written, 1 written (mask: which squares), -1 none
 // (why says why); the answer is forgotten once read (1 or -1)
@@ -1054,7 +1066,7 @@ extern "C" int mm_tc_poll(uint32_t id, char* why, int n)
 extern "C" uint32_t mm_tc_cover_begin(HWND hwnd, HWND below, const wchar_t* text, int flags)
 {
     std::lock_guard<std::mutex> lk(g_mx);
-    if (g_quit || g_q.size() >= 8 || !hwnd)
+    if (g_block || g_quit || g_q.size() >= 8 || !hwnd)
         return 0;
     if (g_way == 2) {
         g_cov_st = -1, g_cov_why = "the window capture does not work here (screen grab): no cover";
@@ -1106,6 +1118,12 @@ extern "C" int mm_tc_cover_state(char* why, int n, float* ms, int* w, int* h)
     return g_cov_st;
 }
 // the mod unloads: the worker ends (a picture being taken finishes first, at most ~1.5 s), then the cover window goes
+extern "C" void mm_tc_block(bool block)
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    g_block = block;
+    g_cv.notify_one();
+}
 extern "C" void mm_tc_stop()
 {
     {
