@@ -32,6 +32,25 @@
 > `modmee.log` into it. The log shows what the mod did and why, and that is usually what it takes to fix it:
 > [where to find it and what to include](#found-a-bug).
 
+> **Test build 0.26.3-test3 (branch `testing`), not a release.** It is 0.26.3 plus two fixes that still need
+> your retest. The release for everyone is [0.26.3](https://github.com/Modmee/modmee-character-editor/releases/latest).
+>
+> - **A salon haircut under a person's look ([#8](https://github.com/Modmee/modmee-character-editor/issues/8)).**
+>   With a person's look on Lucia, most cuts tried on or bought at a salon showed the person's hair instead of the
+>   cut (only 9 of the game's 232 cuts were known as "her own choice"). Now every cut of the game's salons counts as
+>   her choice: the cut shows and the person's hair steps aside. A Hairstyle picked in the editor's wardrobe gives way
+>   to a newly bought cut the same way. **This also holds for a cut she got before the look went on:** if you want
+>   the person's hair back, turn "Keep shop haircuts and tattoos" off (the editor's Settings page) or pick a
+>   Hairstyle in the editor. Tried in the game on this build: three cuts tried on and one bought at A Better You,
+>   with Nicole's look on. Not changed: Jason under a whole look.
+> - **Skin tone: upper body lighter than the legs, a line at the waist
+>   ([#2](https://github.com/Modmee/modmee-character-editor/issues/2)).** A body zone shows three tint layers of the
+>   game's. Where Lucia's own layers already fill a zone (head and upper body, not the legs), our tone layer pushed
+>   her tan out there and left it on the legs. Now the weakest layer of such a zone gives way, so all zones are put
+>   together alike.
+>
+> Please tell us in the issue what you see, with `modmee.log` from the `plugins` folder next to `modmee.asi`.
+
 <p align="center">
   <img src="assets/editor.jpg" alt="The F5 editor: the pages and their choices in a shop-style panel on the left, the character on the right in a tank top just kept" width="920">
   <br><sub>Press <kbd>F5</kbd>: the pages and their choices on the left, your character on the right. Rest on a piece to try it on, <kbd>Enter</kbd> keeps it, Undo takes it back. Every change shows on the character at once.</sub>

@@ -264,6 +264,15 @@ int wd_kind_of(uint32_t h)
     default: return -1;
     }
 }
+// A hair style the game's barbers and salons sell: a catalog Hairstyle, or the hair piece one becomes on a body (not
+// its colour part). In the game's own outfit of a played character it is a choice made in the game (look_sub,
+// plugin.cpp; the look's own pieces and Lucia's stock hair are told apart there). Lucia's own hair is not in the
+// catalog. Known at once for a catalog piece; for the piece one becomes on a body once the kits and places are read.
+bool wd_shop_hair(uint32_t h)
+{
+    const wd::Piece* p = wd_piece_of_item(h);
+    return p && p->cat == 31 && wd_kind_of(h) == 31;
+}
 // ---- People's own pieces (12-10: "we need all items in the game, protag and NPC"; "doesn't let me use lucia hair at
 // all"). The catalog holds the 6311 pieces the game's shops know by name. What the people of the game wear besides -
 // their hair, beards, clothes, jewellery - is in people_pieces.inc (read in the game from every adult of the people

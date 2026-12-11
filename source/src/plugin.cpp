@@ -43,7 +43,7 @@
 #include "zrox_tables.hpp"
 #include "zrox_appear.hpp"
 
-#define CORE_VERSION "0.26.3"
+#define CORE_VERSION "0.26.3-test3"
 // A test build ("x.y.z-testN") has its newest parts on by default; a release ("x.y.z") keeps them off until switched on.
 constexpr bool core_test_build()
 {
@@ -1282,6 +1282,8 @@ void wd_sex_sync();               // wear_ui.inc: the wardrobe set for the body 
 uint32_t wd_slot(uint32_t h);                                                         // wear.inc: the place a piece of the game's takes on a body (0: not known)
 std::vector<uint32_t> wd_places(uint32_t h);                                          // wear.inc: ... all of them (a kit: those of its parts)
 bool wd_share_place(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b);  // wear.inc
+int wd_kind_of(uint32_t h);     // wear.inc: the wardrobe kind of a worn piece (31: hair styles), by the catalog, its place, its appearance page
+bool wd_shop_hair(uint32_t h);  // wear.inc: a hair style the game's barbers and salons sell
 // The look on Lucia is a man's: a look of the other sex brings its person's own clothes (hers are made for her own
 // body), as with source_clothes; her own are kept for the way back (g_src_cloth).
 bool src_cross()
@@ -1892,12 +1894,16 @@ void own_save()
         fclose(f);
     }
 }
-// The sub-page of a look piece: from the table, or learned.
+// The sub-page of a look piece: from the table, a cut of the game's barbers and salons, or learned.
+// (Issue #8: the appearance table knows 9 of the 232 cuts the game's salons sell. Any other got no sub-page, so it
+// was no choice of hers: the person's hair went on after it, and of two pieces in one place the game shows the later.)
 int look_sub(uint32_t h)
 {
     const int s = appear_sub(h);
     if (s >= 0)
         return s;
+    if (wd_shop_hair(h))
+        return 0;  // hair styles
     const auto it = g_own.find(h);
     return it == g_own.end() ? -1 : it->second;
 }
@@ -2119,7 +2125,9 @@ std::vector<Item> want_from_plain(const std::vector<Item>& lucia_in)
             text += b;
             continue;
         }
-        const int sub = appear_sub(m.h);
+        int sub = appear_sub(m.h);
+        if (sub < 0 && own_hair && wd_kind_of(m.h) == 31)
+            sub = 0;  // the person's hair, told by its place on a body: most people's is on no appearance page (issue #8)
         if (sub >= 0 && (custom_subs >> sub & 1)) {
             char b[80];
             snprintf(b, sizeof b, "[the person's %08x (%s) steps aside] ", m.h, zt::APPEAR_SUB_NAME[sub]);
@@ -2195,6 +2203,13 @@ void own_learn(const std::vector<Item>& now)
                     if (m && std::find(gone_item.begin(), gone_item.end(), m) == gone_item.end())
                         gone_item.push_back(m);
                 }
+            }
+        // A salon cut is known from the game's own shop list (wd_shop_hair): its arrival teaches nothing, and what comes
+        // on with it (a colour part) is not "a hair style" to keep in the file for good.
+        for (const auto& n : now)
+            if (!contains(prev, n.h) && wd_shop_hair(n.h)) {
+                fresh.clear();
+                break;
             }
         if (!fresh.empty() && fresh.size() <= 3 && gone.size() + gone_item.size() == 1) {
             // a hair style can come as two pieces

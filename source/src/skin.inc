@@ -17,6 +17,11 @@
 // presets come, the rest are left out). Ours is one of them, so it goes in AHEAD of the game's own presets; were it last,
 // a person whose own presets already bring three to the head and the upper body would keep the game's tone there and
 // show ours on the legs only. An appearance the game built with ours left out of a zone is built again like the others.
+// With ours in, a zone whose own presets bring three tint layers or more has one place too few, and which of the game's
+// own gives way must not hang on the order its presets happen to come in: a tan that gives way on the head and the upper
+// body but stays on the legs (which had a place to spare) leaves a line at the waist (issue #2). So in such a zone the
+// tint-only presets change places among themselves before ours goes in: pigment (the tan) ahead of flush, within each the
+// stronger ahead of the weaker - the weakest flush gives way. Zones where everything fits are not touched.
 // The people of the models with a tone are looked at twice a second, so the tone stays on through new clothes, changes
 // of detail and reloads. Who gets which tone: the played character's file (skin <percent>) and the saved records of
 // people of the world (adults only, as every person edit).
@@ -85,7 +90,8 @@ std::atomic<int> g_sk_zmask{SK_ZMASK};
 std::atomic<int> g_sk_on{0};
 std::atomic<int> g_sk_log{0};
 std::atomic<int> g_sk_first{1};  // ours ahead of the game's own presets (0 = behind them, as it was: for comparing)
-std::atomic<uint32_t> g_sk_calls{0}, g_sk_adds{0}, g_sk_faults{0}, g_sk_full{0};
+std::atomic<int> g_sk_order{1};  // in a zone the game's own tint layers fill: the weakest gives way to ours (0 = whichever comes last, as it was: for comparing)
+std::atomic<uint32_t> g_sk_calls{0}, g_sk_adds{0}, g_sk_faults{0}, g_sk_full{0}, g_sk_ordered{0};
 thread_local bool t_sk_rebuild = false;  // this thread builds an appearance again on our behalf, with t_sk_pct
 thread_local int t_sk_pct = 0;
 
@@ -142,6 +148,130 @@ int sk_who_pct(uint64_t model)
     return 0;
 }
 
+// ---- which of the game's own tint layers gives way to ours (any thread: reads only, no mod state) --------------------
+// What a preset brings to its zone's three tint places (the game's slots 12-14, counted as sk_tints_of counts them).
+struct SkTint {
+    int layers = 0;        // tint layers
+    bool only = false;     // it has a layer in no other slot (so its place in the list matters to the tint places only)
+    bool pigment = false;  // a layer shifts melanin or its blend (a tan); otherwise hemoglobin only (a flush)
+    float weight = 0;      // how far its strongest layer moves the skin at this strength, in the shader's own axes
+};
+constexpr int SK_ORD_MAX = 16;    // tint-only presets of one zone looked at; a zone with more keeps the game's order
+constexpr uint32_t SK_ORD_LIST = 1024;  // a preset list longer than this is not looked at
+bool sk_tint_of(uintptr_t pre, uint32_t pct, SkTint& t)  // false: the record cannot be read
+{
+    int8_t slot[29] = {};
+    uintptr_t refs = 0;
+    t = SkTint{};
+    if (!safe_read(pre + 0x18, slot, sizeof slot) || !rd(pre + 0x40, refs))
+        return false;
+    t.only = true;
+    const float share = static_cast<float>(std::min<uint32_t>(pct, 100)) / 100.0f;
+    for (int s = 0; s < 29; ++s) {
+        const int8_t i = slot[s];
+        if (i < 0)
+            continue;
+        if (s < 12 || s > 14) {
+            t.only = false;
+            continue;
+        }
+        uint8_t on = 0;
+        uintptr_t lay = 0, mat = 0;
+        if (refs < 0x10000 || !rd(refs + size_t(i) * SK_REF + 0x75, on) || !rd(refs + size_t(i) * SK_REF + 0x60, lay))
+            return false;
+        if (on != 1 || !lay)
+            continue;
+        if (!rd(lay + 0x40, mat))
+            return false;
+        if (!mat)
+            continue;
+        float opa = 1.0f, d[3] = {};  // the ref's opacity; the material's melanin, melanin blend and hemoglobin shifts
+        if (!rd(refs + size_t(i) * SK_REF + 0x6C, opa) || !safe_read(mat + 0x80, d, sizeof d))
+            return false;
+        if (!std::isfinite(opa) || !std::isfinite(d[0]) || !std::isfinite(d[1]) || !std::isfinite(d[2]))
+            return false;
+        const float k = share * std::clamp(opa, 0.0f, 1.0f);
+        // the shader reads its table at (2 x melanin, blend, hemoglobin), each held to 0..1
+        const float u = std::clamp(2.0f * d[0] * k, -1.0f, 1.0f), v = std::clamp(d[1] * k, -1.0f, 1.0f), w = std::clamp(d[2] * k, -1.0f, 1.0f);
+        t.weight = std::max(t.weight, std::sqrt(u * u + v * v + w * w));
+        t.pigment = t.pigment || d[0] != 0.0f || d[1] != 0.0f;
+        ++t.layers;
+    }
+    return true;
+}
+// The first n entries of a preset list with its percents, for the zones in 'zones' (bits): in a zone whose own presets
+// bring three tint layers or more, the tint-only presets change places among themselves - pigment first, then by weight,
+// equals in the order they came - so the sorter, which fills a zone's three tint places in list order, leaves out the
+// weakest. Nothing else moves: every other entry keeps its index, and a zone with a record that cannot be read, or with
+// more tint-only presets than SK_ORD_MAX, stays as it came. Returns the zones (bits) where something changed place.
+// The caller owns both lists and has made sure each holds n entries.
+uint8_t sk_order_tints(SkList* pres, SkList* ops, uint32_t n, int zones)
+{
+    struct Ent {
+        uint32_t at, hash, pct;
+        float weight;
+        bool pigment;
+    };
+    if (!n || n > SK_ORD_LIST || !zones)
+        return 0;
+    Ent e[SK_ZONES][SK_ORD_MAX];
+    int cnt[SK_ZONES] = {}, layers[SK_ZONES] = {};
+    bool skip[SK_ZONES] = {};
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t h = pres->data[i];
+        const uintptr_t pre = h ? sk_find(h) : 0;
+        if (!pre)
+            continue;  // not in the game's table: the sorter finds nothing either
+        const int z = sk_zone_of(pre);
+        if (z < 0 || z >= SK_ZONES || !(zones & (1 << z)) || skip[z])
+            continue;
+        SkTint t;
+        if (!sk_tint_of(pre, ops->data[i], t)) {
+            skip[z] = true;
+            continue;
+        }
+        if (!t.layers)
+            continue;
+        layers[z] += t.layers;
+        if (!t.only)
+            continue;  // it brings other layers too: it keeps its place, and its tint layers count
+        if (cnt[z] == SK_ORD_MAX) {
+            skip[z] = true;
+            continue;
+        }
+        e[z][cnt[z]++] = Ent{i, h, ops->data[i], t.weight, t.pigment};
+    }
+    uint8_t changed = 0;
+    for (int z = 0; z < SK_ZONES; ++z) {
+        const int c = cnt[z];
+        if (skip[z] || layers[z] < 3 || c < 2)
+            continue;
+        uint32_t at[SK_ORD_MAX];  // the places these presets hold in the list, rising
+        for (int i = 0; i < c; ++i)
+            at[i] = e[z][i].at;
+        for (int i = 1; i < c; ++i) {  // insertion sort: equals keep their order
+            const Ent x = e[z][i];
+            int j = i;
+            while (j > 0 && (x.pigment != e[z][j - 1].pigment ? x.pigment : x.weight > e[z][j - 1].weight)) {
+                e[z][j] = e[z][j - 1];
+                --j;
+            }
+            e[z][j] = x;
+        }
+        bool moved = false;
+        for (int i = 0; i < c; ++i)
+            moved = moved || e[z][i].at != at[i];
+        if (!moved)
+            continue;
+        for (int i = 0; i < c; ++i) {
+            pres->data[at[i]] = e[z][i].hash;
+            ops->data[at[i]] = e[z][i].pct;
+        }
+        changed |= static_cast<uint8_t>(1 << z);
+    }
+    return changed;
+}
+
 // ---- on game threads: the sorter is about to sort one appearance's presets ------------------------------------------
 // r[0] r9 = percents, r[1] r8 = presets, r[2] rdx = group percents, r[3] rcx = groups, r[4] return address,
 // r[9] = the texture list (item + 0x240), r[10] = model value, r[11] = where the 5 stacks go (appearance + 0x220)
@@ -192,6 +322,15 @@ void sk_sort_inner(uint64_t* r)
             }
             // Ours ahead of the game's own (the header says why): the lists move up by k, ours take the first places.
             const bool first = g_sk_first.load(std::memory_order_relaxed) != 0;
+            // With ours ahead, a zone the game's own tint layers fill has one too many: the weakest of them gives way,
+            // not whichever comes last (the header says why). Before ours goes in: the first n0 entries are the game's.
+            if (first && n0 && g_sk_order.load(std::memory_order_relaxed)) {
+                int zb = 0;
+                for (uint32_t i = 0; i < k; ++i)
+                    zb |= 1 << zs[i];
+                if (sk_order_tints(pres, ops, n0, zb))
+                    g_sk_ordered.fetch_add(1, std::memory_order_relaxed);
+            }
             if (first && n0) {
                 memmove(pres->data + k, pres->data, size_t(n0) * 4);
                 memmove(ops->data + k, ops->data, size_t(n0) * 4);
