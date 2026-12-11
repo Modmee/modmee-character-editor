@@ -211,6 +211,7 @@ struct OrigDue {
 OrigDue g_orig_dues[2];
 bool orig_pe_on() { return g_pe.on; }
 inline OrigDue& orig_due_of(uint32_t who) { return g_orig_dues[who == PERSCHAR_JASON ? 1 : 0]; }
+bool orig_due_for(uint32_t who) { return who && orig_due_of(who).who == who; }  // SMOOTH (close hold): their original outfit is still due
 // the row's Undo: what is still due for them is not put on any more
 void orig_cancel(uint32_t who)
 {

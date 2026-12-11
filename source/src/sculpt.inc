@@ -78,6 +78,35 @@ struct FsSet {
 FsSet g_fs_sets[2];
 std::atomic<FsSet*> g_fs_live{nullptr};
 std::atomic<uint32_t> g_fs_hits{0};
+// (game4 12-11, Fluxer report: "in cutscenes the face goes back, only the body stays changed") The other bodies of a
+// main character - a cutscene's or a shop's copy of the played one, the main character you are not playing (in the
+// world and in his cutscenes) - get the face shape of whose body they are, each on its own skeleton. Bound when such a
+// body is seen (and again when its skeleton changes); let go when it is gone. Nothing is written on a timer: the pose
+// hook puts the offsets on top of the game's own pose, as on the played body.
+constexpr int FS_XN = 6;
+struct FsXtra {
+    uintptr_t ped = 0;
+    uint32_t who = 0;
+    double want_at = 0, next_bind = 0, free_at = 0, proof_at = 0;
+    bool dirty = true, said_fail = false;
+    uintptr_t said_skel = 0;
+    uint32_t proof_hits = 0;
+    int missing = 0;           // of the list not on this body at the last bind
+    double partial_since = 0;  // a partial bind since then (tried again each second for 60 s)
+    float v[FS_N] = {};
+    FsSet sets[2];
+    std::atomic<FsSet*> live{nullptr};
+    std::atomic<uint32_t> hits{0};
+};
+FsXtra g_fs_x[FS_XN];
+std::atomic<int> g_fs_xn{0};  // the pose hook looks at this many
+bool g_fs_x_test_off = false;  // an A/B switch: the other bodies keep the game's own values
+bool g_fs_failed = false;     // the played body's last bind found no head bones to steer by: tried again each second
+double g_fs_fail_since = 0;
+// (game4 12-11) a bind that found only part of the list (a body half made, a respawn: "1 head bones steered, 30 of the
+// list not on this body" at 08:26:32) is tried again each second for up to 60 s; a try that finds fewer is not taken
+int g_fs_missing = 0;
+double g_fs_partial_since = 0;
 // raw test entry ("sculpt raw <bone> <kind 0..6> <value>"): one more bone by name
 std::string g_fs_raw_bone;
 int g_fs_raw_kind = 0;
@@ -87,8 +116,20 @@ float g_fs_raw_v = 0;
 void fs_pose(uintptr_t skel)
 {
     FsSet* S = g_fs_live.load(std::memory_order_acquire);
-    if (!S || S->skel != skel)
-        return;
+    std::atomic<uint32_t>* hits = &g_fs_hits;
+    if (!S || S->skel != skel) {
+        S = nullptr;
+        const int xn = g_fs_xn.load(std::memory_order_acquire);
+        for (int i = 0; i < xn && i < FS_XN; ++i) {
+            FsSet* X = g_fs_x[i].live.load(std::memory_order_acquire);
+            if (X && X->skel == skel) {
+                S = X, hits = &g_fs_x[i].hits;
+                break;
+            }
+        }
+        if (!S)
+            return;
+    }
     const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
     if (!buf || n != S->slots)
@@ -112,7 +153,7 @@ void fs_pose(uintptr_t skel)
         e.seen = true;
     }
     reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva)(skel);
-    g_fs_hits.fetch_add(1, std::memory_order_relaxed);
+    hits->fetch_add(1, std::memory_order_relaxed);
 }
 
 // ---- the face skin: the head mesh (facemesh.inc) ----
@@ -436,13 +477,14 @@ int fs_parent(const StSkel& s, int i)
 }
 double g_fs_proof_at = 0;
 uint32_t g_fs_proof_hits = 0;
-// (Re)binds the offsets to the played character's skeleton. Game thread.
-void fs_bind(bool say)
+// Works out the offsets of the values v on the skeleton of the body pp into S (not live). live: the set live now for
+// that body (what is known of the game's own values is kept). Returns 0 done, 1 no skeleton, 2 no eye, head or neck
+// bones to steer by, 3 the head's directions not readable. Game thread.
+int fs_bind_set(uintptr_t pp, const float* v, bool raw, FsSet* S, const FsSet* live, int* missing_out)
 {
     StSkel s;
-    const uintptr_t pp = player_ptr();
     if (!pp || !site_ok(S_BONE_ID_TO_IDX) || !site_ok(S_SKEL_WORLD_POS) || !site_ok(S_SKEL_WORLD_ROT) || !st_open(pp, s))
-        return;
+        return 1;
     auto idx = [&](const char* n) { return un_bone_idx(s.obj, st_bone_id(n)); };
     auto pos = [&](int b, float* o) {
         StV4 p;
@@ -460,11 +502,8 @@ void fs_bind(bool say)
     };
     // the head's own directions in the world right now: side (to her left), up, forward
     float el[3], er[3], hd[3], nk[3];
-    if (!pos(idx("fb_l_eyeball"), el) || !pos(idx("fb_r_eyeball"), er) || !pos(idx("skel_head"), hd) || !pos(idx("skel_neck1"), nk)) {
-        if (say)
-            logf("face shape: this body has no eye, head or neck bones to steer by - nothing applied");
-        return;
-    }
+    if (!pos(idx("fb_l_eyeball"), el) || !pos(idx("fb_r_eyeball"), er) || !pos(idx("skel_head"), hd) || !pos(idx("skel_neck1"), nk))
+        return 2;
     auto norm = [](float* v) {
         const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
         if (!(l > 1e-6f))
@@ -474,20 +513,18 @@ void fs_bind(bool say)
     };
     float side[3] = {el[0] - er[0], el[1] - er[1], el[2] - er[2]}, up[3] = {hd[0] - nk[0], hd[1] - nk[1], hd[2] - nk[2]};
     if (!norm(side))
-        return;
+        return 3;
     const float du = up[0] * side[0] + up[1] * side[1] + up[2] * side[2];
     for (int i = 0; i < 3; ++i)
         up[i] -= side[i] * du;
     if (!norm(up))
-        return;
+        return 3;
     float fwd[3] = {side[1] * up[2] - side[2] * up[1], side[2] * up[0] - side[0] * up[2], side[0] * up[1] - side[1] * up[0]};
     const float em[3] = {(el[0] + er[0]) / 2 - hd[0], (el[1] + er[1]) / 2 - hd[1], (el[2] + er[2]) / 2 - hd[2]};
     if (fwd[0] * em[0] + fwd[1] * em[1] + fwd[2] * em[2] < 0)
         fwd[0] = -fwd[0], fwd[1] = -fwd[1], fwd[2] = -fwd[2];
     const float* DIR[3] = {side, up, fwd};
 
-    FsSet* live = g_fs_live.load();
-    FsSet* S = live == &g_fs_sets[0] ? &g_fs_sets[1] : &g_fs_sets[0];
     *S = {};
     S->skel = s.obj, S->slots = s.n;
     int missing = 0;
@@ -559,9 +596,45 @@ void fs_bind(bool say)
     for (int c = 0; c < FS_N; ++c)
         for (int k = 0; k < 2; ++k)
             if (FS_CTLS[c].bone[k])
-                add(FS_CTLS[c].bone[k], FS_CTLS[c].kind, std::clamp(g_fs_v[c], FS_CTLS[c].lo, FS_CTLS[c].hi), k == 1);
-    if (!g_fs_raw_bone.empty())
+                add(FS_CTLS[c].bone[k], FS_CTLS[c].kind, std::clamp(v[c], FS_CTLS[c].lo, FS_CTLS[c].hi), k == 1);
+    if (raw && !g_fs_raw_bone.empty())
         add(g_fs_raw_bone.c_str(), std::clamp(g_fs_raw_kind, 0, 7), std::clamp(g_fs_raw_v, -0.5f, 0.5f), false);
+    if (missing_out)
+        *missing_out = missing;
+    return S->n ? 0 : 4;  // 4: none of the face bones in this skeleton (a far body's low detail): not bound yet
+}
+// (Re)binds the offsets to the played character's skeleton. Game thread.
+void fs_bind(bool say)
+{
+    FsSet* live = g_fs_live.load();
+    FsSet* S = live == &g_fs_sets[0] ? &g_fs_sets[1] : &g_fs_sets[0];
+    int missing = 0;
+    const int r = fs_bind_set(player_ptr(), g_fs_v, true, S, live, &missing);
+    if (r) {
+        // (game4 12-11) At a load or the start of a cutscene the body can have no posed head yet. Before, that first try
+        // was the only one until the skeleton changed (public 0.30.1: "no eye, head or neck bones" at 07:51:45 and no
+        // face shape for the whole cutscene): now fs_tick tries again each second until it binds.
+        if (!g_fs_failed)
+            g_fs_fail_since = g_now;
+        if ((r == 2 || r == 4) && (say || !g_fs_failed))
+            logf("face shape: this body has no %s yet - tried again each second", r == 2 ? "eye, head or neck bones to steer by" : "face bones in its skeleton");
+        g_fs_failed = true;
+        return;
+    }
+    const bool late = g_fs_failed;
+    g_fs_failed = false;
+    const bool partial_before = g_fs_partial_since > 0;
+    if (partial_before && live && live->skel == S->skel && missing > g_fs_missing)
+        return;  // less of the list than the partial set already steered: that set stays (the same: taken, the values may be new)
+    if (missing > 0 && !partial_before) {
+        g_fs_partial_since = g_now;
+        logf("face shape: only part of the face bones on this body yet (%d steered, %d of the list not on it) - tried again each second for 60 s", S->n, missing);
+    } else if (partial_before && missing != g_fs_missing)
+        logf("face shape: %s (%d steered, %d of the list not on it; %.1f s after the partial bind)", missing ? "more of the face bones bound" : "all face bones bound now", S->n,
+             missing, g_now - g_fs_partial_since);
+    if (!missing)
+        g_fs_partial_since = 0;
+    g_fs_missing = missing;
     g_fs_live.store(S, std::memory_order_release);
     if (const std::string why = st_hook_install(); !why.empty()) {
         if (say)
@@ -569,10 +642,148 @@ void fs_bind(bool say)
         return;
     }
     st_hook_attach();
-    if (say) {
-        logf("face shape: bound to skeleton %p - %d head bones steered, %d of the list not on this body", reinterpret_cast<void*>(s.obj), S->n, missing);
+    if (say || late) {
+        logf("face shape: bound to skeleton %p - %d head bones steered, %d of the list not on this body%s", reinterpret_cast<void*>(S->skel), S->n, missing,
+             late ? " (on a later try: the body had no posed head before)" : "");
+        if (late)
+            logf("face shape: bound %.1f s after the first try found no head bones", g_now - g_fs_fail_since);
         g_fs_proof_at = g_now + 1.0;
         g_fs_proof_hits = g_fs_hits.load();
+    }
+}
+// ---- the other bodies of a main character (see FsXtra) ----
+bool fs_vals_any(const float* v)
+{
+    for (int c = 0; c < FS_N; ++c)
+        if (FS_CTLS[c].mesh < 0 && v[c] != 0)
+            return true;
+    return false;
+}
+// Asked by the scan (creator.inc fs_copies_scan) for every such body it sees, each time it sees it. Game thread.
+void fs_x_want(uintptr_t ped, uint32_t who, const float* v)
+{
+    if (!ped)
+        return;
+    FsXtra* free_x = nullptr;
+    for (auto& x : g_fs_x) {
+        if (x.ped == ped) {
+            if (x.who != who || memcmp(x.v, v, sizeof x.v) != 0)
+                memcpy(x.v, v, sizeof x.v), x.who = who, x.dirty = true;
+            x.want_at = g_now;
+            return;
+        }
+        if (!x.ped && !free_x && g_now >= x.free_at && !x.live.load())
+            free_x = &x;
+    }
+    if (!free_x)
+        return;
+    FsXtra& x = *free_x;
+    x.ped = ped, x.who = who, x.want_at = g_now, x.next_bind = 0, x.dirty = true, x.said_fail = false, x.said_skel = 0, x.proof_at = 0, x.missing = 0, x.partial_since = 0;
+    memcpy(x.v, v, sizeof x.v);
+    int n = 0;
+    for (int i = 0; i < FS_XN; ++i)
+        if (g_fs_x[i].ped || g_fs_x[i].live.load())
+            n = i + 1;
+    g_fs_xn.store(std::max(n, g_fs_xn.load()), std::memory_order_release);
+}
+const char* fs_who_name(uint32_t who);  // creator.inc
+bool gt_ped_live(uintptr_t ped);  // dressgate.inc: a person in the game's ped pool right now
+void fs_x_tick()
+{
+    int n = 0;
+    for (int i = 0; i < FS_XN; ++i) {
+        FsXtra& x = g_fs_x[i];
+        // gone (or no longer such a body); a body deleted (a cutscene's end, the test body) is let go at once: its
+        // skeleton is never read or bound again, and a set left on freed memory could steer the next one made there
+        if (x.ped && (g_now - x.want_at > 1.5 || g_bs_on || !gt_ped_live(x.ped))) {
+            if (x.live.load())
+                logf("face shape: %s's other body (ped %p) let go", fs_who_name(x.who), reinterpret_cast<void*>(x.ped));
+            x.live.store(nullptr, std::memory_order_release);
+            x.ped = 0, x.free_at = g_now + 0.5;  // a pose still running on its set is over by then
+        }
+        if (!x.ped) {
+            if (x.live.load())
+                n = i + 1;
+            continue;
+        }
+        n = i + 1;
+        FsSet* live = x.live.load();
+        if (!fs_vals_any(x.v) || g_fs_x_test_off) {  // nothing of the bone sliders for this one: the game's own values
+            if (live)
+                x.live.store(nullptr, std::memory_order_release);
+            x.dirty = g_fs_x_test_off, x.said_skel = 0;  // (the A/B test: bound again when switched back)
+            continue;
+        }
+        StSkel s;
+        if (!st_open(x.ped, s))
+            continue;
+        // (a partial bind - part of the list not on the body yet: once a second for 60 s, as for the played body)
+        const bool partial = live && live->skel == s.obj && x.partial_since > 0 && g_now - x.partial_since < 60;
+        const bool need = x.dirty || !live || live->skel != s.obj || live->slots != s.n || partial;
+        // (bound only to a body seen in the last look (each 0.5 s): a new person made in a deleted one's place is not it)
+        if (need && g_now >= x.next_bind && g_now - x.want_at < 0.75) {
+            x.next_bind = g_now + 1.0;
+            FsSet* S = live == &x.sets[0] ? &x.sets[1] : &x.sets[0];
+            int missing = 0;
+            const int r = fs_bind_set(x.ped, x.v, false, S, live && live->skel == s.obj ? live : nullptr, &missing);
+            if (r) {
+                if (!x.said_fail) {
+                    x.said_fail = true;
+                    logf("face shape: %s's other body (ped %p) has %s yet - tried again each second", fs_who_name(x.who), reinterpret_cast<void*>(x.ped),
+                         r == 4 ? "no face bones in its skeleton (a far body's low detail)" : "no posed head");
+                }
+                if (live && live->skel != s.obj)
+                    x.live.store(nullptr, std::memory_order_release);  // the old skeleton's set: not this body's any more
+                continue;
+            }
+            const bool same_skel = live && live->skel == S->skel;
+            if (same_skel && !x.dirty && x.partial_since > 0 && missing > x.missing)
+                continue;  // fewer than the partial set already steered: that set stays
+            if (same_skel && x.partial_since > 0 && missing != x.missing)
+                logf("face shape: %s's other body (ped %p) - %s (%d steered, %d of the list not on it; %.1f s after the partial bind)", fs_who_name(x.who),
+                     reinterpret_cast<void*>(x.ped), missing ? "more of the face bones bound" : "all face bones bound now", S->n, missing, g_now - x.partial_since);
+            x.partial_since = !missing ? 0 : same_skel && x.partial_since > 0 ? x.partial_since : g_now;
+            x.missing = missing;
+            x.dirty = false;
+            x.live.store(S, std::memory_order_release);
+            if (!st_hook_install().empty())
+                continue;
+            st_hook_attach();
+            if (x.said_skel != S->skel) {
+                x.said_skel = S->skel;
+                logf("face shape: %s's other body (ped %p) - bound to skeleton %p, %d head bones steered, %d of the list not on this body", fs_who_name(x.who),
+                     reinterpret_cast<void*>(x.ped), reinterpret_cast<void*>(S->skel), S->n, missing);
+                x.proof_at = g_now + 1.0;
+                x.proof_hits = x.hits.load();
+            }
+        }
+        if (x.proof_at > 0 && g_now >= x.proof_at) {
+            x.proof_at = 0;
+            std::string t;
+            if (const FsSet* L = x.live.load())
+                for (int k = 0; k < L->n && t.size() < 900; ++k) {
+                    const FsEnt& e = L->e[k];
+                    if (e.s[0] == 1 && e.s[1] == 1 && e.s[2] == 1 && e.t[0] == 0 && e.t[1] == 0 && e.t[2] == 0)
+                        continue;
+                    float now[12] = {};
+                    uintptr_t buf = 0;
+                    if (rd(L->skel, buf) && buf)
+                        safe_read(buf + size_t(e.slot) * 48, now, 48);
+                    char b[160];
+                    snprintf(b, sizeof b, " [bone %d: game's size %.3f %.3f %.3f -> in the skeleton now %.3f %.3f %.3f]", e.bone, e.bs[0], e.bs[1], e.bs[2], now[8], now[9], now[10]);
+                    t += b;
+                }
+            logf("face shape: %s's other body (ped %p): %u pose passes in the last second;%s", fs_who_name(x.who), reinterpret_cast<void*>(x.ped), x.hits.load() - x.proof_hits,
+                 t.c_str());
+        }
+    }
+    g_fs_xn.store(n, std::memory_order_release);
+}
+void fs_x_off()  // all other bodies back at the game's own values (before this DLL is swapped, a fault)
+{
+    for (auto& x : g_fs_x) {
+        x.live.store(nullptr, std::memory_order_release);
+        x.ped = 0;
     }
 }
 void fs_tick()
@@ -599,6 +810,16 @@ void fs_tick()
         if (st_open(player_ptr(), s) && (s.obj != last_skel || (live && live->slots != s.n))) {
             last_skel = s.obj;
             again = true;
+        }
+        if (g_fs_failed && fs_any())  // the last bind found no posed head (a load, a cutscene start): once a second until it binds
+            again = true;
+        if (!g_fs_failed && g_fs_partial_since > 0 && fs_any()) {  // a partial bind: once a second for 60 s
+            if (g_now - g_fs_partial_since < 60)
+                again = true;
+            else {
+                logf("face shape: still %d of the list not on this body after 60 s - kept as it is", g_fs_missing);
+                g_fs_partial_since = 0;
+            }
         }
     }
     if (again) {
@@ -630,14 +851,24 @@ void fs_tick()
 // Before this DLL is swapped: the game's own values go back in (a bone the game does not write each frame would keep ours).
 void fs_shutdown()
 {
-    FsSet* live = g_fs_live.load();
-    if (!live)
+    bool any = false;
+    auto calm = [&](FsSet* S) {
+        if (!S)
+            return;
+        any = true;
+        for (int i = 0; i < S->n; ++i)
+            for (int k = 0; k < 3; ++k)
+                S->e[i].t[k] = 0, S->e[i].s[k] = 1;
+    };
+    calm(g_fs_live.load());
+    for (auto& x : g_fs_x)
+        calm(x.live.load());
+    if (!any)
         return;
-    for (int i = 0; i < live->n; ++i)
-        for (int k = 0; k < 3; ++k)
-            live->e[i].t[k] = 0, live->e[i].s[k] = 1;
     Sleep(80);
     g_fs_live.store(nullptr, std::memory_order_release);
+    fs_x_off();
+    g_fs_xn.store(0, std::memory_order_release);
     Sleep(20);
 }
 int fs_find(const std::string& key)
@@ -647,4 +878,9 @@ int fs_find(const std::string& key)
             return c;
     return -1;
 }
-void fs_fault() { g_fs_live.store(nullptr, std::memory_order_release); }  // an offset went wrong inside the game's pose: all of them off
+void fs_fault()  // an offset went wrong inside the game's pose: all of them off (the other bodies' too)
+{
+    g_fs_live.store(nullptr, std::memory_order_release);
+    for (auto& x : g_fs_x)
+        x.live.store(nullptr, std::memory_order_release);
+}

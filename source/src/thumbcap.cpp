@@ -8,6 +8,11 @@
 // ui2 B2: one ask can hold several squares (the bake's copies side by side: one frame, N cards), and the capture
 // session stays open between asks (opened once for a whole bake, closed after TC_IDLE_MS without an ask) - a picture
 // is the first frame composed after its ask, not a new session's second frame.
+// VIEWCOVER (owner 12-11 14:32: "can we quickly stop \"taking pictures\" from blocking the viewport"): before the camera
+// leaves the editor's own view for the rack, one frame of the game window is taken (the character as he sees it) and
+// shown in a cover window over the game's picture until the camera is back on his view. The cover is a window of its own
+// (layered, topmost, a tool window, never activated, click-through): the window capture sees the game window only, so the
+// cover is never in a card picture. On the screen-grab way (no window capture here) there is no cover.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -27,6 +32,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -64,6 +70,10 @@ struct Crop {
 };
 struct Ask {
     uint32_t id = 0;
+    int kind = 0;  // 0 pictures; VIEWCOVER: 1 take the frame for the cover and show it, 2 take the cover away once the view is back
+    uint32_t gen = 0;  // VIEWCOVER: which cover (kind 1)
+    HWND below = nullptr;  // VIEWCOVER: the cover goes right under this window (Modmee's own over the game)
+    std::wstring text;     // VIEWCOVER: the line in its corner (empty: none)
     HWND hwnd = nullptr;
     int out = 128;  // the PNGs' side in pixels
     std::vector<Crop> crops;
@@ -92,6 +102,13 @@ std::thread g_th;
 bool g_quit = false;
 uint32_t g_next = 0;
 int g_way = 0;  // 0 not tried yet, 1 WGC works, 2 WGC refused: screen grab
+// VIEWCOVER state (g_mx): the newest cover asked for, whether it is still wanted, how it went
+uint32_t g_cov_ask = 0;     // the newest cover's number
+bool g_cov_want = false;    // a cover is wanted now (the game thread: from the ask until the camera is back)
+int g_cov_st = 0;           // 0 none, 1 on its way, 2 on the screen, -1 none possible (g_cov_why)
+std::string g_cov_why;
+float g_cov_ms = 0;         // ask -> on the screen
+int g_cov_w = 0, g_cov_h = 0;
 
 // ---- the picture: a crop of BGRA rows, area-averaged to out x out, written through WIC (.tmp, then moved in place)
 bool write_png(const std::wstring& path, const std::vector<uint8_t>& px, int side, std::string& why)
@@ -365,6 +382,115 @@ struct Wgc {
             why = why1.empty() ? "nothing could be cut from the frame" : why1;
         return mask != 0;
     }
+    // VIEWCOVER: the first frame composed after the ask, its whole client area as BGRA rows (opaque), top-down. Its own
+    // copy of the wait above (the card pictures' grab is left as it is).
+    bool grab_full(const Ask& a, std::vector<uint8_t>& out, int& w, int& h, std::string& why)
+    {
+        if (!open(a.hwnd, why))
+            return false;
+        used = GetTickCount64();
+        wgc::Direct3D11CaptureFrame frame{nullptr};
+        while (GetTickCount64() - a.t0 < 500) {
+            if (auto f = pool.TryGetNextFrame()) {
+                const auto cs = f.ContentSize();
+                if (cs.Width != size.Width || cs.Height != size.Height) {
+                    size = cs;
+                    pool.Recreate(rtdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+                    continue;
+                }
+                if (f.SystemRelativeTime().count() >= a.qpc) {
+                    frame = f;
+                    break;
+                }
+                continue;
+            }
+            Sleep(1);
+        }
+        if (!frame) {
+            why = "no frame came within 0.5 s";
+            close();
+            return false;
+        }
+        auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+        winrt::com_ptr<ID3D11Texture2D> tex;
+        access->GetInterface(__uuidof(ID3D11Texture2D), tex.put_void());
+        if (!tex) {
+            why = "the frame had no texture";
+            return false;
+        }
+        D3D11_TEXTURE2D_DESC td{};
+        tex->GetDesc(&td);
+        RECT wr{}, cr{};
+        POINT org{0, 0};
+        const bool geo = SUCCEEDED(DwmGetWindowAttribute(a.hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &wr, sizeof wr)) && GetClientRect(a.hwnd, &cr) && ClientToScreen(a.hwnd, &org);
+        const int offx = geo ? std::max(0L, org.x - wr.left) : 0, offy = geo ? std::max(0L, org.y - wr.top) : 0;
+        const int cw = geo ? cr.right : static_cast<int>(td.Width), ch = geo ? cr.bottom : static_cast<int>(td.Height);
+        D3D11_BOX box{static_cast<UINT>(offx), static_cast<UINT>(offy), 0, static_cast<UINT>(std::min<long>(offx + cw, td.Width)),
+                      static_cast<UINT>(std::min<long>(offy + ch, td.Height)), 1};
+        if (box.right <= box.left + 64 || box.bottom <= box.top + 64) {
+            why = "the game window is too small";
+            return false;
+        }
+        D3D11_TEXTURE2D_DESC sd{};
+        sd.Width = box.right - box.left, sd.Height = box.bottom - box.top, sd.MipLevels = 1, sd.ArraySize = 1;
+        sd.Format = td.Format, sd.SampleDesc.Count = 1, sd.Usage = D3D11_USAGE_STAGING, sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        winrt::com_ptr<ID3D11Texture2D> stg;
+        if (FAILED(dev->CreateTexture2D(&sd, nullptr, stg.put()))) {
+            why = "no staging texture";
+            return false;
+        }
+        ctx->CopySubresourceRegion(stg.get(), 0, 0, 0, 0, tex.get(), 0, &box);
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (FAILED(ctx->Map(stg.get(), 0, D3D11_MAP_READ, 0, &m))) {
+            why = "the frame could not be read";
+            return false;
+        }
+        w = static_cast<int>(sd.Width), h = static_cast<int>(sd.Height);
+        out.resize(static_cast<size_t>(w) * h * 4);
+        double sum = 0;
+        for (int y = 0; y < h; ++y) {
+            const uint8_t* src = static_cast<const uint8_t*>(m.pData) + static_cast<size_t>(y) * m.RowPitch;
+            uint8_t* dst = &out[static_cast<size_t>(y) * w * 4];
+            memcpy(dst, src, static_cast<size_t>(w) * 4);
+            for (int x = 0; x < w; ++x)
+                dst[x * 4 + 3] = 255;
+            if ((y & 15) == 0)
+                for (int x = 0; x < w; x += 16)
+                    sum += dst[x * 4] + dst[x * 4 + 1] + dst[x * 4 + 2];
+        }
+        ctx->Unmap(stg.get(), 0);
+        frame = nullptr;
+        const double n = std::max(1.0, std::ceil(h / 16.0) * std::ceil(w / 16.0));
+        if (sum / (3.0 * n) < 3.0) {
+            why = "the frame was black";
+            return false;
+        }
+        return true;
+    }
+    // VIEWCOVER: wait until n frames composed after qpc have come (the camera is back on his view in them), at most cap ms
+    int frames_after(int64_t qpc, int n, ULONGLONG cap)
+    {
+        if (!session)
+            return 0;
+        const ULONGLONG t0 = GetTickCount64();
+        int got = 0;
+        while (got < n && GetTickCount64() - t0 < cap) {
+            if (auto f = pool.TryGetNextFrame()) {
+                const auto cs = f.ContentSize();
+                if (cs.Width != size.Width || cs.Height != size.Height) {
+                    size = cs;
+                    pool.Recreate(rtdev, wdx::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+                    continue;
+                }
+                if (f.SystemRelativeTime().count() >= qpc)
+                    ++got;
+                continue;
+            }
+            Sleep(1);
+        }
+        used = GetTickCount64();
+        return got;
+    }
 } g_wgc;
 
 // ---- fallback: the screen under the game's client area, Modmee's own windows hidden from capture for the grab
@@ -444,6 +570,257 @@ bool screen_grab(const Ask& a, std::vector<std::vector<uint8_t>>& px, uint32_t& 
     return mask != 0;
 }
 
+// ---- VIEWCOVER: the cover window, on a thread of its own (a window must answer its messages; the worker waits on asks)
+constexpr UINT WM_COV_SHOW = WM_APP + 41, WM_COV_HIDE = WM_APP + 42;
+struct Cover {
+    std::thread th;
+    std::atomic<HWND> w{nullptr};
+    HANDLE ready = nullptr, shown = nullptr;  // events: the window exists; a show is done
+    std::atomic<bool> vis{false};
+    std::mutex mx;  // what to show next (worker -> cover thread)
+    std::vector<uint8_t> px;
+    int pw = 0, ph = 0, x = 0, y = 0;
+    HWND below = nullptr;
+    std::wstring text;
+    float scale = 1.f;
+    bool ok = false;  // the last show is on the screen
+    // rel31 (16:1x UTC, g5f: the cover stayed drawn over Discord while the game was behind it): the cover is TOPMOST, so
+    // while another program is in front it is hidden (as the panel hides itself) and comes back when the game is in
+    // front again. vis stays true meanwhile (the cover is held; the bake goes on): nobody is looking at the game.
+    bool away = false;  // held but hidden: another program is in front (cover thread only)
+    int sx = 0, sy = 0, sw = 0, sh = 0;  // where the last show stands (cover thread only)
+    HWND sbelow = nullptr;
+} g_cov;
+bool cov_game_front()  // the window in front belongs to the game (its own windows: the panel, the dots, the mouse window)
+{
+    DWORD pid = 0;
+    if (HWND f = GetForegroundWindow())
+        GetWindowThreadProcessId(f, &pid);
+    return pid == GetCurrentProcessId();
+}
+void cov_place(HWND hw, bool show)
+{
+    Cover& c = g_cov;
+    if (show)
+        SetWindowPos(hw, c.sbelow && IsWindow(c.sbelow) ? c.sbelow : HWND_TOPMOST, c.sx, c.sy, c.sw, c.sh, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOREDRAW);
+    else
+        ShowWindow(hw, SW_HIDE);
+    c.away = !show;
+}
+void cov_show(HWND hw)
+{
+    Cover& c = g_cov;
+    std::vector<uint8_t> px;
+    int w = 0, h = 0, x = 0, y = 0;
+    HWND below = nullptr;
+    std::wstring text;
+    float sc = 1.f;
+    {
+        std::lock_guard<std::mutex> lk(c.mx);
+        px.swap(c.px);
+        w = c.pw, h = c.ph, x = c.x, y = c.y, below = c.below, text = c.text, sc = c.scale;
+    }
+    c.ok = false;
+    if (px.size() != static_cast<size_t>(w) * h * 4 || w < 64 || h < 64) {
+        SetEvent(c.shown);
+        return;
+    }
+    HDC scr = GetDC(nullptr), mem = CreateCompatibleDC(scr);
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader, bi.bmiHeader.biWidth = w, bi.bmiHeader.biHeight = -h, bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    HBITMAP bm = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bm && bits) {
+        uint8_t* B = static_cast<uint8_t*>(bits);
+        memcpy(B, px.data(), px.size());
+        HGDIOBJ ob = SelectObject(mem, bm);
+        // the line in a corner (bottom left: the panel stands on the right): a dark rounded card, light text, as the panel's
+        if (!text.empty()) {
+            const int fs = std::max(11, static_cast<int>(15.f * sc + 0.5f)), padx = static_cast<int>(12.f * sc), pady = static_cast<int>(7.f * sc),
+                      mar = static_cast<int>(20.f * sc), rad = std::max(3, static_cast<int>(8.f * sc));
+            HFONT f = CreateFontW(-fs, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+            HGDIOBJ of = SelectObject(mem, f);
+            RECT tr{0, 0, 0, 0};
+            DrawTextW(mem, text.c_str(), -1, &tr, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            RECT bx{mar, h - mar - (tr.bottom + 2 * pady), mar + tr.right + 2 * padx, h - mar};
+            bx.left = std::max(0L, bx.left), bx.top = std::max(0L, bx.top), bx.right = std::min<long>(w, bx.right), bx.bottom = std::min<long>(h, bx.bottom);
+            for (int yy = bx.top; yy < bx.bottom; ++yy)
+                for (int xx = bx.left; xx < bx.right; ++xx) {
+                    // rounded corners: distance into the corner circle
+                    const int cx = xx < bx.left + rad ? bx.left + rad : xx >= bx.right - rad ? bx.right - rad - 1 : xx;
+                    const int cy = yy < bx.top + rad ? bx.top + rad : yy >= bx.bottom - rad ? bx.bottom - rad - 1 : yy;
+                    const float d = std::sqrt(static_cast<float>((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy)));
+                    const float k = 0.78f * std::clamp(rad + 0.5f - d, 0.f, 1.f);
+                    uint8_t* p = B + (static_cast<size_t>(yy) * w + xx) * 4;
+                    p[0] = static_cast<uint8_t>(p[0] * (1.f - k) + 22.f * k);
+                    p[1] = static_cast<uint8_t>(p[1] * (1.f - k) + 20.f * k);
+                    p[2] = static_cast<uint8_t>(p[2] * (1.f - k) + 18.f * k);
+                }
+            SetBkMode(mem, TRANSPARENT);
+            SetTextColor(mem, RGB(242, 240, 236));
+            RECT tx{bx.left + padx, bx.top + pady, bx.right - padx, bx.bottom - pady};
+            DrawTextW(mem, text.c_str(), -1, &tx, DT_SINGLELINE | DT_NOPREFIX | DT_LEFT | DT_VCENTER);
+            GdiFlush();
+            for (int yy = bx.top; yy < bx.bottom; ++yy)  // GDI's text leaves alpha 0: the cover is opaque everywhere
+                for (int xx = bx.left; xx < bx.right; ++xx)
+                    B[(static_cast<size_t>(yy) * w + xx) * 4 + 3] = 255;
+            SelectObject(mem, of);
+            DeleteObject(f);
+        }
+        POINT pt{x, y}, z{0, 0};
+        SIZE sz{w, h};
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        c.ok = UpdateLayeredWindow(hw, scr, &pt, &sz, mem, &z, 0, &bf, ULW_ALPHA) != FALSE;
+        SelectObject(mem, ob);
+        if (c.ok) {
+            // under Modmee's own windows (the panel, the dots, the window that takes the mouse), over the game
+            c.sx = x, c.sy = y, c.sw = w, c.sh = h, c.sbelow = below;
+            const bool front = cov_game_front();
+            cov_place(hw, front);  // another program in front: held, but not drawn over that program
+            c.vis = true;
+            if (front)
+                DwmFlush();  // composed once with the cover: on the screen
+        }
+    }
+    if (bm)
+        DeleteObject(bm);
+    DeleteDC(mem);
+    ReleaseDC(nullptr, scr);
+    SetEvent(c.shown);
+}
+LRESULT CALLBACK cov_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    switch (m) {
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_COV_SHOW:
+        cov_show(h);
+        return 0;
+    case WM_COV_HIDE:
+        ShowWindow(h, SW_HIDE);
+        g_cov.vis = false;
+        g_cov.away = false;
+        return 0;
+    case WM_TIMER:  // rel31: the cover follows whether the game is in front (hidden behind other programs' windows)
+        if (g_cov.vis.load()) {
+            const bool front = cov_game_front();
+            if (front == g_cov.away)
+                cov_place(h, front);
+        }
+        return 0;
+    case WM_CLOSE:
+        DestroyWindow(h);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+void cov_thread()
+{
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // the game's client area in real pixels
+    wchar_t cls[64];
+    swprintf(cls, 64, L"ModmeeCover_%lu_%llu", GetCurrentProcessId(), static_cast<unsigned long long>(GetTickCount64()));
+    HINSTANCE hi = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&cov_proc), &hi);
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = &cov_proc;
+    wc.hInstance = hi;
+    wc.lpszClassName = cls;
+    HWND w = nullptr;
+    if (RegisterClassW(&wc))
+        w = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, cls, L"Modmee cover", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, hi,
+                            nullptr);
+    g_cov.w = w;
+    if (w)
+        SetTimer(w, 1, 100, nullptr);  // rel31: 10 times a second, is the game still in front (only acts while held)
+    SetEvent(g_cov.ready);
+    if (w) {
+        MSG msg;
+        while (GetMessageW(&msg, nullptr, 0, 0) > 0)
+            DispatchMessageW(&msg);
+    }
+    g_cov.w = nullptr;
+    g_cov.vis = false;
+    UnregisterClassW(cls, hi);
+}
+HWND cov_window()  // the worker: the cover thread started on first use
+{
+    if (HWND w = g_cov.w.load())
+        return w;
+    if (g_cov.th.joinable())
+        return nullptr;  // (it could not make its window)
+    if (!g_cov.ready)
+        g_cov.ready = CreateEventW(nullptr, TRUE, FALSE, nullptr), g_cov.shown = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    ResetEvent(g_cov.ready);
+    g_cov.th = std::thread(cov_thread);
+    WaitForSingleObject(g_cov.ready, 2000);
+    return g_cov.w.load();
+}
+void cov_stop()  // the mod unloads: the window goes before the code of its procedure
+{
+    if (HWND w = g_cov.w.load())
+        PostMessageW(w, WM_CLOSE, 0, 0);
+    if (g_cov.th.joinable())
+        g_cov.th.join();
+    g_cov.th = std::thread();
+    std::lock_guard<std::mutex> lk(g_cov.mx);
+    g_cov.px.clear();
+    g_cov.px.shrink_to_fit();
+}
+// the worker, kind 1: the frame, then the cover with it (false: none - why says why)
+bool cov_up(const Ask& a, std::string& why)
+{
+    if (g_way == 2) {
+        why = "the window capture does not work here (screen grab): no cover";
+        return false;
+    }
+    std::vector<uint8_t> px;
+    int w = 0, h = 0;
+    bool ok = false;
+    try {
+        ok = g_wgc.grab_full(a, px, w, h, why);
+    } catch (const winrt::hresult_error& e) {
+        char b[64];
+        snprintf(b, sizeof b, "capture error 0x%08lx", static_cast<unsigned long>(e.code()));
+        why = b;
+        g_wgc.close();
+    } catch (...) {
+        why = "capture error";
+        g_wgc.close();
+    }
+    if (!ok)
+        return false;
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (!g_cov_want || g_cov_ask != a.gen) {
+            why = "not wanted any more";
+            return false;
+        }
+        g_cov_w = w, g_cov_h = h;
+    }
+    POINT org{0, 0};
+    if (!ClientToScreen(a.hwnd, &org)) {
+        why = "the game window is gone";
+        return false;
+    }
+    const HWND cw = cov_window();
+    if (!cw) {
+        why = "the cover window could not be made";
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_cov.mx);
+        g_cov.px.swap(px);
+        g_cov.pw = w, g_cov.ph = h, g_cov.x = org.x, g_cov.y = org.y;
+        g_cov.below = a.below, g_cov.text = a.text;
+        g_cov.scale = std::max(1.f, static_cast<float>(GetDpiForWindow(a.hwnd)) / 96.f);
+    }
+    return true;
+}
 // B2: a written picture copied to its second place too (.tmp, then moved in place)
 void copy_to(const std::wstring& from, const std::wstring& to)
 {
@@ -477,6 +854,56 @@ void work()
                 break;
             a = std::move(g_q.front());
             g_q.pop_front();
+        }
+        if (a.kind == 1) {  // VIEWCOVER: the frame, then the cover with it
+            std::string why;
+            bool up = false;
+            if (!IsWindow(a.hwnd))
+                why = "the game window is gone";
+            else if (IsIconic(a.hwnd))
+                why = "the game is minimised";
+            else if (cov_up(a, why)) {
+                if (const HWND cw = g_cov.w.load()) {
+                    ResetEvent(g_cov.shown);
+                    PostMessageW(cw, WM_COV_SHOW, 0, 0);
+                    up = WaitForSingleObject(g_cov.shown, 500) == WAIT_OBJECT_0 && g_cov.ok;
+                }
+                if (!up)
+                    why = "the cover did not come on the screen";
+            }
+            std::lock_guard<std::mutex> lk(g_mx);
+            if (g_cov_ask == a.gen) {
+                if (up && g_cov_want)
+                    g_cov_st = 2, g_cov_ms = static_cast<float>(GetTickCount64() - a.t0);
+                else
+                    g_cov_st = -1, g_cov_why = up ? "not wanted any more" : why;
+            }
+            if (up && !(g_cov_want && g_cov_ask == a.gen))
+                if (const HWND cw = g_cov.w.load())
+                    PostMessageW(cw, WM_COV_HIDE, 0, 0);
+            continue;
+        }
+        if (a.kind == 2) {  // VIEWCOVER: away once frames with the editor's view are composed (no newer cover wanted)
+            bool again = false;  // a newer cover is already wanted (the pictures went on): it stays, no wait
+            {
+                std::lock_guard<std::mutex> lk(g_mx);
+                again = g_cov_want;
+            }
+            if (g_cov.vis.load() && !again) {
+                try {
+                    if (g_wgc.session)
+                        g_wgc.frames_after(a.qpc, 2, 300);  // rel31 (slices): 2 frames with his view, then the still goes
+                    else
+                        Sleep(60);
+                } catch (...) {
+                    g_wgc.close();
+                }
+                std::lock_guard<std::mutex> lk(g_mx);
+                if (!g_cov_want)
+                    if (const HWND cw = g_cov.w.load())
+                        PostMessageW(cw, WM_COV_HIDE, 0, 0);
+            }
+            continue;
         }
         std::vector<std::vector<uint8_t>> px;
         std::string why, why1;
@@ -600,7 +1027,59 @@ extern "C" int mm_tc_poll(uint32_t id, char* why, int n)
     const int st = mm_tc_poll_n(id, why, n, nullptr, nullptr, nullptr);
     return st == 2 ? 0 : st;  // (the one-picture callers wait for the file itself)
 }
-// the mod unloads: the worker ends (a picture being taken finishes first, at most ~1.5 s)
+// VIEWCOVER, the game thread: a cover over the game's picture (the frame taken now) until mm_tc_cover_end. below: the
+// window it goes right under. flags 1 (a hold, viewcover.h): a frame from up to 0.1 s before the ask is good too (the
+// view as it was before the caller's change shows). 0 not asked (the queue is full, the screen-grab way, stopping), else
+// its number.
+extern "C" uint32_t mm_tc_cover_begin(HWND hwnd, HWND below, const wchar_t* text, int flags)
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (g_quit || g_q.size() >= 8 || !hwnd)
+        return 0;
+    if (g_way == 2) {
+        g_cov_st = -1, g_cov_why = "the window capture does not work here (screen grab): no cover";
+        return 0;
+    }
+    if (!g_th.joinable())
+        g_th = std::thread(work);
+    Ask a;
+    a.id = 0, a.kind = 1, a.gen = ++g_cov_ask ? g_cov_ask : ++g_cov_ask;
+    a.hwnd = hwnd, a.below = below, a.text = text ? text : L"";
+    a.qpc = qpc_100ns() - ((flags & 1) ? 1000000 : 0), a.t0 = GetTickCount64();
+    g_cov_want = true, g_cov_st = 1, g_cov_why.clear(), g_cov_ms = 0;
+    g_q.push_back(std::move(a));
+    g_cv.notify_one();
+    return g_cov_ask;
+}
+// the camera is back on the editor's view: the cover goes once frames with it are composed
+extern "C" void mm_tc_cover_end()
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (!g_cov_want && g_cov_st == 0)
+        return;
+    g_cov_want = false, g_cov_st = 0;
+    if (g_quit || !g_th.joinable())
+        return;
+    Ask a;
+    a.kind = 2, a.qpc = qpc_100ns(), a.t0 = GetTickCount64();
+    g_q.push_back(std::move(a));
+    g_cv.notify_one();
+}
+// 0 none, 1 on its way, 2 on the screen, -1 none possible (why); ms: ask -> on the screen; w, h: its size
+extern "C" int mm_tc_cover_state(char* why, int n, float* ms, int* w, int* h)
+{
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (why && n > 0)
+        snprintf(why, static_cast<size_t>(n), "%s", g_cov_why.c_str());
+    if (ms)
+        *ms = g_cov_ms;
+    if (w)
+        *w = g_cov_w;
+    if (h)
+        *h = g_cov_h;
+    return g_cov_st;
+}
+// the mod unloads: the worker ends (a picture being taken finishes first, at most ~1.5 s), then the cover window goes
 extern "C" void mm_tc_stop()
 {
     {
@@ -611,7 +1090,9 @@ extern "C" void mm_tc_stop()
     }
     if (g_th.joinable())
         g_th.join();
+    cov_stop();
     std::lock_guard<std::mutex> lk(g_mx);
     g_quit = false;
     g_ans.clear();
+    g_cov_want = false, g_cov_st = 0, g_cov_why.clear();
 }

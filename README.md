@@ -28,6 +28,14 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.0
+
+- **Your character stays in view while the card pictures are taken:** a small "Taking card pictures" line at the top instead of a still picture over the view. Any key, mouse move or controller button brings the live view back at once and pauses the pictures until you stop for 2 s; the pictures are taken in short moments between live frames.
+- **Card pictures show the character:** the copies the pictures are taken of are no longer hidden by the editor (no more cards of the empty sky).
+- **New:** freckles and moles per zone on the Body page ([#6](https://github.com/Modmee/modmee-character-editor/issues/6)); People's outfits on the Outfits page, a person's own clothes as one pick ([#16](https://github.com/Modmee/modmee-character-editor/issues/16)); one shared "Return to Defaults" row at the top of every category page.
+- **Fixes:** Surprise me makes one whole change per press; no empty eye sockets after a look; after "Back to the original" and closing the editor the character shows already dressed; the game takes no controls from the player while the editor is open ([#15](https://github.com/Modmee/modmee-character-editor/issues/15)); the colour wheel no longer traps the keys; Lucia keeps her look when the game re-dresses her while you play Jason ([#17](https://github.com/Modmee/modmee-character-editor/issues/17)); the loader says why it did not start ([#18](https://github.com/Modmee/modmee-character-editor/issues/18)); the Outfits page names saved outfits that are hidden because they were saved on the other body, and a piece the game never takes no longer makes the look flicker ([#7](https://github.com/Modmee/modmee-character-editor/issues/7)).
+- **Face shape in cutscenes:** the head, eye, ear and neck sliders now also stay on the copies the game uses in cutscenes and on the main character you are not playing, and come back by themselves after loading a save.
+
 ## New in 0.30.1
 
 - **Import and export characters:** share a saved character, or a changed person of the world, as one text file, and bring other people's files into your game ([Import / export](#import--export)).
@@ -118,21 +126,33 @@ says (its bundle comes with an installer, `Install-VISE.cmd`). Start the game on
 
 1. Download `ModmeeCharacterEditor-<version>.zip` from the
    [latest release](https://github.com/Modmee/modmee-character-editor/releases/latest) and unpack it.
-2. Open your VISE folder: the folder VISE was installed into, the one that holds `vise_core.dll`
-   (the VISE installer shows it as "Target folder"). In it is a folder called `plugins`, with
-   `vise-menu.asi` inside.
-3. In the unpacked zip, open the folder that holds `modmee.asi`. Copy **everything** in it (the
-   `modmee` files and the folder `modmee_core`) into VISE's `plugins` folder, so that `modmee.asi`
-   sits next to `vise-menu.asi`.
-4. Start the game and press <kbd>F5</kbd>, or on a controller hold <kbd>RB</kbd> and press D-pad <kbd>Right</kbd>.
+2. Find your VISE folder: the one that holds `vise_core.dll` (the VISE installer shows it as "Target
+   folder"). In it is a folder called `plugins`, with `vise-menu.asi` inside. On Vodka and other forks VISE
+   may be installed in the runner's `bin` folder (e.g. `vodka\bin`): use the `plugins` folder next to
+   `vise_core.dll`, wherever that is.
+3. Copy the zip's `plugins` folder into the VISE folder (the one with `vise_core.dll`) and let Windows
+   merge it. Only `plugins` goes in: the zip's `assets` (the pictures of this page) and `source` (the code,
+   for building the mod yourself) are not needed to play and go nowhere. Do not copy the whole zip into the
+   game's or the runner's main folder.
+4. Check: `modmee.asi` must sit directly in `plugins`, next to `vise-menu.asi`, not in `plugins\plugins`.
+   The folder `modmee_core` (with `modmee_core.dll` inside) sits next to it.
+5. Copy, don't symlink: VISE 0.4.0 and newer skip plugin files that are symbolic links.
+6. Start the game and press <kbd>F5</kbd>, or on a controller hold <kbd>RB</kbd> and press D-pad <kbd>Right</kbd>.
 
-Not sure where your VISE folder is? Search your PC for `vise-menu.asi`: the folder it is in is the
-`plugins` folder you need.
+Not sure where your VISE folder is? Search your PC for `vise_core.dll`: the `plugins` folder next to it
+is the one you need.
 
-The settings file `modmee.ini` is written on the first start. If nothing happens on F5, look for
-`modmee.log` in that folder: if it is not there, the mod was not loaded and sits in the wrong folder
-(it must be the one with `vise-menu.asi` in it). VISE's own `vise.log`, next to `vise_core.dll`, lists
-every plugin it loaded; `loaded plugin 'modmee.asi'` should be in it.
+The settings file `modmee.ini` and the log `modmee.log` are written into that `plugins` folder on the
+first start. If nothing happens on F5:
+
+- No `modmee.log` in `plugins` at all: the mod was not loaded. It sits in the wrong folder (see step 4),
+  or it is a symbolic link (step 5). VISE's own `vise.log`, next to `vise_core.dll`, lists every plugin it
+  loaded; `loaded plugin 'modmee.asi'` should be in it.
+- `modmee.log` is there and says `NOT STARTED`: the line says which part of VISE is missing and which VISE
+  version you have. Update VISE.
+- With VISE's plugin watch on (`enable_plugin_watch = true` in `vise.ini`), versions up to 0.30.1 looked for
+  their files in VISE's `plugins\.vise-hot` copy folder and wrote their log there as `modmee.<numbers>.log`,
+  so F5 did nothing. Update Modmee, or set `enable_plugin_watch = false`.
 
 **Coming from 0.19.1 or older?** Those versions were called `lucia_mandy`. Copy the new files in as
 above; nothing has to be deleted by hand. The mod switches the old `lucia_mandy.asi` off, removes the
@@ -472,6 +492,11 @@ always agree.
 | `dress_gate` | 1 (the default): when the game dresses the played character, the look and the picks go into its outfit before it shows. 0 switches that off: the look is put back after the game's change, as before 0.24.0. |
 | `body_swap` | 1: a whole look of the other sex plays on that person's own body (see Whole looks; new in 0.25.0). 0, the default, keeps it on your character's own body. |
 | `hair_hit` | 1 (the default; new in 0.30.0): the shapes the game's hair collides with grow with the played character's size, so long hair stays on the shoulders and back of a tall character. 0 leaves the game's own hair collision. On another game version it checks the game's code first and stays off when it differs (one log line: `hair hit: off - ...`). |
+| `pad_lock` | 1 (the default; new in 0.31.0): while the editor is open the game takes no controls from the player (the lock the game's shops use). 0: as before. |
+| `close_hold` | New in 0.31.0: after the editor closes, the played character stays hidden at most this many seconds (default 1.5; up to 4 after "Back to the original") until what the close puts on is on, so they show already dressed. 0: shown at once. |
+| `look_clothes` | 1 (the default; new in 0.31.0): a person's look picked on their page brings their clothes once, as wardrobe picks. |
+| `view_cover` | 1 (the default; new in 0.31.0): while Surprise me or a person's look is put on, the view holds still until the whole change is on. 0: as before. |
+| `edit_twin` | 0 (the default). Experimental, new in 0.31.0: 1 = a second, unseen copy shows the look before while the copy changes; 2 = the still view holds during a try-on. |
 | `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `editor_key` | The key that opens and closes the editor (default `F5`; new in 0.26.3): `F1` to `F24` except `F4`, `INSERT`, `HOME`, `END`, `PAUSE`, `SCROLLLOCK` or a virtual-key code such as `0x7A`. Letters, digits and the keys the editor uses itself are not taken (F5 stays, and the log says so). |
@@ -595,6 +620,15 @@ always agree.
   test), and removes the other body after the way back. It stays off by default: walking and a car on the other body
   were not run for this release. Tested as built from `source/` in a running game: loads with `body_swap=0` and hair
   collision on, about a minute with no fault in the log.
+- New in 0.31.0: the card pictures are still taken through the game's own camera, so while they are taken the
+  view leaves the character for short moments (about 0.3 s on average, sometimes up to about 0.8 s); the line at
+  the top shows when. About a quarter of the cards show the character off-centre. People's outfits lists only the
+  people whose clothes the game has loaded in this session. The face shape on the character you are not playing
+  covers the head, eye, ear and neck sliders, not yet the nose, jaw and cheek sliders; it was tested on copies the
+  game made, not in a story cutscene. With the editor open, the controller no longer moves the character (tested);
+  turning the view with the right stick was not tested with a real controller for this release. `edit_twin=1` is
+  an experiment and stays off by default. Tested as built from `source/` in a running game: the build
+  loads with `body_swap=0` and hair collision on, and ran for over a minute with no fault in the log.
 - Fixed in 0.30.0: the menu's clothes not being what the character wears (each open put the editor copy's default
   T-shirt and shorts back); a deformed Jason after closing the editor; a helmet tried on just before closing going
   on the played Lucia; vehicles hidden after the editor; the character you play being hurt while the editor is open; twitching

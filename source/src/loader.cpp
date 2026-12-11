@@ -13,6 +13,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 
@@ -27,6 +28,7 @@ vise_handle_t g_tick{};
 std::filesystem::path g_dir, g_core_dir, g_core_src;
 std::wstring g_base;  // the name of this .asi without the ending: every file of the mod starts with it
 bool g_stand_down = false;
+bool g_hot = false;  // #18: VISE loaded a copy of this .asi from plugins\.vise-hot (its plugin watch)
 HMODULE g_core = nullptr;
 std::filesystem::path g_core_copy;
 tick_fn g_core_tick = nullptr;
@@ -48,6 +50,64 @@ void logf(const char* fmt, ...)
         fprintf(f, "%02d:%02d:%02d.%03d [loader] %s\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, buf);
         fclose(f);
     }
+}
+
+// #18 (12-11): where the mod's files are and the name they start with. With enable_plugin_watch = true VISE 0.4.0
+// loads a copy of the .asi, plugins\.vise-hot\modmee.<n>.<pid>.asi: the core, the ini and the log stay in the real
+// plugins folder under the real name (before, the loader looked for modmee.<n>.<pid>_core in .vise-hot - no core, and
+// the log went into that hidden copy folder).
+void set_paths(const std::filesystem::path& self)
+{
+    g_dir = self.parent_path();
+    std::wstring base = self.stem().wstring();
+    if (_wcsicmp(g_dir.filename().c_str(), L".vise-hot") == 0) {
+        g_hot = true;
+        g_dir = g_dir.parent_path();
+        for (int k = 0; k < 2; ++k) {  // ".<pid>", then ".<n>"
+            const size_t dot = base.rfind(L'.');
+            if (dot == std::wstring::npos || dot == 0 || dot + 1 >= base.size() ||
+                base.find_first_not_of(L"0123456789", dot + 1) != std::wstring::npos)
+                break;
+            base.resize(dot);
+        }
+    }
+    g_base = base;
+    g_core_dir = g_dir / (g_base + L"_core");
+    g_core_src = g_core_dir / (g_base + L"_core.dll");
+}
+
+// #18: which VISE this is, for the log: the version from vise-bundle.json next to vise_core.dll (the runner bundle
+// ships it; vise_core.dll has no version resource) and the host's ABI against the one this build was made for.
+std::string vise_text(const vise_host_api_v1* host)
+{
+    std::string ver = "version unknown";
+    std::filesystem::path core;
+    if (HMODULE m = GetModuleHandleW(L"vise_core.dll")) {
+        wchar_t p[MAX_PATH] = {};
+        if (GetModuleFileNameW(m, p, MAX_PATH))
+            core = p;
+    }
+    if (!core.empty()) {
+        if (FILE* f = _wfopen((core.parent_path() / L"vise-bundle.json").c_str(), L"rb")) {
+            char b[4096] = {};
+            const size_t n = fread(b, 1, sizeof b - 1, f);
+            fclose(f);
+            b[n] = 0;
+            if (const char* v = strstr(b, "\"version\"")) {
+                v = strchr(v + 9, '"');
+                const char* e = v ? strchr(v + 1, '"') : nullptr;
+                if (v && e && e - v < 40)
+                    ver = "version " + std::string(v + 1, e);
+            }
+        } else
+            ver = "version unknown (no vise-bundle.json next to vise_core.dll)";
+    } else
+        ver = "version unknown (vise_core.dll not loaded under that name)";
+    char b[512];
+    snprintf(b, sizeof b, "VISE %s, host ABI %u.%u (table %u bytes) - this build needs ABI %d.%d+ (%u bytes); vise_core.dll: %ls",
+             ver.c_str(), host ? host->abi_major : 0u, host ? host->abi_minor : 0u, host ? host->size : 0u, VISE_ABI_MAJOR, VISE_ABI_MINOR,
+             static_cast<unsigned>(sizeof(vise_host_api_v1)), core.empty() ? L"?" : core.c_str());
+    return b;
 }
 
 void unload_core()
@@ -171,22 +231,30 @@ void VISE_CALL on_tick(void*, double dt)
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
 {
-    const vise::Host api(host);
-    if (const auto st = api.check(); st != VISE_OK)
-        return st;
-    if (!api.has_capability("script_tick") || !api.has_natives())
-        return VISE_ERR_NOT_SUPPORTED;
-    if (const auto st = vise::fill_info(info, "Modmee Character Editor", "0.4.0", "Modmee (built on KLVS and Z-ROX research)"); st != VISE_OK)
-        return st;
+    // #18 (12-11, "F5 does nothing", no modmee.log anywhere): the paths first, so a check that fails says which one in
+    // modmee.log (before, the loader returned without a word and VISE's list simply had no Modmee)
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(&on_tick), &self);
     wchar_t path[MAX_PATH] = {};
     GetModuleFileNameW(self, path, MAX_PATH);
-    g_dir = std::filesystem::path(path).parent_path();
-    g_base = std::filesystem::path(path).stem().wstring();
-    g_core_dir = g_dir / (g_base + L"_core");
-    g_core_src = g_core_dir / (g_base + L"_core.dll");
+    set_paths(std::filesystem::path(path));
+    const vise::Host api(host);
+    if (const auto st = api.check(); st != VISE_OK) {
+        logf("NOT STARTED: this VISE does not fit (check failed, status %d) - %s. Update VISE to 0.4.0 or newer.", int(st), vise_text(host).c_str());
+        return st;
+    }
+    const bool tick = api.has_capability("script_tick"), natives = api.has_natives();
+    if (!tick || !natives) {
+        logf("NOT STARTED: this VISE has no %s%s%s - %s. Update VISE to 0.4.0 or newer.", tick ? "" : "script_tick",
+             !tick && !natives ? " and no " : "", natives ? "" : "natives", vise_text(host).c_str());
+        api.log(VISE_LOG_WARN, tick ? "[modmee] not started: VISE has no natives" : "[modmee] not started: VISE has no script_tick");
+        return VISE_ERR_NOT_SUPPORTED;
+    }
+    if (const auto st = vise::fill_info(info, "Modmee Character Editor", "0.4.0", "Modmee (built on KLVS and Z-ROX research)"); st != VISE_OK) {
+        logf("NOT STARTED: VISE refused the plugin's name (status %d) - %s", int(st), vise_text(host).c_str());
+        return st;
+    }
     std::error_code ec;
     // the log of a version before 0.20.0 goes on under the new name
     if (g_base != L"lucia_mandy" && !std::filesystem::exists(g_dir / (g_base + L".log"), ec))
@@ -197,7 +265,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         if (e.path().filename().wstring().rfind(L"live_", 0) == 0)
             std::filesystem::remove(e.path(), ec);
     g_api = host;
-    logf("---- loader 0.4.0 started; core at %ls", g_core_src.c_str());
+    logf("---- loader 0.4.0 started; core at %ls%s", g_core_src.c_str(), g_hot ? " (VISE runs this .asi from its plugins\\.vise-hot copy: the files stay here)" : "");
+    logf("%s; this .asi: %ls", vise_text(host).c_str(), path);
     retire_old();
     if (const auto st = api.register_tick(on_tick, nullptr, &g_tick); st != VISE_OK) {
         logf("register_tick failed: %d", int(st));

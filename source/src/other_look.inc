@@ -308,16 +308,30 @@ void ol_fail(const char* why)
     ol_prev_drop();
 }
 // The pieces of a person that go onto him: no clothes, body meshes only when the setting says so.
-std::vector<Item> ol_pieces(const std::vector<Item>& all)
+// lookfilter (12-11): and only the pieces look_off (wear_ui.inc) lets through - a piece no table knows that sits in no
+// place of the body's own stays off (a woman's look came with a goatee line and a chin tuft), as does facial and chest
+// hair when the look gives him a woman's body.
+std::vector<Item> ol_pieces(const std::vector<Item>& all, uint64_t model)
 {
     std::vector<Item> pieces;
+    const bool woman = wd_sex_of_model(model) == 1;
+    std::string lf;
     for (const auto& i : all) {
         if (ol_clothing(i.h))
             continue;
         if (is_body_mesh(i.h) && !g_cfg.body_meshes)
             continue;
+        if (const int why = look_off(i.h, woman)) {
+            char b[64];
+            snprintf(b, sizeof b, "%08x@%08x%s ", i.h, wd_slot(i.h), why == 2 ? "(facial/chest hair)" : why == 3 ? "(ini)" : "");
+            lf += b;
+            continue;
+        }
         pieces.push_back(i);
     }
+    if (!lf.empty())
+        logf("whole look: pieces of the person left off (no table knows them and they sit in no place of the body's own; piece@place): %s- modmee.ini look_keep=<piece or place> puts one back on, look_unknown=1 all of them",
+             lf.c_str());
     return pieces;
 }
 // A person read before (modmee_person_<model>.txt, checked again when read): their model is asked for together
@@ -328,7 +342,7 @@ bool ol_try_cached(uint64_t model)
     PersonRead r;
     if (!g_wear_ok || !person_load(model, r) || !r.sure)  // a record without body controls: read from the person again
         return false;
-    const auto pieces = ol_pieces(r.items);
+    const auto pieces = ol_pieces(r.items, model);
     if (pieces.size() < 3)
         return false;
     const uint32_t mid = model_id_of(model);
@@ -367,6 +381,9 @@ void ol_ask(int kind, uint64_t model, const std::string& label)
     }
     if (ol_busy() || (g_ol.src.valid() && g_ol.ours)) {
         g_cc_note = "Still busy with the last choice: try in a moment.";
+        // (SURPRISE 12-11: said in the log too - a pick lost this way looked like "does not apply properly")
+        logf("whole look: the pick of %s is not taken - still busy with the last choice (%s)", label.empty() ? "a look" : label.c_str(),
+             ol_busy() ? "that look is on its way" : "its hidden copy still stands");
         return;
     }
     const auto me = player_ped();
@@ -475,9 +492,19 @@ std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>&
     wd_sex_sync();  // the set for the body he shows with this list (a look of the other sex has its own)
     const bool look = &pieces == &g_ol.items;  // the look itself; else the way back to his own pieces
     std::vector<Item> w;
-    for (const auto& i : pieces)
+    std::string marks;  // #6: the person's freckles and moles left off (Freckles and moles: Off on the Body page)
+    for (const auto& i : pieces) {
+        if (look && g_cc_marks && (g_cc_marks & skin_mark(i.h))) {
+            char b[16];
+            snprintf(b, sizeof b, "%08x ", i.h);
+            marks += b;
+            continue;
+        }
         if (!ol_clothing(i.h) || !contains(cur, i.h))
             w.push_back(i);
+    }
+    if (look)
+        marks_note("on Jason", marks);
     if (g_ol_bare) {  // Naked is on: the look goes on without the clothes
         return wd_on_main(std::move(w), g_ol.who, true);
     }
@@ -554,6 +581,25 @@ bool ol_naked(bool on)  // false: no look is on, the usual switch does it
         o.settle = 0;
         o.last_cap.clear();
     }
+    return true;
+}
+// #6: Freckles and moles switched on the Body page while a look is on him: the look goes on once more, so the
+// person's skin marks come off (or back) now and not only at the next put-on. One put-on per press, nothing polled.
+bool ol_marks_again(int zones)  // zones: those switched (1 face, 2 upper body, 4 legs)
+{
+    auto& o = g_ol;
+    if (o.st != OlState::On || o.who != g_who_played || o.items.empty() || o.kill)
+        return false;
+    if (std::none_of(o.items.begin(), o.items.end(), [&](const Item& i) { return (skin_mark(i.h) & zones) != 0; }))
+        return false;  // the person has no freckles or moles where the switch changed: nothing to put on again
+    logf("whole look: freckles and moles switched (off now: %s%s%s%s) - the look of %s goes on again", g_cc_marks & 1 ? "face " : "", g_cc_marks & 2 ? "upper body " : "",
+         g_cc_marks & 4 ? "legs " : "", g_cc_marks ? "" : "none", o.label.c_str());
+    o.was_on = true;
+    o.st = OlState::Find;
+    o.t0 = o.at = g_now;
+    o.next = 0;
+    o.settle = 0;
+    o.last_cap.clear();
     return true;
 }
 bool ol_same_pieces(const std::vector<Item>& a, const std::vector<Item>& b)
@@ -754,6 +800,18 @@ void ol_tick()
     const uint32_t who = g_who_played;
     if (!who)
         return;
+    // lookfilter: a look read in the first seconds (before the places of the game's pieces were known) is gone through once more
+    if (static bool pruned = false; !pruned && look_places_known()) {
+        pruned = true;
+        if (g_ol.model && !g_ol.items.empty()) {
+            const size_t n0 = g_ol.items.size();
+            auto kept = ol_pieces(g_ol.items, g_ol.model);
+            if (kept.size() != n0 && kept.size() >= 3) {
+                g_ol.items = std::move(kept);
+                logf("whole look: %zu of the look's pieces are off its list now that the places are known (they go with the look's next put-on)", n0 - g_ol.items.size());
+            }
+        }
+    }
     if (!g_ol.loaded || g_ol.who != who) {
         // a hidden copy of ours is still there: deleted first, from inside its own script
         if (!ol_copy_delete("the played character changed"))
@@ -997,7 +1055,7 @@ void ol_tick()
             ol_fail("refused: adults only");
             return;
         }
-        const std::vector<Item> pieces = ol_pieces(all);
+        const std::vector<Item> pieces = ol_pieces(all, o.model);
         if (pieces.size() < 3) {
             ol_fail("that person's look could not be read");
             return;

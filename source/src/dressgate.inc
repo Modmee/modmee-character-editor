@@ -1460,13 +1460,15 @@ void gt_cb(GtRegs* r)
         const uintptr_t me = real_player_ptr();
         if (!me)
             return;
-        bool copy = false, person = false;
+        bool copy = false, person = false, other = false;
         if (ped != me) {  // a copy of the played character (a shop's stand-in, a cutscene's copy): it is of the played one's model
             const uint32_t w = gt_who_of(ped);
             if (w && w == gt_who_of(me))
                 copy = true;
             else if (pg_listed(ped))  // a changed person of the world (creator.inc)
                 person = true;
+            else if (w && g_gt_own.load() == 0)  // #17: the main character you are not playing, dressed by the game
+                other = true;
             else
                 return;
         }
@@ -1475,6 +1477,11 @@ void gt_cb(GtRegs* r)
             return;
         if ((look[8] & 0xF) == 1)
             return;  // one piece the game adds on top (a bag, armour, a parachute): left to it
+        if (other) {  // #17: only noted (no lock, nothing changed): dress_copies puts the look back on her once (plugin.cpp)
+            g_gt_other_ped.store(ped);
+            g_gt_other_seq.fetch_add(1);
+            return;
+        }
         const DWORD tid = GetCurrentThreadId();
         if (TryAcquireSRWLockExclusive(&g_gt_mx))
             locked = true;

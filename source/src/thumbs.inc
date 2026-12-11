@@ -26,6 +26,9 @@ extern "C" uint32_t mm_tc_ask_n(HWND hwnd, int n, const float* cx, const float* 
 extern "C" int mm_tc_poll_n(uint32_t id, char* why, int n, uint32_t* mask, float* wait_ms, float* total_ms);
 extern "C" void mm_tc_stop();
 void tc_stop() { mm_tc_stop(); }
+extern "C" uint32_t mm_tc_cover_begin(HWND hwnd, HWND below, const wchar_t* text, int flags);  // VIEWCOVER (thumbcap.cpp)
+extern "C" void mm_tc_cover_end();
+extern "C" int mm_tc_cover_state(char* why, int n, float* ms, int* w, int* h);
 
 // ================= TUNING: speed, readiness, framing =================
 constexpr int TB_SIDE = 192;  // the PNG's side (px); the cards draw it scaled
@@ -42,6 +45,14 @@ struct TbTune {
                                // (12-11 in game: the first group of every bake was dark or black - the view had not taken the
                                // rack's light yet; 2 of 5 and 3 of 5 written, the others black or a dark room without the copy)
     double resume = 0.8;       // PAUSE: s with no key, click or mouse move after a pause before it goes on
+    double input_rest = 2.0;   // PAUSE (rel31, owner 12-11 16:30): s with no editor input at all (keys, mouse, pad, panel) before it goes on
+    // SLICES (rel31, owner 12-11 16:30: "never a 12 s frozen still"): the camera is on the rack for one group at a time,
+    // then back on him; slice_ask 0 = as before (it stays on the rack from group to group)
+    double slice_ask = 0.3;    // SLICES: s at most on the rack (frame not in hand by then: back on him, the group again later; an
+                               // ask still out is thrown away). After 3 such tries on one group it gets a 4x longer slice
+    double slice_back = 0.35;  // SLICES: s at least back on him between two slices
+    int slice_frames = 2;      // SLICES: live frames of him at least between two slices
+    double slice_settle = 0.12;  // SLICES: s on the rack before the grab (instead of cam_first; black squares are taken again)
     double tryon_show = 3.0;   // PAUSE (rack): s a tried-on piece stays in view before the pictures go on over it
     double retake_idle = 1.5;  // s with no input before the neighbouring kinds and an older look's pictures are taken
     double page_rest = 0.3;    // s a page must be open before its pictures start
@@ -54,6 +65,8 @@ struct TbTune {
     float lamp_k = 1.0f;       // RACK: their strength, x the editor's lamps
     int near_lines = 2;        // VISIBLE FIRST: card lines above and below the screen that count as near
     int looks_keep = 12;       // per look: look folders kept on disk (the oldest go)
+    double skin_gap = 1.5;     // CRASH GUARD (g4q, 12-11): s at least between two skin-layer pieces put on one rack copy
+    double skin_any = 0.12;    // CRASH GUARD: s at least between two skin-layer put-ons anywhere on the rack (one copy at a time)
 } g_tbt;
 // RACK FRAMING per view (cc_cam_view's ids: 0 face, 1 upper body, 2 whole body, 3 legs, 4 feet): the camera's pitch (deg,
 // from above) and a copy's least half square (m). A view whose square is wider than the copies' spacing uses every 2nd or
@@ -373,6 +386,7 @@ struct TbTicket {
     uint32_t look = 0, body = 0;  // the folders: the look's (0: none) and the body's (a copy); a portrait: body SU_TB_PORTRAIT, no look
     bool grabbed = false, done = false;
     int group = 0;
+    bool voided = false;  // rel31: the camera left the rack before the frame was in hand - what it wrote is thrown away
 };
 std::vector<TbTicket> g_tb_tix;
 const TbTicket* tb_ticket(uint32_t id)
@@ -453,6 +467,28 @@ void tb_poll_all()
             continue;
         }
         t.done = t.grabbed = true;
+        if (t.voided) {  // rel31: the frame may show the editor's own view: nothing of it stays, the pieces wait for a retake
+            int thrown = 0;
+            for (size_t i = 0; i < t.items.size(); ++i) {
+                const uint32_t k = t.items[i].key;
+                if (tb_in_flight_ticket(k))
+                    continue;  // (asked again meanwhile: that ask's picture is the one that stays)
+                if (st == 1 && (mask >> i & 1u)) {
+                    std::error_code ec;
+                    std::filesystem::remove(tb_path(t.look ? t.look : t.body, k), ec);
+                    if (t.look)
+                        std::filesystem::remove(tb_path(t.body, k), ec);
+                    ++thrown;
+                }
+                tb_set_have(t.look ? t.look : t.body, k, 2);
+                if (t.look)
+                    tb_set_have(t.body, k, 2);
+            }
+            ++g_tb_gen;
+            logf("ui2 B2: picture ask %u (group %d) thrown away - the camera went back on him before its frame was in hand (%d written, %zu pieces wait for a retake)", t.id,
+                 t.group, thrown, t.items.size());
+            continue;
+        }
         int ok = 0, again = 0;
         for (size_t i = 0; i < t.items.size(); ++i) {
             const bool g = st == 1 && (mask >> i & 1u);
@@ -493,6 +529,7 @@ struct TbCopy {
     bool vis = false, want_vis = true, dressed = false;
     float face = 0;
     std::deque<TbPut> q;  // its put-ons: the front one is on (or going on), the one behind is asked ahead
+    double skin_at = -100;  // CRASH GUARD: when its last skin-layer piece went on
 };
 struct TbRack {
     bool want = false;   // wanted (set by the bake; the editor's close or another character lets it go)
@@ -505,6 +542,9 @@ struct TbRack {
     std::vector<TbCopy> cp;
     int refused = 0;
     double t0 = 0, ask_at = 0;
+    double skin_any_at = -100;  // CRASH GUARD: the last skin-layer put-on on any copy
+    uint32_t skin_held = 0;     // CRASH GUARD: put-ons held back by it (for the log)
+    uint32_t rehid = 0;         // copies found hidden by something else just before their picture (shown again)
     std::string env_last;
     std::vector<Item> base;  // what the editor's copy wears (read in its script): each copy wears it with its one piece
     double base_at = -10;
@@ -512,6 +552,8 @@ struct TbRack {
     int said = 0;
 } g_tbr;
 bool tb_rack_way() { return g_tbt.n > 0 && !g_tbr.failed && !g_pe.on; }
+// CRASH GUARD (g4q): the kinds the game paints into the body's skin (beard, brows, makeup, nails, chest hair)
+bool tb_skin_kind(int k) { return k == 33 || k == 35 || k == 36 || k == 37 || k == 41; }
 int tb_rack_standing()
 {
     int n = 0;
@@ -549,6 +591,78 @@ void tb_copy_go(TbCopy& c)
 struct TbGroup;
 void tb_groups_clear(const char* why);
 // every tick, after the orphan loop (creator.inc cc_tick)
+// a line between two points meets something of the world (a roof, a wall, a tree): the rack's room check. -1 = no answer.
+int tb_ray(const float a[3], const float b[3])
+{
+    vise::NativeCall nc{};
+    nc.push_vec3(vise::Vec3{a[0], a[1], a[2]});
+    nc.push_vec3(vise::Vec3{b[0], b[1], b[2]});
+    nc.push_i32(-1);
+    nc.push_handle(player_ped());
+    nc.push_i32(4);
+    if (!call(0x5CE1AA79C886F927ULL, nc))  // START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE
+        return -1;
+    const int32_t shape = nc.return_i32();
+    if (shape == 0)
+        return -1;
+    alignas(16) int64_t did = 0;
+    alignas(16) float c[4] = {0, 0, 0, 0};
+    alignas(16) float n[4] = {0, 0, 0, 0};
+    alignas(16) uint64_t e[2] = {0, 0};
+    vise::NativeCall r{};
+    r.push_i32(shape);
+    r.push_u64(reinterpret_cast<uint64_t>(&did));
+    r.push_u64(reinterpret_cast<uint64_t>(c));
+    r.push_u64(reinterpret_cast<uint64_t>(n));
+    r.push_u64(reinterpret_cast<uint64_t>(e));
+    r.push_bool(false);
+    if (!call(0xAEF704E212175383ULL, r) || r.return_i32() != 2)  // GET_SHAPE_TEST_RESULT: 2 = ready
+        return -1;
+    return static_cast<int32_t>(did) != 0 ? 1 : 0;
+}
+// The rack's room (owner 12-11: a card showed a wooden ceiling and wall and no one - the rack stood inside a building's
+// upper floor 12 m above the editor's copy). The space the rack's pictures can show - along the line of copies, in front of
+// and behind it, from below the feet to above the head - is crossed by rays; the first height with nothing in it is taken.
+// Returns how many rays met something at the height taken (0 = clear); 'tries' the heights looked at.
+int tb_rack_room(const vise::Vec3& p, const float dir[2], int n, float& up, int& tries, int& noans)
+{
+    const float base = g_tbt.up;
+    const float cand[] = {base, base + 8.f, base + 20.f, base + 35.f, base + 60.f, base + 100.f};
+    const float perp[2] = {dir[1], -dir[0]};
+    const float half = 0.5f * static_cast<float>(std::max(1, n) - 1) * g_tbt.spacing + 1.2f;
+    int best = 1 << 30;
+    float best_up = base;
+    tries = 0, noans = 0;
+    for (float u : cand) {
+        if (u > 200.f)
+            break;
+        ++tries;
+        const float z = p.z + u;
+        int hits = 0;
+        for (float s = -half; s <= half + 0.01f && hits == 0; s += 1.0f)      // along the line of copies
+            for (float t = -5.f; t <= 5.01f && hits == 0; t += 1.25f) {       // in front of it and behind it
+                const float x = p.x + dir[0] * s + perp[0] * t, y = p.y + dir[1] * s + perp[1] * t;
+                const float a[3] = {x, y, z + 2.2f}, b[3] = {x, y, z - 1.8f};
+                const int r = tb_ray(a, b);
+                noans += r < 0;
+                hits += r > 0;
+            }
+        for (float t = -3.75f; t <= 3.76f && hits == 0; t += 1.25f)  // a wall between the vertical lines
+            for (float dz : {-0.9f, 0.f, 1.0f}) {
+                const float a[3] = {p.x - dir[0] * half + perp[0] * t, p.y - dir[1] * half + perp[1] * t, z + dz};
+                const float b[3] = {p.x + dir[0] * half + perp[0] * t, p.y + dir[1] * half + perp[1] * t, z + dz};
+                const int r = tb_ray(a, b);
+                noans += r < 0;
+                hits += r > 0;
+            }
+        if (hits < best)
+            best = hits, best_up = u;
+        if (hits == 0)
+            break;
+    }
+    up = best_up;
+    return best;
+}
 void tb_rack_tick()
 {
     TbRack& R = g_tbr;
@@ -626,11 +740,15 @@ void tb_rack_tick()
         R.n = std::clamp(g_tbt.n, 1, 8);
         R.model = cc_doll_model_of(d), R.who = d.who;
         R.face = face, R.dir[0] = -std::sin(face), R.dir[1] = std::cos(face);
-        R.c[0] = p.x, R.c[1] = p.y, R.c[2] = p.z + g_tbt.up;
+        float up = g_tbt.up;
+        int tries = 0, noans = 0;
+        const int hits = tb_rack_room(p, R.dir, R.n, up, tries, noans);
+        R.c[0] = p.x, R.c[1] = p.y, R.c[2] = p.z + up;
         R.cp.assign(static_cast<size_t>(R.n), TbCopy{});
         R.placed = true, R.refused = 0, R.t0 = g_now, R.ask_at = g_now, R.said = 0;
-        logf("ui2 B2: picture rack - %d copies of model %016llx to stand %.1f m above the editor's copy, %.2f m apart", R.n,
-             static_cast<unsigned long long>(R.model), g_tbt.up, g_tbt.spacing);
+        logf("ui2 B2: picture rack - %d copies of model %016llx to stand %.1f m above the editor's copy, %.2f m apart; room: %s (%d height%s looked at%s)", R.n,
+             static_cast<unsigned long long>(R.model), up, g_tbt.spacing, hits == 0 ? "nothing in the way" : "SOMETHING IN THE WAY at every height - the least crowded taken",
+             tries, tries == 1 ? "" : "s", noans ? (", " + std::to_string(noans) + " rays without an answer").c_str() : "");
     }
     // made one at a time
     bool asking = false;
@@ -719,8 +837,21 @@ void tb_rack_tick()
         if (c.q.empty())
             continue;
         TbPut& p = c.q.front();
+        // CRASH GUARD (g4q, 12-11): the game died twice inside the rack, both times on skin-layer kinds (08:38 Nails, 09:30
+        // Makeup: Larp "a host command list did not close - a command recorded into it was invalid"; 2 of 78 such groups,
+        // 0 of ~1836 others). Makeup is almost never read back as on (taken after seen_wait), so the rack changed it on 3
+        // copies every ~0.45 s while the game was still re-making their skin. Now: a skin-layer piece goes on a copy only
+        // g_tbt.skin_gap s after its last one, and on one copy at a time (g_tbt.skin_any). A guard, not a proven fix.
+        const bool skin = tb_skin_kind(p.it.kind);
+        if (p.st == 1 && skin && request_loaded(p.put.req) &&
+            (g_now - c.skin_at < g_tbt.skin_gap || g_now - R.skin_any_at < g_tbt.skin_any)) {
+            ++R.skin_held;
+            continue;
+        }
         if (p.st == 1) {
             if (request_loaded(p.put.req)) {
+                if (skin)
+                    c.skin_at = R.skin_any_at = g_now;
                 const bool ok = apply_request(c.h, p.put.req);
                 p.put.drop();
                 p.st = ok ? 3 : -1, p.t_on = g_now;
@@ -903,10 +1034,166 @@ struct TbCamOver {
     uint32_t f0 = 0;
     double set_at = 0;
     double on_at = 0;  // when it came on the rack from the editor's own view (cam_first counts from here)
+    // rel31: back on him (tb_cam_back) - when, the view's frame count then, and the slices' times this bake
+    double back_at = -10;
+    uint32_t back_f0 = 0;
+    int slices = 0, caps = 0, cap_group = 0, cap_n = 0, said = 0;
+    double away_sum = 0, away_max = 0;
 } g_tbc;
+bool tb_slicing() { return g_tbt.slice_ask > 0; }
+void tb_cam_back(const char* why)  // the camera back on him (the editor's own view) from the next frame on
+{
+    TbCamOver& C = g_tbc;
+    if (!C.on)
+        return;
+    const double away = g_now - C.on_at;
+    C.on = false, C.placed = false;
+    C.back_at = g_now, C.back_f0 = g_cv.frames.load();
+    ++C.slices, C.away_sum += away, C.away_max = std::max(C.away_max, away);
+    for (TbTicket& t : g_tb_tix)  // an ask whose frame is not in hand yet would get his view: thrown away (tb_poll_all)
+        if (!t.done && !t.grabbed && t.group && !t.voided) {
+            t.voided = true;
+            logf("ui2 B2: picture ask %u (group %d) - its frame was not in hand when the camera went back on him (%s): thrown away", t.id, t.group, why);
+        }
+    if (C.said++ < 40)
+        logf("ui2 B2: slice %d - the camera back on him (%s) after %.2f s on the rack", C.slices, why, away);
+}
+// VIEWCOVER (owner 12-11 14:32, "stop taking pictures from blocking the viewport"): before the camera leaves the
+// editor's own view for the rack, a still frame of that view goes over the game's picture (thumbcap.cpp's cover window,
+// click-through, under Modmee's own windows) and stays until the camera is back. view_cover=0: as before.
+struct TbCover {
+    int st = 0;  // 0 none, 1 asked (the camera waits), 2 up, -1 the camera went without one
+    double t0 = 0;
+} g_tbv;
+struct VcHold {  // VIEWCOVER hold (viewcover.h, below)
+    bool on = false, asked = false;  // held; its own cover asked (not the rack's)
+    double t0 = 0, max = 2.5;
+    std::string why;
+    uint32_t vin = 0;  // the view's input count at the hold
+} g_vch;
+bool tb_cover_hold()  // true: the editor's view stays this tick (its cover is on its way)
+{
+    if (!g_cfg.view_cover || g_tbv.st == 2 || g_tbv.st == -1)
+        return false;
+    static int said = 0;
+    char why[160] = {};
+    if (g_tbv.st == 0) {
+        const HWND game = tb_game_wnd();
+        const HWND below = g_cgw.catch_w ? g_cgw.catch_w : g_cc_wnd.load();
+        g_tbv.t0 = g_now;
+        if (g_vch.on && g_vch.asked)  // a hold's cover (viewcover.h) is coming or up: the rack goes under it
+            ;
+        else if (!game || !mm_tc_cover_begin(game, below, L"Taking card pictures - moves when you do", 0)) {
+            mm_tc_cover_state(why, sizeof why, nullptr, nullptr, nullptr);
+            if (said++ < 8)
+                logf("ui2 B2: no view cover (%s) - the camera goes to the rack as before", game ? why : "no game window");
+            g_tbv.st = -1;
+            return false;
+        }
+        g_tbv.st = 1;
+    }
+    float ms = 0;
+    int w = 0, h = 0;
+    const int st = mm_tc_cover_state(why, sizeof why, &ms, &w, &h);
+    if (st == 2) {
+        if (said++ < 8)
+            logf("ui2 B2: view cover up (%dx%d, %.0f ms after the ask) - the camera goes to the rack", w, h, ms);
+        g_tbv.st = 2;
+        return false;
+    }
+    if (st == -1 || g_now - g_tbv.t0 > 0.8) {
+        if (said++ < 8)
+            logf("ui2 B2: no view cover (%s) - the camera goes to the rack as before", st == -1 ? why : "not up within 0.8 s");
+        mm_tc_cover_end();
+        g_tbv.st = -1;
+        return false;
+    }
+    return true;
+}
+void tb_cover_off()  // the camera is back on the editor's view (or the editor closed): the cover goes
+{
+    if (g_vch.on && (g_tbv.st == 1 || g_tbv.st == 2))
+        g_vch.asked = true;  // a hold keeps it (viewcover.h): from now on the hold's cover
+    else if (g_tbv.st != 0 && !g_vch.on)
+        mm_tc_cover_end();
+    g_tbv = TbCover{};
+}
+// ---- VIEWCOVER hold (viewcover.h; owner 12-11 14:52): the view stays still while a caller re-dresses the copy
+void vc_end(const char* by)
+{
+    if (!g_vch.on)
+        return;
+    logf("view cover: held %.2f s (%s), released by %s", g_now - g_vch.t0, g_vch.why.c_str(), by);
+    g_vch.on = false;
+    if (g_tbv.st != 1 && g_tbv.st != 2)  // (the rack's cover stays while the camera is on the rack)
+        mm_tc_cover_end();
+}
+void vc_hold(const char* why, double max_s)
+{
+    if (!g_cfg.view_cover || !g_cc.open)
+        return;
+    const double cap = max_s > 0 ? std::min(max_s, 15.0) : 2.5;
+    if (g_vch.on) {
+        g_vch.why = why ? why : "";
+        g_vch.max = std::max(g_vch.max, g_now - g_vch.t0 + cap);
+        return;
+    }
+    g_vch = VcHold{};
+    g_vch.on = true, g_vch.t0 = g_now, g_vch.max = cap, g_vch.why = why ? why : "";
+    g_vch.vin = g_tb_view_in.load(std::memory_order_relaxed);
+    if (g_tbv.st == 1 || g_tbv.st == 2)  // the rack's cover is coming or up (a still of the view from before the rack): shared
+        return;
+    const HWND game = tb_game_wnd();
+    const HWND below = g_cgw.catch_w ? g_cgw.catch_w : g_cc_wnd.load();
+    g_vch.asked = game && mm_tc_cover_begin(game, below, nullptr, 1);
+    if (!g_vch.asked) {
+        char w[160] = {};
+        mm_tc_cover_state(w, sizeof w, nullptr, nullptr, nullptr);
+        logf("view cover: no hold for %s (%s)", g_vch.why.c_str(), game ? w : "no game window");
+        g_vch.on = false;
+    }
+}
+void vc_release(const char* why)
+{
+    (void)why;
+    vc_end("done");
+}
+bool vc_held() { return g_vch.on; }
+void vc_tick()  // tb_tick, every tick
+{
+    if (!g_vch.on)
+        return;
+    if (!g_cc.open)
+        return vc_end("close");
+    if (g_tb_view_in.load(std::memory_order_relaxed) != g_vch.vin)
+        return vc_end("input");
+    if (g_now - g_vch.t0 >= g_vch.max)
+        return vc_end("cap");
+    char w[160] = {};
+    if (g_vch.asked && g_tbv.st == 0 && mm_tc_cover_state(w, sizeof w, nullptr, nullptr, nullptr) == -1) {
+        logf("view cover: no hold for %s (%s)", g_vch.why.c_str(), w);
+        g_vch.on = false;
+        mm_tc_cover_end();
+    }
+}
+void cc_input_poll();
 void tb_cam_over()  // creator.inc cc_cam_tick, just before the view goes on: the rack's framing over the editor's own
 {
-    if (!g_tbc.on) {
+    {  // rel31 (owner 12-11 16:30): any editor input - the camera is back on him in this very frame (tb_tick pauses the bake)
+        static uint32_t seen = 0;
+        cc_input_poll();
+        const uint32_t ai = g_tb_any_in.load(std::memory_order_relaxed);
+        if (ai != seen) {
+            seen = ai;
+            tb_cam_back("editor input");
+        }
+    }
+    const bool hold = g_tbc.on && tb_cover_hold();  // VIEWCOVER: the editor's view until its cover is up
+    if (hold)
+        g_tbc.set_at = g_tbc.on_at = g_now, g_tbc.placed = false;
+    else if (!g_tbc.on)
+        tb_cover_off();  // (thumbcap's cover end waits for frames with his view before it hides the still)
+    if (!g_tbc.on || hold) {
         if (g_tbc.ease0 >= 0) {
             g_cv.ease = g_tbc.ease0;
             g_tbc.ease0 = -1;
@@ -989,7 +1276,7 @@ bool tb_cam_ready()
         if (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] < 0.25f * 0.25f)
             C.placed = true, C.f0 = g_cv.frames.load();
     }
-    const bool settled = g_now - C.on_at >= g_tbt.cam_first;  // the view has the rack's light (the first group of a bake)
+    const bool settled = g_now - C.on_at >= (tb_slicing() ? g_tbt.slice_settle : g_tbt.cam_first);  // the view has the rack's light (the first group of a bake)
     if (C.placed)
         return settled && g_cv.frames.load() - C.f0 >= static_cast<uint32_t>(std::max(1, g_tbt.cam_frames));
     if (g_now - C.set_at > g_tbt.cam_max) {
@@ -1048,6 +1335,7 @@ const WearSet* tb_file_set()
 }
 bool tb_same_owner() { return g_tb.pe == g_pe.on && g_tb.owner == su_set_owner() && (g_pe.on || g_tb.cross == g_wear_cross); }
 double g_tb_pause_at = -10;   // the last pause (a click on a row, Esc, a try-on given back)
+double g_tb_any_at = -10;     // rel31: the last editor input of any kind (creator.inc g_tb_any_in)
 double g_tb_esc_at = -10;
 bool g_tb_off = false;        // "panel pictures stop": none this visit
 bool g_tb_all = false;        // "panel pictures all": every kind of every page
@@ -1115,7 +1403,7 @@ void tb_stop(const char* why)
     b.on = false;
     g_tb_pause_at = g_now;
     g_wd_bake_saved = nullptr;  // rv7e (wear_ui.inc): the set from before the bake is the set again (just below)
-    g_tbc.on = false;           // the editor's own view again (tb_cam_over)
+    tb_cam_back(why);           // the editor's own view again (tb_cam_over)
     const bool same = tb_same_owner();
     const bool outside = b.changed && same && !tb_set_same(wd_cur(), b.ours);  // changed meanwhile by something else
     if (b.changed && same && !outside) {
@@ -1151,6 +1439,10 @@ void tb_stop(const char* why)
     logf("ui2 B2: pictures (%s) %s (%s): %d taken, %d not, in %.1f s%s%s", b.mode == 2 ? "rack" : "one at a time", b.pre_only ? "portrait" : "bake", why, took,
          g_tb_failed - b.failed0, secs, took > 0 ? (" = " + std::to_string(static_cast<int>(secs * 1000.0 / took)) + " ms each").c_str() : "",
          b.changed ? (outside ? "; the list was changed meanwhile by something else - kept as it is" : same ? "; the list that was on is back" : "; another character now - nothing given back") : "");
+    if (g_tbc.slices > 0)
+        logf("ui2 B2: slices this bake: %d, on the rack %.2f s on average, %.2f s at most; %d times back before the picture (slice_ask %.2f s)", g_tbc.slices,
+             g_tbc.away_sum / g_tbc.slices, g_tbc.away_max, g_tbc.caps, g_tbt.slice_ask);
+    g_tbc.slices = g_tbc.caps = 0, g_tbc.away_sum = g_tbc.away_max = 0;
     b.pre.clear();
     b.ticket = 0;
 }
@@ -1588,7 +1880,7 @@ void tb_bake_step(const CcView& v)
     }
     // the rack: the front group's pieces are on and read back -> the camera on them -> one frame -> the next group
     if (g_tbg.empty()) {
-        g_tbc.on = false;
+        tb_cam_back("no group ready");
         if (g_tbq.empty() || !tb_rack_standing() || g_tbr.base.empty()) {
             tb_stop(g_tbq.empty() ? "all taken" : !tb_rack_standing() ? "the rack has no copy standing" : "the rack has no list to wear yet");
             return;
@@ -1634,6 +1926,17 @@ void tb_bake_step(const CcView& v)
     } else
         for (TbCopy& c : g_tbr.cp)
             c.want_vis = true;
+    if (tb_slicing() && g_tbc.on && g_tbc.group == g.no && g_now - g_tbc.on_at > g_tbt.slice_ask * (g_tbc.cap_group == g.no && g_tbc.cap_n >= 3 ? 4.0 : 1.0) &&
+        !(g.ticket && tb_grabbed(g.ticket))) {
+        // SLICES (rel31): the frame not in hand within the slice - back on him; an ask still out is thrown away
+        // (tb_cam_back) and the group is taken again after slice_back (a 4x longer slice after 3 tries)
+        if (g_tbc.cap_group != g.no)
+            g_tbc.cap_group = g.no, g_tbc.cap_n = 0;
+        ++g_tbc.cap_n, ++g_tbc.caps;
+        tb_cam_back(g_tbc.cap_n > 3 ? "slice cap (long slice)" : "slice cap");
+        g.ticket = 0, g.t_cam = -1;  // (a thrown-away ask: asked again in the next slice)
+        return;
+    }
     if (g.ticket) {  // asked: the copies are free once the frame is in hand
         if (!tb_grabbed(g.ticket))
             return;
@@ -1652,19 +1955,42 @@ void tb_bake_step(const CcView& v)
         logf("ui2 B2: rack group %d (%s, view %d, every %d copy): %zu pieces - ready %.2f s after it was formed, camera %.2f s, frame in hand %.2f s; %.2f s per piece", g.no,
              g.m.front().it.kind >= 0 && g.m.front().it.kind < WD_N ? WD_SHORT[g.m.front().it.kind] : "?", g.view, g.stride, g.m.size(), g.t_ready - g.t_form,
              g.t_cam - g.t_ready, g_now - g.t_cam, (g_now - g.t_form) / static_cast<double>(g.m.size()));
+        if (g_tbr.skin_held) {
+            logf("ui2 B2: skin-layer guard (g4q): %u ticks a put-on waited (at least %.2f s per copy, %.2f s between copies)", g_tbr.skin_held, g_tbt.skin_gap,
+                 g_tbt.skin_any);
+            g_tbr.skin_held = 0;
+        }
         g_tbg.pop_front();
         g_tbc.placed = false;
+        if (tb_slicing())
+            tb_cam_back("slice done");
         return;
     }
     // ready: every piece read back on its copy, floor s since then, the copy in view floor s
     for (const TbMember& m : g.m) {
-        const TbCopy& c = g_tbr.cp[static_cast<size_t>(m.copy)];
+        TbCopy& c = g_tbr.cp[static_cast<size_t>(m.copy)];
         const TbPut& p = c.q.front();
         if (p.st != 4 || g_now - p.t_seen < g_tbt.floor || !c.vis || g_now - c.shown_at < g_tbt.floor)
             return;
+        // 12-11 (owner 15:05 UTC: cards of the sky with no person): the copy must really be drawn, not only shown by
+        // us - something else may have hidden it (the editor's "everyone else out of the picture" did, every 0.5 s).
+        // Shown again from its own script (tb_rack_tick) and waited for, instead of a picture of the empty rack.
+        const int vis = cc_q(0x805BFB3500369134ULL, c.h);  // IS_ENTITY_VISIBLE
+        if (vis == 0) {
+            static int said = 0;
+            if (said++ < 20)
+                logf("ui2 B2: rack copy %d was hidden by something else before its picture (%s) - shown again, its picture waits", m.copy, m.it.name.c_str());
+            c.vis = false;  // tb_rack_tick shows it again (and floor s from then)
+            ++g_tbr.rehid;
+            return;
+        }
     }
-    if (g.t_ready < 0) {
-        g.t_ready = g_now;
+    if (g.t_ready < 0 || !g_tbc.on) {
+        // SLICES (rel31): back on him at least slice_back s and slice_frames live frames before the next slice
+        if (tb_slicing() && (g_now - g_tbc.back_at < g_tbt.slice_back || g_cv.frames.load() - g_tbc.back_f0 < static_cast<uint32_t>(std::max(1, g_tbt.slice_frames))))
+            return;
+        if (g.t_ready < 0)
+            g.t_ready = g_now;
         if (!tb_group_frame(g)) {
             logf("ui2 B2: rack group %d - its copies' bones could not be read: the rack is not used this visit", g.no);
             g_tbr.failed = true;
@@ -1741,14 +2067,34 @@ void tb_look_tick()
 void tb_tick(const CcView& v)
 {
     tb_poll_all();
+    vc_tick();  // VIEWCOVER hold
     if (!g_cc.open) {
         if (g_tb.on)
             tb_stop("the editor closed");
         g_tbr.want = false;
         g_tb_off = false, g_tb_all = false;
         g_tbc.on = false;
+        tb_cover_off();  // VIEWCOVER
         g_tb_sup_since = -1;
         return;
+    }
+    {  // VIEWCOVER-2: input on the character view pauses the pictures; the camera is back at once (creator.inc cc_view_touched)
+        static uint32_t seen = 0;
+        const uint32_t vi = g_tb_view_in.load(std::memory_order_relaxed);
+        if (vi != seen) {
+            seen = vi;
+            if (g_tb.on && g_cfg.view_cover)
+                tb_stop("the view was used");
+        }
+    }
+    {  // rel31 (owner 12-11 16:30): any editor input pauses the pictures; they go on input_rest s after the last
+        static uint32_t seen = 0;
+        const uint32_t ai = g_tb_any_in.load(std::memory_order_relaxed);
+        if (ai != seen) {
+            seen = ai, g_tb_any_at = g_now;
+            if (g_tb.on)
+                tb_stop("editor input");
+        }
     }
     if (g_sup.on) {
         if (g_tb_sup_since < 0)
@@ -1805,6 +2151,8 @@ void tb_tick(const CcView& v)
         return;
     if (g_now - g_tb_pause_at < g_tbt.resume || (g_now - g_tb_pause_at < 30.0 && tb_idle() < g_tbt.resume))
         return;
+    if (g_now - g_tb_any_at < g_tbt.input_rest)  // rel31: 2 s with no editor input at all (the pad is not in tb_idle)
+        return;
     if (rack) {
         g_tbr.want = true;
         if (g_sup.on && (g_tb_sup_since < 0 || g_now - g_tb_sup_since < g_tbt.tryon_show))
@@ -1844,9 +2192,7 @@ void tb_tick(const CcView& v)
 // portrait on the editor's copy in between is paused too: the page change moves that camera.
 void tb_on_press(int act)
 {
-    if (g_tb.on && g_tb.mode == 2 && !g_tb.one.key &&
-        (act == A_NONE || act == A_WD_KIND || act == A_WD_JUMP || act == A_SEARCH || act == A_IX_MODE || act == A_IX_OPEN))
-        return;
+    (void)act;  // rel31 (owner 12-11 16:30): page, kind and search changes pause the rack too - he is in view while browsing
     tb_stop("a row was pressed");
 }
 // Esc while the curtain is up: a pause (a second Esc within 2 s closes the editor as always)
@@ -1891,13 +2237,14 @@ void tb_fill(CcView& v)
         v.bake_n = std::max(1, g_tb.done + left + static_cast<int>(g_tb.pre.size()) + (g_tb.one.key ? 1 : 0));
         v.bake_i = std::min(g_tb.done, v.bake_n);
         v.bake_kind = g_tb.kind_name;
+        v.bake_rack = g_tb.mode == 2 && !g_tb.one.key;
         v.bake_what = g_tb.one.key ? g_tb.one.name : g_tb.what == "waiting" ? std::string("Getting the next pieces ready") : g_tb.what;
     }
 }
 std::string tb_sig(const CcView& v)
 {
     std::string s = "T" + std::to_string(v.tgen) + "/" + std::to_string(v.tbody) + "/" + std::to_string(v.tlook) + "/" + std::to_string(v.who_key) + "/" +
-                    std::to_string(v.load_key) + "/" + std::to_string(v.bake_i) + "/" + std::to_string(v.bake_n) + v.bake_kind + "|" + v.bake_what + "|";
+                    std::to_string(v.load_key) + "/" + std::to_string(v.bake_i) + "/" + std::to_string(v.bake_n) + (v.bake_rack ? "r" : "") + v.bake_kind + "|" + v.bake_what + "|";
     for (const CcRow& r : v.rows)
         if (r.ps || r.kind == 8)
             s += std::to_string(r.ps) + ":" + std::to_string(r.key) + ",";

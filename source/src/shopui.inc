@@ -2231,7 +2231,25 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
     // ui2: the bake curtain - while the pieces of a page are put on the editor's copy one by one and photographed, the
     // open picture is covered (the capture takes the game's own window, never this one) with how far it is and what is
     // being photographed. Any key, click or Esc stops it; the outfit goes back as it was in one write.
-    if (v.bake_n > 0) {
+    // rel31 (owner 12-11 16:30, "it shouldn't block the view of the character in game ... so people still see what
+    // they're doing"): the rack's bake does not touch the editor's copy, so he stays in view - only a small pill at the
+    // top of the picture says how far it is (any input pauses it; the camera is on him again in the same frame).
+    if (v.bake_n > 0 && v.bake_rack) {
+        g_sua.busy = true;
+        const float pw = 460 * s, ph = 46 * s, px = (PW + W) / 2.f - pw / 2, py = 92 * s;
+        d.round(px, py, pw, ph, ph / 2, su_a(SU_INK, 0.72f));
+        d.frame(px, py, pw, ph, ph / 2, su_a(SU_WHITE, 0.10f), 1.f * s);
+        const float ar = 11 * s, acx = px + 26 * s, acy = py + ph / 2 - 3 * s;
+        d.wtext(SF_ICON, L"\xE722", acx - ar, acy - ar, 2 * ar, 2 * ar, SU_GOLD, 1);  // a camera
+        su_spin(d, acx, acy, ar + 5 * s, su_spin_phase(), s * 0.9f);
+        char nb[40];
+        snprintf(nb, sizeof nb, "%d / %d", std::clamp(v.bake_i, 0, v.bake_n), v.bake_n);
+        d.text(SF_HELP, "Taking card pictures" + (v.bake_kind.empty() ? std::string() : "  \xC2\xB7  " + v.bake_kind) + "   " + nb, px + 50 * s, py + 6 * s, pw - 66 * s, 24 * s,
+               su_a(SU_WHITE, 0.85f), 0);
+        const float bw = pw - 66 * s, bx = px + 50 * s, f = std::clamp(static_cast<float>(v.bake_i) / std::max(1, v.bake_n), 0.f, 1.f);
+        d.round(bx, py + ph - 13 * s, bw, 3 * s, 1.5f * s, su_a(SU_WHITE, 0.12f));
+        d.round(bx, py + ph - 13 * s, bw * f, 3 * s, 1.5f * s, SU_GOLD);
+    } else if (v.bake_n > 0) {
         g_sua.busy = true;  // (its spinner turns)
         {
             ID2D1LinearGradientBrush* gb = nullptr;

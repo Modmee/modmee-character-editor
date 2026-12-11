@@ -71,3 +71,26 @@ void cr_default(int k)
     wd_changed(std::string(WD_SHORT[k]) + ": " + who + "'s original" + (d.empty() ? " (nothing of it)" : ""));
     logf("ui2: Default for %s - %zu piece(s) from %s's default outfit", WD_SHORT[k], d.size(), who.c_str());
 }
+// The kind goes to its default without a note: the shared "Return to Defaults" row (creator.inc) calls it for the kind in
+// view, or for every kind of an outfit, and says wd_changed once. 0: there already, 1: their own again, 2: the default
+// outfit's pieces of the kind (none of the kind in it: the kind is empty).
+int cr_apply(int k)
+{
+    if (k < 0 || k >= WD_N)
+        return 0;
+    WearSet& w = wd_cur();
+    std::vector<Item> d;
+    const bool known = cr_default_list(k, d);
+    if (!known || (cr_hairy(k) && d.empty())) {
+        if (!w.has(k))
+            return 0;
+        w.kinds.erase(k);
+        return 1;
+    }
+    if (w.has(k) && cr_same(w.kinds.at(k), d))
+        return 0;
+    wd_note_was(w, k);
+    gt_note_pick(w, k, g_cc_who);
+    w.kinds[k] = d;
+    return 2;
+}

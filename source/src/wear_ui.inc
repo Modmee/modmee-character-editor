@@ -144,6 +144,122 @@ void wd_extra_build()
     logf("wardrobe: %zu of people's own pieces offered besides the catalog (%zu of the %zu read have no kind of the wardrobe's, %zu are of people not on the list, %zu sit in a head's or body's place; %.0f ms) -%s",
          g_wd_extra.size(), no_kind, std::size(pp::PIECES), not_listed, body, wd_ms() - t0, l.c_str());
 }
+// ---- lookfilter: which of a person's pieces go on with their whole look (12-11, owner: "Surprise me" put a woman's look
+// on Lucia and she came with a goatee line and a chin tuft). A look carried EVERY piece of its person that is not
+// clothing, also pieces that are in none of the tables - an unnamed person of the street is made anew each time, with
+// pieces nobody read before. Now a piece of theirs goes on only when it is known:
+//  - a head, body or skin piece of the tables, or an appearance piece (hair, brows, makeup ...);
+//  - a piece of the catalog (or a part of one), or one of the people's own (people_pieces.inc);
+//  - a piece whose kind its place tells (hair, hair colour, makeup, tattoos, piercings ...);
+//  - a piece in a place of the body's own: where the tables' heads, bodies and skin layers sit, and the places nearly
+//    every one of the 377 people read has a piece in (LOOK_BODY_PLACES; no table lists those pieces).
+// Facial and chest hair never go onto a woman's body with a look. The rest stays off and is written down (piece@place).
+// modmee.ini: look_unknown=1 - every piece goes on, as before; look_keep= / look_drop= - pieces or places (hex), one by one.
+constexpr uint32_t LOOK_BODY_PLACES[] = {
+    0xEA24B45Eu,               // one of their own each (376 of the 377 people read)
+    0xF87BA513u,               // everybody (2 pieces among all of them)
+    0x2B7F9BC8u,               // 318 of 377
+    0x96EDAE5Cu,               // teeth
+    0x7C50AD43u, 0xBC5D1108u,  // eyebrows, their colour
+    0x83A664E7u, 0xBB5A1E47u,  // eyelashes, their colour
+    0x864B03AEu, 0x83BC550Au,  // hair, its colour
+};
+// ---- #6 freckles and moles (issue #6, the Body page's "Freckles and moles" rows): skin layers of a look's person, by the
+// game's own place names (joaat checked; HANDOVER-issues-b.md "#6"): each is a piece with NO mesh, material or texture
+// of its own, one overlay preset - leaving one off leaves no hole. 154 of the 377 people read wear at least one; Lucia's
+// own three marks sit in other places (what they draw is not known) and are not touched.
+// Three zones (the Body page's three rows): 1 face, 2 upper body, 4 legs. By place where the game has the piece in
+// memory (wd_slot), else by the pieces read from the people (modmee_places.txt; five of them worn by nobody read).
+struct MarkPlace {
+    uint32_t place;
+    int zone;
+};
+constexpr MarkPlace MARK_PLACES[] = {
+    {0x9DCAFACAu, 1}, {0x977963DFu, 1},                                      // pigment_moles_head, pigment_freckles_head
+    {0x42C0027Au, 2}, {0xE52CCFE4u, 2}, {0x6B8CCA4Bu, 2}, {0x9A87FA45u, 2},  // combo_body, pigment_moles/_freckles/_liverspots_body
+    {0xD9FD195Au, 4}, {0x5C4266FAu, 4},                                      // pigment_moles_legs, pigment_freckles_legs
+};
+struct MarkPiece {
+    uint32_t h;
+    int zone;
+};
+constexpr MarkPiece MARK_PIECES[] = {  // sorted by h
+    {0x09027764U, 1}, {0x0AEBFB2BU, 1}, {0x0F88046FU, 1}, {0x1E4A1393U, 1}, {0x20807E05U, 2}, {0x263CB2F9U, 2},
+    {0x2D21998AU, 2}, {0x2DF84143U, 1}, {0x300DB716U, 1}, {0x301965E1U, 4}, {0x3036B76CU, 1}, {0x335C8927U, 2},
+    {0x361A228FU, 2}, {0x3ABDDADAU, 1}, {0x468DCA1FU, 2}, {0x4A4579E9U, 1}, {0x4F020483U, 2}, {0x62EC9FBDU, 4},
+    {0x66CEA497U, 1}, {0x70A73B32U, 4}, {0x7418E26EU, 2}, {0x757427EBU, 2}, {0x7969C9CDU, 1}, {0x81F1144CU, 1},
+    {0x85DE0416U, 2}, {0x8989F992U, 2}, {0x8DCE80F3U, 2}, {0x937A0C4DU, 1}, {0x979AB39EU, 2}, {0xA0C8A80FU, 2},
+    {0xA4FCAF4FU, 2}, {0xAA5B83D0U, 4}, {0xAAE1D9D4U, 2}, {0xAD93E849U, 1}, {0xB54E447FU, 4}, {0xBB2A5BAAU, 2},
+    {0xBBF9A5A9U, 2}, {0xBCA47D59U, 2}, {0xBD186AF0U, 1}, {0xBD9561A8U, 2}, {0xC06F6634U, 2}, {0xC4F5EF39U, 2},
+    {0xC8446963U, 4}, {0xC8BE9E9EU, 1}, {0xCB00A322U, 1}, {0xCDF35307U, 1}, {0xD0AC86ADU, 1}, {0xD455A43AU, 2},
+    {0xD73893D1U, 1}, {0xD871D95BU, 2}, {0xDF6717A8U, 4}, {0xE04DC647U, 4}, {0xE2BC027DU, 2}, {0xEC7FBE5FU, 1},
+    {0xF4E5A6D0U, 2}, {0xFC0A4F10U, 1},
+};
+int skin_mark(uint32_t h)  // 0: not a skin mark; else its zone bit (1 face, 2 upper body, 4 legs)
+{
+    const auto e = std::end(MARK_PIECES);
+    const auto it = std::lower_bound(std::begin(MARK_PIECES), e, h, [](const MarkPiece& p, uint32_t x) { return p.h < x; });
+    if (it != e && it->h == h)
+        return it->zone;
+    const uint32_t sl = wd_slot(h);
+    if (sl)
+        for (const auto& p : MARK_PLACES)
+            if (p.place == sl)
+                return p.zone;
+    return 0;
+}
+bool look_places_known() { return g_wd_slots_done; }
+bool look_pp_has(uint32_t h)
+{
+    const auto e = std::end(pp::PIECES);
+    const auto it = std::lower_bound(std::begin(pp::PIECES), e, h, [](const pp::Piece& p, uint32_t x) { return p.h < x; });
+    return it != e && it->h == h;
+}
+bool look_body_place(uint32_t sl)
+{
+    static std::unordered_set<uint32_t> places;
+    if (places.empty()) {
+        auto note = [&](const uint32_t* b, const uint32_t* e) {
+            for (; b != e; ++b)
+                if (const uint32_t p = wd_slot(*b))
+                    places.insert(p);
+        };
+        note(std::begin(zt::HEADS), std::end(zt::HEADS));
+        note(std::begin(zt::BODY_UPPER), std::end(zt::BODY_UPPER));
+        note(std::begin(zt::BODY_LOWER), std::end(zt::BODY_LOWER));
+        note(std::begin(zt::PUBIC), std::end(zt::PUBIC));
+        note(std::begin(zt::BARE_LAYERS), std::end(zt::BARE_LAYERS));
+        for (uint32_t p : LOOK_BODY_PLACES)
+            places.insert(p);
+    }
+    return sl && places.count(sl);
+}
+// 0: the piece goes on with the look. 1: no table knows it and it sits in no place of the body's own. 2: facial or chest
+// hair, and the look ends on a woman's body. 3: modmee.ini look_drop.
+int look_off(uint32_t h, bool woman)
+{
+    const uint32_t sl = wd_slot(h);
+    if (g_cfg.look_keep.count(h) || (sl && g_cfg.look_keep.count(sl)))
+        return 0;
+    if (g_cfg.look_drop.count(h) || (sl && g_cfg.look_drop.count(sl)))
+        return 3;
+    if (g_cfg.look_unknown)
+        return 0;
+    const int sub = appear_sub(h), k = wd_kind_of(h);
+    if (woman && (k == 33 || k == 41 || (sub >= 3 && sub <= 6) || sub == 26 || sub == 27))
+        return 2;
+    if (is_known_identity(h) || k >= 0 || wd_piece_of_item(h) || look_pp_has(h))
+        return 0;
+    if (!g_wd_slots_done)
+        return 0;  // the places are not read yet (the first seconds after a start): judged again once they are
+    // 12-11 (owner 15:01, "are eyes bugged": a Surprise man came with EMPTY eye sockets): an unnamed person of the street
+    // had 6 pieces whose place could not be read (place 0: none of the read places knows them) - his eyes among them -
+    // and all 6 were left off. A piece whose place is not known is never left off (facial and chest hair on a woman's
+    // body still are, above): only a piece in a known place that is none of the body's own is.
+    if (!sl)
+        return 0;
+    return look_body_place(sl) ? 0 : 1;
+}
 // The owners of people's own pieces in a set: their models with their outfits stay in memory while the set is worn (the
 // game takes a person's piece only then; let go 30 s after the last call). 0: one is still coming in - wait; else 2.
 // Also the owners of what a kind given back puts on again (`was`: a piece of an earlier look can be a person's own).
@@ -278,9 +394,11 @@ void hc_rows(CcView& v, int k)
     char b[48];
     snprintf(b, sizeof b, "%d,%d,%d,%d", c.h, c.s, c.v, c.on ? 1 : 0);
     r.var = b;  // the colour now and whether it is on (the wheel draws from it; the sliders are not on the page)
-    if (hc_wheel_only(k) || g_cc.sel == static_cast<int>(v.rows.size()) - 1)  // (the eyebrows: while the wheel is chosen)
-        v.keys = std::string("Left/Right: colour   Up/Down: brightness   Shift+Up/Down: strength   Home: the game's own colour   Shift+Left/Right: kinds") +
+    if (g_cc.sel == static_cast<int>(v.rows.size()) - 1)  // while the wheel is chosen (12-11 15:05: a row like any other)
+        v.keys = std::string("Left/Right: colour   Shift+Up/Down: brightness   Shift+Left/Right: strength   Home: the game's own colour   Up/Down or Tab: next row") +
                  (hc_wheel_only(k) ? "" : "   Enter: on to the shapes") + "   PgUp/PgDn page   Esc or F5 close";
+    else if (hc_wheel_only(k))  // the page's other rows (Return to Defaults): no search, no list here
+        v.keys = "Up/Down or Tab: choose   Left/Right: kinds   Enter: pick   PgUp/PgDn page   Esc or F5 close";
 }
 // Home on the wheel (or its Default): any colour off - the game's own colour. On the hair / beard colour pages a colour
 // picked from the game's list before (the list is no longer shown) goes back to the original too.
@@ -310,6 +428,7 @@ int g_su_col0 = 0;  // ui2: the grid column su_wd_cards starts at (after the Non
 void su_kind_counts(CcView& v, const std::vector<int>& kinds, int sex);  // ui1.inc
 void su_wd_cards(CcView& v, int k, const std::vector<uint16_t>& rows, const std::vector<uint32_t>& xrows, size_t xn, const std::vector<Item>* picked);  // ui1.inc
 std::vector<int> g_wd_strip_kinds;  // shop-ui: the wardrobe kinds of the strip, in its order (cc_publish fixes their marks during a try-on)
+void cc_defaults_row(CcView& v);  // creator.inc: "Return to Defaults", the first row of every category page
 void wd_build(CcView& v, int page)
 {
     const WdPage& P = WD_PAGES[page];
@@ -330,6 +449,7 @@ void wd_build(CcView& v, int page)
     }
     v.keys = "Type to search   Up/Down choose   Enter: put it on (again: take it off, for tattoos, makeup and jewellery)   Del: none   Home: default   PgUp/PgDn page   Esc or F5 close";
     cc_row(v, 2, cc_upper(P.tab) + " - " + cc_upper(who));
+    cc_defaults_row(v);  // the kind in view goes back to their defaults (was "Give everything on this page back", at the bottom)
     const bool wheel = !kinds.empty() && hc_wheel_only(sel);  // B2: the hair / beard colour page is the colour wheel only
     if (!wheel) {
         // shop-ui: says how this kind works now - a try-on rack (rest on a piece, Enter keeps it) or a stack (Enter adds, again takes off)
@@ -460,8 +580,6 @@ void wd_build(CcView& v, int page)
         cc_row(v, 4, "Nothing fits the search. Clear the search box to see them all.");
         v.rows.back().pic = 40;  // ui1 snap 2: drawn as an empty list
     }
-    if (std::any_of(P.kinds.begin(), P.kinds.end(), [&](int x) { return w.has(x); }))
-        cc_row(v, 0, "Give everything on this page back (" + who + "'s own)", A_WD_RESET, page);
 }
 // a change: the copy follows at once, the played one when the editor closes; saved with the character or the person
 void wd_changed(const std::string& note)
@@ -717,6 +835,7 @@ int wd_hold_look(uint32_t who)
         return 2;
     return hold_outfit(g_ol.model);
 }
+bool tw_wait(vise::NativeHandle h);  // twin.inc (SMOOTH-c): the editor's twin copy is still being dressed like the copy
 // one outfit asked of the game for a body: the pieces, and when they are in
 struct WdPut {
     int st = 0;  // 1 asked of the game
@@ -756,6 +875,8 @@ struct WdPut {
     {
         if (st != 1)
             return -1;
+        if (tw_wait(h))  // (edit_twin=1: 1 s at most, so this change is covered too)
+            return 0;
         if (request_loaded(req)) {
             const bool ok = apply_request(h, req);
             drop();
@@ -1256,6 +1377,7 @@ bool wd_at_work()
         gen = g_wd_gen, at = g_now;
     return (g_subj.on ? g_wd_copy.st == 1 : g_wd_keep.st == 1) || g_now - at < 2.5;
 }
+double g_wd_keep_done_at = -1e9;  // SMOOTH (close hold): when the keeper last looked at the played one and found nothing to put on
 void wd_keep_tick()
 {
     // bodyswap.inc: the played one is on the body of their look's person. The set for that body (picked with the look
@@ -1312,6 +1434,8 @@ void wd_keep_tick()
             held_said = why, logf("wardrobe: %s's new set waits - %s", wd_who().c_str(), why);
     };
     if (!g_who_played || g_cc_who != g_who_played || g_subj.on) {
+        if (!g_subj.on)
+            g_wd_keep_done_at = g_now;
         held("the set is not the played character's");
         return;
     }
@@ -1330,6 +1454,7 @@ void wd_keep_tick()
     if (g_who_played == PERSCHAR_JASON && g_ol.who != g_who_played)
         return;  // his look is not read yet: which body he shows (and so which set is his now) is not known
     if (g_wear.empty() && !g_wd_exact.who) {
+        g_wd_keep_done_at = g_now;
         held("the set is not the played character's");
         return;
     }
@@ -1394,10 +1519,13 @@ void wd_keep_tick()
     if (wd_exact_live(g_who_played)) {  // note 7i: the copy's list from the close, as it is
         WdExact& e = g_wd_exact;
         const bool due = e.puts == 0 || (e.again && e.puts == 1);
-        if (!due)
+        if (!due) {
+            g_wd_keep_done_at = g_now;
             return;  // on her (or asked for): nothing else goes on her while it is fresh
+        }
         if (wd_same(cur, e.items) && !e.again) {
             e.puts = 1;
+            g_wd_keep_done_at = g_now;
             logf("wardrobe: %s already wears the %zu pieces of the copy - nothing put on", wd_who().c_str(), e.items.size());
             return;
         }
@@ -1420,8 +1548,10 @@ void wd_keep_tick()
              gt_diff(cur, e.items).c_str());
         return;
     }
-    if (g_wear.empty())
+    if (g_wear.empty()) {
+        g_wd_keep_done_at = g_now;
         return;  // (an empty set with the copy's list done with: nothing of the wardrobe's to put on)
+    }
     const bool bare = un_manual_on();
     // With the dress gate (dressgate.inc) the game's own outfits already come with the set, and a kind in which the
     // game shows a new choice of its own (a shop's, the wardrobe's, a cutscene's) gives way to it: the set as it goes on
@@ -1523,6 +1653,7 @@ void wd_keep_tick()
             left_due = false;
             if (wd_satisfied_but(cur, eff, bare, skip)) {
                 fails = 0;
+                g_wd_keep_done_at = g_now;
                 return;
             }
         } else if (fails == 0)
@@ -1534,6 +1665,7 @@ void wd_keep_tick()
             logf("wardrobe: %s wears what the game made of the set (%zu pieces) - not put on again until the body, the set, the look or the character changes",
                  wd_who().c_str(), cur.size());
         }
+        g_wd_keep_done_at = g_now;
         return;
     }
     if (fails >= 3 && !tried_on.empty() && !wd_same(cur, tried_on)) {
@@ -1544,6 +1676,7 @@ void wd_keep_tick()
         fails = 0;
     }
     if (fails >= 3) {  // the game keeps answering with something new: left until it dresses the body anew, or the set, the look, the character or a load changes
+        g_wd_keep_done_at = g_now;
         held("three tries did not show it in full: put on again at the game's next re-dress or a change of the set, the look or the character");
         if (fails == 3)
             ++fails, logf("wardrobe: %s's set does not show in full after three tries - left until the game dresses the body anew or the set, the look or the character changes", wd_who().c_str());
