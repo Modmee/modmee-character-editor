@@ -28,6 +28,14 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.5
+
+- **Name your character** in F5 → Saved characters. Choose **Save current character**, type a name and press Enter. Use **Rename** or F2 on an existing character. Names stay on the card, in search and inside the shared file.
+- **Share** or Ctrl+C copies a file ready to paste into chat. **Show last export** selects the file in Explorer. Enter always wears a saved character.
+- **Import copied file** or Ctrl+V adds a downloaded character to a free slot. Duplicate names keep separate files.
+- Clothing fit adjustments and freckle and mole settings now survive sharing.
+- Older imports can recover their names. When a game cannot identify pieces from a previous outfit, those references stay in the file for sharing without being equipped.
+
 ## New in 0.31.4
 
 - **Back to the original** and **Own look** use the current clothing on Lucia or Jason. This keeps mission outfits and changes made by the game. The Default button in a clothing category still resets that category.
@@ -481,18 +489,15 @@ look's clothes from its body the way the game does, by reading a body wearing it
 
 ## Import / export
 
-Share characters as files. Everything lives on the **Saved characters** page of the F5 editor.
+Open **F5 → Saved characters**.
 
-- **Export a saved character of Lucia or Jason:** the row "Enter on a character" switches between *Puts it on* and
-  *Exports it to share*. With *Exports it to share*, <kbd>Enter</kbd> on a saved character writes one `.txt` file into
-  `Documents\Modmee\Characters`. Send that file.
-- **Export a person of the world:** open them in the editor, press Save, then "Export *name* to share".
-- **Import:** put a shared `.txt` file into `Documents\Modmee\Characters`. Under "Shared characters" every file in
-  that folder shows as a card: <kbd>Enter</kbd> on one adds it to the saved characters (on a person's page it goes on
-  that person). "Open the folder" opens the folder in Explorer.
-- A file is never trusted: only the lines the editor itself writes are read. A piece your game does not have is left
-  out and named in `modmee.log`; a broken, foreign or newer file is refused, with the reason on its card. Everything
-  that goes on passes the editor's usual checks (adults only).
+1. Choose **Save current character**, type a name and press Enter. On an existing card, click **Rename** or press F2. Esc keeps the previous name. Names use English letters, numbers, spaces, apostrophes, periods and hyphens.
+2. Click **Share** on a card or highlight it and press Ctrl+C. Paste into chat with Ctrl+V. You can also choose **Show last export** and drag the selected file into chat. Nothing is sent automatically.
+3. To import, download the attachment and copy the single local .txt file in Explorer. Click **Import copied file** or press Ctrl+V in Saved characters. Press Enter on the new card to wear it. The name travels inside the file even when the filename changes.
+
+**Open shared folder** opens Documents\Modmee\Characters. You can also put files there and choose them under **Shared characters**. A world character applies to everyone of that model. To share one, open the person in the editor, save and choose **Export**. On a person's page, selecting a shared file applies it to that person.
+
+The editor checks imported data before use. It skips unavailable pieces and lists them in modmee.log. Previous outfit references can be retained as comments for re-export. Only verified pieces are applied.
 
 ## The menu (F4)
 

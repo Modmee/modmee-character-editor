@@ -50,6 +50,8 @@ struct File {
     std::vector<std::string> rec;           // (person) the look's record, checked lines
     std::map<uint32_t, std::string> names;  // pname lines
     std::vector<std::string> skipped;       // pieces this game does not have: "Name (1a2b3c4d)" or "1a2b3c4d"
+    // Retain unavailable wardrobe history for a future export, never as live clothing.
+    std::map<std::string, std::string> history;
     int dropped = 0;                        // lines not read (unknown, malformed or not allowed for the kind)
     std::string why;                        // parse() false: why, in plain words
 };
@@ -85,14 +87,33 @@ inline std::string clean_name(const std::string& s)
         o.erase(o.begin());
     while (!o.empty() && (o.back() == '.' || o.back() == ' '))
         o.pop_back();
-    static const char* const dev[] = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "LPT1", "LPT2", "LPT3"};
+    static const char* const dev[] = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
     std::string up;
     for (char c : o)
         up += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     for (const char* d : dev)
-        if (up == d)
+        if (trim(up.substr(0, up.find('.'))) == d)
             o = "_" + o;
     return o.empty() ? std::string("character") : o;
+}
+inline std::string saved_name(std::string_view line)
+{
+    constexpr std::string_view prefix = "# name ";
+    if (line.rfind(prefix, 0) == 0)
+        return clean_text(std::string(line.substr(prefix.size())), 80);
+    constexpr std::string_view old = "# Modmee character: imported from a shared file (";
+    if (line.rfind(old, 0) == 0 && line.size() > old.size() + 2 && line.substr(line.size()-2) == ").")
+        return clean_text(std::string(line.substr(old.size(), line.size()-old.size()-2)), 80);
+    return {};
+}
+inline std::string slot_title(const std::string& custom, int n)
+{
+    return custom.empty() ? "Character " + std::to_string(n) : custom;
+}
+inline std::string export_title(const std::string& custom, bool jason, int n, const std::string& label)
+{
+    if (!custom.empty()) return clean_text(custom,80);
+    return clean_text(std::string(jason ? "Jason" : "Lucia") + " " + std::to_string(n) + (label.empty() ? "" : " - " + label),80);
 }
 // a key word (a person's model name, a slider's key): letters, digits and _ only
 inline bool is_key(const std::string& s)
@@ -202,6 +223,47 @@ inline bool wear_line(const std::string& line, const std::function<bool(uint32_t
     return true;
 }
 
+inline std::string history_key(const std::string& row)
+{
+    std::string_view s(row);
+    if (!s.empty() && s.front() == 'x') s.remove_prefix(1);
+    if (s.rfind("wearwas ", 0) != 0 && s.rfind("wearbase ", 0) != 0) return {};
+    return row.substr(0, row.find(' ', row.find(' ') + 1));
+}
+inline std::string for_slot(const std::string& row, bool swap)
+{
+    if (swap && row.rfind("xwear",0) == 0) return row.substr(1);
+    if (swap && row.rfind("wear",0) == 0) return "x" + row;
+    return row;
+}
+inline std::vector<std::string> saved_rows(const File& f, bool jason)
+{
+    const bool swap = (f.h.who == "jason") != jason;
+    std::vector<std::string> rows{"# name " + clean_text(f.h.name,80)};
+    for (const auto& row : f.body) rows.push_back(for_slot(row,swap));
+    for (const auto& [key,row] : f.history) rows.push_back("# history " + for_slot(row,swap));
+    return rows;
+}
+inline std::vector<std::string> sharing_rows(const std::vector<std::string>& rows)
+{
+    std::map<std::string, std::string> archive;
+    std::vector<std::string> out;
+    for (const auto& row : rows) {
+        if (row.rfind("# history ",0) == 0) {
+            const std::string old = row.substr(10);
+            const auto key = history_key(old);
+            if (!key.empty()) archive[key] = old;
+        } else if (!row.empty() && row[0] != '#') out.push_back(row);
+    }
+    for (auto& row : out) {
+        const auto it = archive.find(history_key(row));
+        if (it == archive.end()) continue;
+        row = it->second;
+        archive.erase(it);
+    }
+    for (const auto& [key,row] : archive) out.push_back(row);
+    return out;
+}
 // text -> File. known: a piece this game has. False: not a character file this Modmee can read (why says why).
 inline bool parse(const std::string& text, File& f, const std::function<bool(uint32_t)>& known)
 {
@@ -289,7 +351,7 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
         if (l.rfind("pname ", 0) == 0 && sscanf(l.c_str() + 6, "%x %n", &h, &at) == 1 && at > 0 && f.names.size() < 2000)
             f.names[h] = clean_text(l.substr(6 + static_cast<size_t>(at)), 80);
     }
-    static const char* const SAVED[] = {"look", "headfrom", "size", "skin", "wet", "haircol", "head", "c", "face", "jiggle", "fit", "gen"};
+    static const char* const SAVED[] = {"look", "headfrom", "size", "skin", "wet", "marks", "cloth", "haircol", "head", "c", "face", "jiggle", "fit", "gen"};
     static const char* const PERSON[] = {"model", "label", "size", "look", "skin", "ctl"};
     const bool saved = f.h.kind == "saved";
     bool model_seen = false;
@@ -306,7 +368,18 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
                 continue;
             }
             std::string o;
-            if (wear_line(l, known, f.names, o, f.skipped)) {
+            const size_t before = f.skipped.size();
+            const bool accepted = wear_line(l, known, f.names, o, f.skipped);
+            if (saved && before != f.skipped.size() && (bare == "wearwas" || bare == "wearbase")) {
+                std::string original;
+                std::vector<std::string> unused;
+                if (wear_line(l, [](uint32_t){ return true; }, f.names, original, unused)) {
+                    if (original.size() > MAX_WEAR_LINE || std::count(original.begin(),original.end(),' ') > (bare == "wearbase" ? 129 : 65))
+                        return f.why = "too many pieces in a wardrobe line", false;
+                    f.history[history_key(original)] = original;
+                }
+            }
+            if (accepted) {
                 // Never let the editor truncate a normalized row or silently discard its tail.
                 const size_t maxPieces = bare == "wearbase" ? 128 : 64;
                 if (o.size() > MAX_WEAR_LINE || static_cast<size_t>(std::count(o.begin(), o.end(), ' ')) > maxPieces + 1)
@@ -339,6 +412,21 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
         bool ok;
         if (saved && (k == "look" || k == "headfrom"))
             ok = is_key(val) || (k == "look" && val == "?");
+        else if (saved && k == "marks")
+            ok = val.size() == 1 && val[0] >= '0' && val[0] <= '7';
+        else if (saved && k == "cloth") {
+            const size_t a = val.find(' '), b = val.find(' ',a+1);
+            ok = a == 16 && b != std::string::npos && b > a+1 &&
+                 val.find_first_not_of("0123456789abcdefABCDEF") == a && val.substr(0,a) != "0000000000000000";
+            if (ok) {
+                const auto region = val.substr(a+1,b-a-1);
+                const char* number = val.c_str()+b+1;
+                char* end = nullptr;
+                const float amount = strtof(number, &end);
+                ok = (region=="all" || region=="chest" || region=="waist" || region=="hips" || region=="sleeves" || region=="legs") &&
+                     end!=number && !*end && std::isfinite(amount) && amount>=-0.030f && amount<=0.020f;
+            }
+        }
         else if (!saved && k == "label")
             ok = !clean_text(val, 60).empty();
         else if (k == "face" || k == "jiggle" || k == "fit") {

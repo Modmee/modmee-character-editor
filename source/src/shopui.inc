@@ -706,7 +706,11 @@ std::vector<SuPrompt> su_prompts(const CcView& v)
             const int nk = static_cast<int>(v.kinds.size());
             add(LR, "DPAD_LR", "Kind", 24, (std::max(v.kind, 0) + 1) % nk);
         }
-        if (su_row_deletable(*r))  // (the keyboard only: a slip of a pad button must not remove a saved character)
+        if (r->shareable && !r->naming) {
+            add("F2", "", "Rename", 4, v.sel, 101.f);
+            add("Ctrl+C", "", "Share", 4, v.sel, 102.f);
+        }
+        if (!r->naming && su_row_deletable(*r))  // (the keyboard only: a slip of a pad button must not remove a saved character)
             add("Del", "", "Remove", 23, v.sel);
     }
     if (search)
@@ -1917,7 +1921,17 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
             const float rw = r.on ? 30 * s : 0;
             int ga = 0, gb = 0;
             std::string gbase;
-            if (su_style_run(v, i, ga, gb, gbase)) {  // ui1: one piece in several styles - drawn as one group, a dot per style
+            if (r.shareable) {
+                const float width = LX1 - nx - 226 * s;
+                d.text(sel ? SF_ROW_B : SF_ROW, r.text, nx, y, width, rh, fg);
+                fits(i == v.sel, r.text, width);
+                for (int b = 0; b < 2; ++b) {
+                    const float bx = LX1 - (216 - 106*b)*s;
+                    const auto label = r.naming ? (b ? "Save" : "Cancel") : (b ? "Share" : "Rename");
+                    d.round(bx,y+5*s,99*s,rh-10*s,7*s,b ? SU_GOLD : su_a(fg,0.13f));
+                    d.text(SF_SUBTAB,label,bx,y,99*s,rh,b ? SU_INK : fg,1);
+                }
+            } else if (su_style_run(v, i, ga, gb, gbase)) {  // ui1: one piece in several styles - drawn as one group, a dot per style
                 const int m = gb - ga + 1, k = i - ga + 1;
                 const bool worn_any = [&] {
                     for (int q = ga; q <= gb; ++q)
@@ -1960,7 +1974,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H)
                 d.text(sel ? SF_ROW_B : SF_ROW, r.text, nx, y, LX1 - nx - vw - rw - 26 * s, rh, fg);
                 fits(i == v.sel, r.text, LX1 - nx - vw - rw - 26 * s);
             }
-            if (!r.value.empty())
+            if (!r.shareable && !r.value.empty())
                 d.text(SF_VALUE, shown, LX1 - vw - rw - 16 * s, y, vw, rh, (r.value == "trying on" || r.value.rfind("press again", 0) == 0) ? mark : fgd, 2);
             if (r.on) {  // worn now: a tick in a ring, as the shops mark what you have on
                 const float cxx = LX1 - 22 * s, cy = y + rh / 2;

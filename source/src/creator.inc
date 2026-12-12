@@ -682,6 +682,7 @@ struct CcRow {
     int gx = -1;           // ui1 snap 2b: a piece card's column in the grid (0 starts a line, its height is the line's; 52 the others)
     std::string sub, var;  // ui1 snap 2: a piece card's second line ("replaces Rose"); its style or colour ("Light Pink")
     int ps = 0;   // ui2: a piece card's picture: 0 there (or on its way from the disk), 1 being taken (a bake has it), 2 none could be taken (the stand-in, logged)
+    bool shareable = false, naming = false;
     int tag = 0;  // ui2: 1 the None card of a category, 2 its Default card (kind 6, pic 50/52)
 };
 struct CcView {
@@ -1383,6 +1384,8 @@ LRESULT CALLBACK cc_wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 cc_ev(6, row);
                 if (x >= vx0)
                     cc_ev(4, row, static_cast<float>((cur + (x < vx0 + cc_px(60) ? nc - 1 : 1)) % std::max(1, nc)));
+            } else if (r.shareable && x >= L.list_x1 - cc_px(218)) {
+                cc_ev(4, row, x >= L.list_x1 - cc_px(112) ? 102.f : 101.f);
             } else if (r.kind == 6 && row != w.v.sel)
                 cc_ev(6, row);  // shop-ui: a list row is chosen first (a piece is tried on); a click on the chosen one takes it,
                                 // as Up/Down and then Enter do - one stray click no longer puts on a look or keeps a piece
@@ -1669,7 +1672,7 @@ enum CcAct {
     A_LOOK_CLOTHES,  // the look page's "Their clothes too" switch (lc_*, 12-11)
     A_WD_DEFAULT,  // ui2: a category's Default card - Lucia's / Jason's default outfit's pieces of that kind, a person's own (cat_reset.inc)
     A_DEFAULTS,  // "Return to Defaults": the first row of every category page - only that category goes back (cc_defaults)
-    A_IX_MODE, A_IX_EXPORT, A_IX_OPEN, A_IX_FILE,  // impex.inc (12-11): share characters - Enter exports / puts on, a person exported, the folder, a shared file
+    A_IX_PASTE, A_IX_EXPORT, A_IX_OPEN, A_IX_FILE, A_IX_REVEAL,
     A_CM, A_CM_PIECE, A_CM_RESET,  // clothmesh.inc: the shape of a worn piece (a row per region), which piece, that piece back as made
     A_PP_OUTFIT  // the Outfits page: a person of the list's own clothes as one pick (issue #16)
 };
@@ -2743,10 +2746,18 @@ void cc_pick_person(int k)
 // ---- saved characters: the sliders and the person they sit on, one file each, per story character ----
 struct CcSlot {
     int n = 0;
-    std::string look, head, label;
+    std::string look, head, label, custom;
     int changes = 0;  // sliders moved (body, face, fit, jiggle, size, skin tone)
     int picks = 0;    // wardrobe kinds picked (12-10: the label counted every line of the file, wardrobe lines and all)
 };
+struct SlotEdit {
+    int n = 0;
+    uint32_t who = 0;
+    std::string name;
+    bool replace = false;
+} g_slot_edit;
+int g_focus_slot = 0;
+bool ix_rename(int n, const std::string& name);
 std::vector<CcSlot> g_cc_slots;
 double g_cc_slots_at = -1e9;
 std::filesystem::path cc_slot_file(int n)
@@ -2765,8 +2776,10 @@ void cc_slots_scan()
             continue;
         CcSlot s;
         s.n = n;
-        char line[200];
+        char line[2400];
         while (fgets(line, sizeof line, f)) {
+            if (line[0] == '#' && s.custom.empty())
+                s.custom = ix::saved_name(ix::trim(line));
             if (!strncmp(line, "look ", 5))
                 s.look = trim(line + 5);
             else if (!strncmp(line, "headfrom ", 9))
@@ -2793,6 +2806,16 @@ void cc_slots_scan()
 }
 void cc_save_to(const std::filesystem::path& file, bool slot);
 void cc_load_from(const std::filesystem::path& file, std::string* look);
+void cc_start_name(int n)
+{
+    for (const auto& s : g_cc_slots)
+        if (s.n == n) {
+            g_slot_edit = {n, g_cc_who, s.custom, true};
+            g_focus_slot = n;
+            g_cc_note = "Type a name. Enter saves it. Esc keeps the old name.";
+            return;
+        }
+}
 void cc_slot_new()
 {
     std::error_code ec;
@@ -2806,7 +2829,12 @@ void cc_slot_new()
     }
     cc_save_to(cc_slot_file(n), true);
     cc_slots_scan();
-    g_cc_note = "Saved as character " + std::to_string(n) + ".";
+    if (std::none_of(g_cc_slots.begin(),g_cc_slots.end(),[n](const CcSlot& s){return s.n==n;})) {
+        g_cc_note = "Could not save this character.";
+        return;
+    }
+    g_cc_note = "Saved as character " + std::to_string(n) + ". Use Rename in Saved characters to name it.";
+    if (g_cc.page == P_SAVED) cc_start_name(n);
     logf("creator: saved as character %d (%ls)", n, cc_slot_file(n).filename().c_str());
     tb_after_slot_save(n);  // ui2: its portrait
 }
@@ -4041,6 +4069,7 @@ void pe_slots_scan()
         if (!it->is_regular_file(ec) || path.extension() != L".txt")
             continue;
         PeSlot s;
+        std::string custom;
         s.file = path;
         const std::wstring fn = path.filename().wstring();
         unsigned who = 0;
@@ -4052,6 +4081,7 @@ void pe_slots_scan()
             continue;
         char line[2400];
         while (fgets(line, sizeof line, f)) {
+            if (line[0] == '#' && custom.empty()) custom = ix::saved_name(ix::trim(line));
             if (!strncmp(line, "look ", 5))
                 s.look = trim(line + 5);
             else if (line[0] != '#' && strncmp(line, "size 0.0000", 11) && strncmp(line, "headfrom ", 9) && trim(line).size() > 2)
@@ -4072,6 +4102,7 @@ void pe_slots_scan()
                 stem += ch >= 32 && ch < 127 ? static_cast<char>(ch) : '_';
             s.label = stem + "   -   " + on;
         }
+        if (!custom.empty()) s.label = custom + " - " + s.label;
         g_pe_slots.push_back(std::move(s));
     }
     std::sort(g_pe_slots.begin(), g_pe_slots.end(), [](const PeSlot& a, const PeSlot& b) { return a.label < b.label; });
@@ -8135,7 +8166,10 @@ bool su_cross_page()
     return !g_pe.on && g_subj.on && g_subj.cross && (g_cc.page == P_FACE || g_cc.page == P_BODY || g_cc.page == P_EXTRA || g_cc.page >= 0);
 }
 void ix_rows(CcView& v);  // impex.inc: the 'Saved characters' page's shared characters (the folder's files as cards)
-extern bool g_ix_export;  // impex.inc: Lucia's / Jason's page - Enter on a saved character exports it
+void ix_share(int n);
+void ix_paste();
+extern std::filesystem::path g_ix_last;
+std::string ix_u8(const std::wstring& w);
 // ---- "Return to Defaults" (owner 12-11 13:49: "we are missing the Return to Defaults for each category still"; 13:51:
 // "reset should be at the top not bottom I didn't see them"). One row, the first of every category page, one action:
 // ONLY the category in view goes back to the character's original defaults - a wardrobe kind to the pieces of that kind
@@ -8666,23 +8700,27 @@ void cc_build(CcView& v)
         cc_row(v, 0, "Export " + g_pe.label + " to share", A_IX_EXPORT, 0, g_pe.saved && !g_pe.dirty ? "one file, everything saved" : "press Save first");
         ix_rows(v);
     } else if (g_cc.page == P_SAVED) {
-        v.keys = g_ix_export ? "Up/Down choose   Enter: export that saved character to share   Delete: remove it   PgUp/PgDn page   Esc or F5 close"
-                             : "Up/Down choose   Enter: put a saved character on   Delete: remove it   PgUp/PgDn page   Ctrl+Z undo   Esc or F5 close";
+        v.keys = "Enter: wear   F2: rename   Ctrl+C: share file   Ctrl+V: import file   Delete: remove";
         if (g_now - g_cc_slots_at > 3.0)
             cc_slots_scan();
         cc_row(v, 2, who + "'s saved characters");
-        cc_row(v, 0, "Save what is on now as a new character", A_SLOT_NEW);
-        cc_row(v, 0, "Surprise me: a whole random character", A_SURPRISE_ALL, 0, "save it if you like it");
-        cc_row(v, 7, "Enter on a character\x1f" "Puts it on|Exports it to share", A_IX_MODE, 0, g_ix_export ? "01" : "10");
+        cc_row(v, 0, "Save current character", A_SLOT_NEW, 0, "Give it a name");
+        cc_row(v, 0, "Import copied file", A_IX_PASTE, 0, "Ctrl+V");
+        cc_row(v, 0, g_ix_last.empty() ? "Open shared folder" : "Show last export", A_IX_REVEAL, 0, g_ix_last.empty() ? "Browse files" : ix_u8(g_ix_last.filename().wstring()));
         for (const CcSlot& s : g_cc_slots) {
-            if (s.changes && s.picks)
-                snprintf(b, sizeof b, "%d slider%s, %d piece%s", s.changes, s.changes == 1 ? "" : "s", s.picks, s.picks == 1 ? "" : "s");
-            else if (s.changes || s.picks)
-                snprintf(b, sizeof b, "%d %s%s", s.changes + s.picks, s.changes ? "slider" : "piece", s.changes + s.picks == 1 ? "" : "s");
-            else
-                snprintf(b, sizeof b, "as made");
-            cc_row(v, 6, "Character " + std::to_string(s.n) + ": " + s.label, A_SLOT, s.n, b);
+            const bool naming = g_slot_edit.n == s.n && g_slot_edit.who == g_cc_who;
+            if (naming || g_focus_slot == s.n) {
+                g_cc.sel = static_cast<int>(v.rows.size());
+                g_focus_slot = 0;
+            }
+            std::string title = s.custom.empty() ? "Character " + std::to_string(s.n) + " - " + s.label : s.custom;
+            if (naming) title = g_slot_edit.name.empty() ? "Type a name..." : g_slot_edit.name + (g_slot_edit.replace ? "" : "|");
+            cc_row(v, 6, title, A_SLOT, s.n, naming ? "Editing" : "");
+            v.rows.back().shareable = true;
+            v.rows.back().naming = naming;
+            if (g_cc.sel == static_cast<int>(v.rows.size()) - 1) v.enter = naming ? "Save name" : "Wear";
         }
+        cc_row(v, 0, "Surprise me: a whole random character", A_SURPRISE_ALL, 0, "save it if you like it");
         if (g_cc_slots.empty())
             cc_row(v, 4, "Nothing saved yet. What is on now is kept anyway: it comes back after every load and restart.");
         ix_rows(v);
@@ -10632,7 +10670,10 @@ void cc_tick()
 #if CC_GRAB
     cg_tick();
 #endif
+    if (!g_cc.open || g_cc.page != P_SAVED || g_pe.on || g_slot_edit.who != g_cc_who)
+        g_slot_edit = {};
     if (!g_cc.open) {
+        g_focus_slot = 0;
         for (CcKey* k : {&kup, &kdn, &kl, &kr, &kent, &kdel, &kesc, &kpu, &kpd, &khome, &ktab})  // a key held while opening does nothing (nor repeats)
             k->was = true, k->next = 1e18;
         g_cpad.mute |= g_cpad.was;  // the same for the pad's buttons
@@ -10644,6 +10685,7 @@ void cc_tick()
     cc_build(now);
     tk_lap("editor: rows");
     auto row_ok = [&](int i) { return i >= 0 && i < static_cast<int>(now.rows.size()); };
+    bool nameAction = false;
     for (const CcEv& e : evs) {
         if (e.type == 5) {
             if (g_cc.open)
@@ -10659,6 +10701,28 @@ void cc_tick()
         }
         if (g_cc.cmp)
             continue;  // "before" is held: nothing else
+        if (nameAction) continue;
+        if (g_slot_edit.n) {
+            auto& edit = g_slot_edit;
+            if (e.type == 13) {
+                if (e.a == 8) {
+                    if (edit.replace) edit.name.clear();
+                    else if (!edit.name.empty()) edit.name.pop_back();
+                    edit.replace = false;
+                } else if (e.a >= 32 && e.a < 127) {
+                    if (edit.replace) edit.name.clear();
+                    edit.replace = false;
+                    if (edit.name.size() < 60 && (e.a != ' ' || !edit.name.empty())) edit.name += char(e.a);
+                }
+            } else if (e.type == 4 && row_ok(e.a) && now.rows[e.a].naming) {
+                if (e.f == 101.f) {
+                    edit = {};
+                    g_cc_note = "Name unchanged.";
+                } else if (ix_rename(edit.n,edit.name)) edit = {};
+                nameAction = true;
+            }
+            continue;
+        }
         if (e.type == 1) {
             g_cc.page = cc_page_of(e.a);
             g_cc.sel = 0;
@@ -10775,6 +10839,10 @@ void cc_tick()
     // Tab / Shift+Tab (owner 12-11 15:05): the next / the last row, and past the page's last (first) row out to the next
     // (last) page. Not while Alt is down (Alt+Tab is Windows').
     const bool tab = cc_key(VK_TAB, ktab, true) && GetAsyncKeyState(VK_MENU) >= 0;
+    static CcKey renameKey, copyKey, pasteKey;
+    const bool f2 = cc_key(VK_F2,renameKey,false);
+    const bool copy = cc_key('C',copyKey,false) && GetAsyncKeyState(VK_CONTROL)<0;
+    const bool paste = cc_key('V',pasteKey,false) && GetAsyncKeyState(VK_CONTROL)<0;
     if (up || dn || lf || rt || en || bk || del || pu || pd || home || tab)
         g_cpad.kb = g_now;  // the help line follows what was used last
     const int page_was = g_cc.page, sel_was = g_cc.sel;
@@ -10784,6 +10852,23 @@ void cc_tick()
         const HcCol& x = g_cc_hair.t[g_hc_keys.t];                                                      // recent ones, one note - also when the game
         su_hc_wheel(g_hc_keys.t << 24 | x.h << 14 | x.s << 7 | x.v, true);                             // is no longer in front (rel30 12-11: the
         g_hc_keys.dirty = false;                                                                         // test seam's held key ended out of front)
+    }
+    if (front && !g_ccm.st && !g_cc.cmp && g_cc.page == P_SAVED && !g_pe.on) {
+        if (nameAction || g_slot_edit.n) {
+            if (!nameAction && bk) {
+                g_slot_edit = {};
+                g_cc_note = "Name unchanged.";
+            } else if (!nameAction && en && ix_rename(g_slot_edit.n,g_slot_edit.name)) g_slot_edit = {};
+            cc_publish();
+            return;
+        }
+        if (paste) { ix_paste(); cc_publish(); return; }
+        if ((copy || f2) && row_ok(g_cc.sel) && now.rows[g_cc.sel].shareable) {
+            if (f2) cc_start_name(now.rows[g_cc.sel].arg);
+            else ix_share(now.rows[g_cc.sel].arg);
+            cc_publish();
+            return;
+        }
     }
     if (front && !g_ccm.st && !g_cc.cmp) {
         const int n = static_cast<int>(now.rows.size());

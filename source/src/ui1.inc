@@ -171,18 +171,18 @@ void su_who_build(CcView& v)
         const std::string who = ed == 2 ? "Jason" : "Lucia";
         size_t n = 0;
         for (const CcSlot& s : g_cc_slots)
-            n += hit("Character " + std::to_string(s.n) + " " + s.label) ? 1 : 0;
+            n += hit(ix::slot_title(s.custom,s.n) + " " + s.label) ? 1 : 0;
         if (n) {
             snprintf(b, sizeof b, "Saved characters  %zu", n);
             cc_row(v, 2, b);
             for (const CcSlot& s : g_cc_slots) {
-                if (!hit("Character " + std::to_string(s.n) + " " + s.label))
+                if (!hit(ix::slot_title(s.custom,s.n) + " " + s.label))
                     continue;
                 if (s.changes && s.picks)
                     snprintf(b, sizeof b, "%s - %s, %d slider%s, %d piece%s", who.c_str(), s.label.c_str(), s.changes, s.changes == 1 ? "" : "s", s.picks, s.picks == 1 ? "" : "s");
                 else
                     snprintf(b, sizeof b, "%s - %s", who.c_str(), s.label.c_str());
-                su_who_card(v, 3, "Character " + std::to_string(s.n), b, A_SLOT, s.n, false), ++shown;
+                su_who_card(v, 3, ix::slot_title(s.custom,s.n), b, A_SLOT, s.n, false), ++shown;
             }
         }
     }

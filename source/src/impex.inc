@@ -1,11 +1,8 @@
 // ------------------------------------------------------------------------------------------------
 // impex.inc - share characters (owner 12-11: "can you also add import and export of custom NPCs/Moddmee characters?").
 //
-// Export: a saved character of Lucia's or Jason's ('Saved characters' page: "Enter on a character - Exports it to
-// share"), or a person of the world as saved ("Export <them> to share"), becomes ONE text file in
-// Documents\Modmee\Characters\<name>.txt: a header (impex_fmt.h: "modmee character 1", kind, whose, sex, name, the game
-// model) and the very lines the editor keeps for it (cc_save_to / pe_save's file; a person also carries the record of
-// the person whose look they wear, so the file works in a game that never read them).
+// Share copies the exported .txt file to the Windows clipboard. Saved names stay in slot comments.
+// Copied local files use the same checks as a file selected from Documents.
 // Import: the same page lists that folder's files as cards. Enter on one:
 //   - Lucia's or Jason's page: a saved character becomes a new saved character of the one in the editor (40 at most);
 //     a person of the world goes back on everyone of that model in the world (their old file is kept in
@@ -14,7 +11,7 @@
 //     character - a woman's goes on women, a man's on men; Save keeps it).
 // A file is never trusted: impex_fmt.h reads only the lines the editor writes (numbers, names of people and sliders),
 // a piece this game does not have is left out and named in the log, a bad, foreign or newer file is refused with the
-// reason on its card. Only regular .txt files of that folder are read (a link out of it is refused: the opened file's
+// reason on its card. Only regular .txt files from the selected folder are read (a link out of it is refused: the opened file's
 // real path must be in the folder). Everything that goes on still goes through the editor's own checks (adults only,
 // the body rules for the other sex: cc_slot_load, pe_put_saved, person_load).
 // ------------------------------------------------------------------------------------------------
@@ -101,18 +98,20 @@ std::vector<std::string> ix_lines_of(const std::filesystem::path& f)  // a file 
 {
     std::vector<std::string> v;
     if (FILE* fp = _wfopen(f.c_str(), L"rb")) {
-        char line[2400];
+        char line[ix::MAX_WEAR_LINE + 32];
         while (fgets(line, sizeof line, fp) && v.size() < 6000) {
             std::string l = ix::trim(line);
-            if (l.empty() || l[0] == '#')
+            if (!strchr(line,'\n') && !feof(fp)) { fclose(fp); return {}; }
+            if (l.empty() || (l[0] == '#' && l.rfind("# history ",0) != 0))
                 continue;
             if (l == "look *mandy")  // a character saved by a version before 0.22.5
                 l = "look cs_mandy";
             v.push_back(std::move(l));
         }
+        if (ferror(fp) || !feof(fp)) v.clear();
         fclose(fp);
     }
-    return v;
+    return ix::sharing_rows(v);
 }
 // the names of the pieces in the wardrobe lines (so a game without one of them can say which)
 std::map<uint32_t, std::string> ix_names_of(const std::vector<std::string>& body)
@@ -157,6 +156,11 @@ bool ix_write_new(const ix::Head& h, const std::vector<std::string>& body, const
     crlf.reserve(text.size() + body.size() + 16);
     for (char c : text)
         crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
+    ix::File checked;
+    if (body.empty() || !ix::parse(crlf,checked,[](uint32_t){return true;}) || checked.dropped || checked.body.size()!=body.size()) {
+        logf("impex: declined incomplete export (%zu lines, %d dropped): %s",body.size(),checked.dropped,checked.why.c_str());
+        return false;
+    }
     const std::string base = ix::clean_name(prefix + h.name);
     for (int i = 1; i < 100; ++i) {
         const std::filesystem::path f = dir / ix_w(base + (i > 1 ? " (" + std::to_string(i) + ")" : std::string()) + ".txt");
@@ -199,8 +203,38 @@ std::string ix_name_of_model(uint64_t m)  // the people list's key of a model ("
 }
 
 // ---- Export
-bool g_ix_export = false;  // Lucia's / Jason's page: Enter on a saved character exports it (instead of putting it on)
-double g_ix_rows_at = -1e9;
+std::filesystem::path g_ix_last;
+bool ix_copy_file(const std::filesystem::path& path)
+{
+    // CF_HDROP carries a file, so paste sends an attachment rather than a local path.
+    HWND owner = GetForegroundWindow();
+    DWORD pid=0;
+    if (!owner || !GetWindowThreadProcessId(owner,&pid) || pid!=GetCurrentProcessId()) return false;
+    const auto& file=path.native();
+    const size_t bytes=(file.size()+1)*sizeof(wchar_t);
+    HGLOBAL mem=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DROPFILES)+bytes+sizeof(wchar_t));
+    if (!mem) return false;
+    auto* data=static_cast<DROPFILES*>(GlobalLock(mem));
+    if (!data) { GlobalFree(mem); return false; }
+    data->pFiles=sizeof(DROPFILES);
+    data->fWide=TRUE;
+    memcpy(data+1,file.c_str(),bytes);
+    GlobalUnlock(mem);
+    bool ok=false;
+    if (OpenClipboard(owner)) {
+        ok=EmptyClipboard() && SetClipboardData(CF_HDROP,mem);
+        CloseClipboard();
+    }
+    if (!ok) GlobalFree(mem);
+    return ok;
+}
+void ix_shared(const std::filesystem::path& path)
+{
+    g_ix_last=path;
+    const bool ok=ix_copy_file(path);
+    g_cc_note=ok ? "Copied " + ix_u8(path.filename().wstring()) + ". Paste into chat with Ctrl+V."
+                 : "File saved. Clipboard busy. Choose Show last export to drag the file into chat.";
+}
 bool ix_export_slot(int n, std::filesystem::path* out_path = nullptr, const std::string& prefix = {})
 {
     const std::filesystem::path src = cc_slot_file(n);
@@ -212,14 +246,14 @@ bool ix_export_slot(int n, std::filesystem::path* out_path = nullptr, const std:
     const std::vector<std::string> body = ix_lines_of(src);
     if (g_people.empty())
         people_load();
-    std::string look, label;
+    std::string look, label, custom;
     for (const std::string& l : body)
         if (l.rfind("look ", 0) == 0)
             look = ix::trim(l.substr(5));
     cc_slots_scan();
     for (const CcSlot& s : g_cc_slots)
         if (s.n == n)
-            label = s.label;
+            label = s.label, custom = s.custom;
     const bool jason = g_cc_who == PERSCHAR_JASON;
     ix::Head h;
     h.version = ix::VERSION;
@@ -230,7 +264,7 @@ bool ix_export_slot(int n, std::filesystem::path* out_path = nullptr, const std:
     if (!sex)
         sex = jason ? 2 : 1;
     h.sex = sex == 2 ? "male" : "female";
-    h.name = std::string(jason ? "Jason" : "Lucia") + " " + std::to_string(n) + (label.empty() ? std::string() : " - " + label);
+    h.name = ix::export_title(custom,jason,n,label);
     std::filesystem::path out;
     if (!ix_write_new(h, body, {}, prefix, out)) {
         g_cc_note = "Character " + std::to_string(n) + " could not be written to " + ix_dir_text() + ".";
@@ -239,7 +273,7 @@ bool ix_export_slot(int n, std::filesystem::path* out_path = nullptr, const std:
     }
     if (out_path)
         *out_path = out;
-    g_cc_note = "Exported: " + ix_u8(out.wstring()) + " - send that file. 'Open the folder' below shows it.";
+    if (!out_path) ix_shared(out);
     logf("impex: %s's character %d exported to %ls (%zu lines, look '%s')", jason ? "Jason" : "Lucia", n, out.c_str(), body.size(), look.c_str());
     return true;
 }
@@ -296,7 +330,7 @@ bool ix_export_person(uint64_t model, std::filesystem::path* out_path = nullptr,
     }
     if (out_path)
         *out_path = out;
-    g_cc_note = "Exported: " + ix_u8(out.wstring()) + " - send that file. 'Open the folder' below shows it.";
+    if (!out_path) ix_shared(out);
     logf("impex: person %s (model %016llx) exported to %ls (%zu lines, look %016llx, %zu record lines)", h.name.c_str(), static_cast<unsigned long long>(model), out.c_str(),
          body.size(), look, rec.size());
     return true;
@@ -326,17 +360,16 @@ std::wstring ix_final(HANDLE h)
     return s;
 }
 // a file of the folder, read whole: only a regular file whose real path is in the folder, 512 KB at most
-bool ix_read(const std::wstring& name, std::string& text, std::string& why)
+bool ix_read(const std::wstring& name, std::string& text, std::string& why, const std::filesystem::path& dir = ix_dir())
 {
     if (name.empty() || name.find_first_of(L"\\/:") != std::wstring::npos || name == L"." || name == L"..")
         return why = "not a file of the folder", false;
-    const std::filesystem::path dir = ix_dir();
     const HANDLE hd = CreateFileW(dir.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if (hd == INVALID_HANDLE_VALUE)
         return why = "the folder cannot be opened", false;
     const std::wstring real_dir = ix_final(hd);
     CloseHandle(hd);
-    const HANDLE h = CreateFileW((dir / name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const HANDLE h = CreateFileW((dir / name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (h == INVALID_HANDLE_VALUE)
         return why = "cannot be opened", false;
     bool ok = false;
@@ -345,7 +378,7 @@ bool ix_read(const std::wstring& name, std::string& text, std::string& why)
     const size_t cut = real.find_last_of(L'\\');
     if (real_dir.empty() || cut == std::wstring::npos || real.substr(0, cut) != real_dir)
         why = "a link to a file outside the folder - not read";
-    else if (!GetFileInformationByHandle(h, &fi) || (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+    else if (!GetFileInformationByHandle(h, &fi) || (fi.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
         why = "not a file";
     else if (fi.nFileSizeHigh || fi.nFileSizeLow > ix::MAX_BYTES)
         why = "too big to be a character file";
@@ -451,17 +484,7 @@ std::string ix_read_note(const ix::File& f)
 // back) has its two wardrobes the other way round (wear: their own body's set, xwear: the other sex's)
 std::vector<std::string> ix_saved_lines(const ix::File& f, bool for_jason)
 {
-    const bool swap = (f.h.who == "jason") != for_jason;
-    std::vector<std::string> v;
-    for (const std::string& l : f.body) {
-        if (swap && l.rfind("xwear", 0) == 0)
-            v.push_back(l.substr(1));
-        else if (swap && l.rfind("wear", 0) == 0)
-            v.push_back("x" + l);
-        else
-            v.push_back(l);
-    }
-    return v;
+    return ix::saved_rows(f,for_jason);
 }
 bool ix_put_file(const std::filesystem::path& to, const std::string& comment, const std::vector<std::string>& lines, bool replace)
 {
@@ -472,11 +495,49 @@ bool ix_put_file(const std::filesystem::path& to, const std::string& comment, co
     fprintf(fp, "# %s\n", ix::clean_text(comment, 200).c_str());
     for (const std::string& l : lines)
         fprintf(fp, "%s\n", l.c_str());
-    if (fclose(fp) != 0 || !MoveFileExW(tmp.c_str(), to.c_str(), replace ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH : MOVEFILE_WRITE_THROUGH)) {
+    const bool failed = ferror(fp) != 0;
+    if (fclose(fp) != 0 || failed || !MoveFileExW(tmp.c_str(), to.c_str(), replace ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH : MOVEFILE_WRITE_THROUGH)) {
         DeleteFileW(tmp.c_str());
         return false;
     }
     return true;
+}
+bool ix_rename(int n, const std::string& value)
+{
+    const auto name=ix::clean_text(value,80);
+    if (name.empty()) { g_cc_note="Type a name or press Esc to cancel."; return false; }
+    if (g_slot_edit.who!=g_cc_who || n!=g_slot_edit.n || n<1 || n>40) return false;
+    const auto file=cc_slot_file(n);
+    std::vector<std::string> lines;
+    FILE* in=_wfopen(file.c_str(),L"rb");
+    if (!in) { g_cc_note="The saved character could not be opened."; return false; }
+    char row[2400];
+    bool complete=true;
+    while (fgets(row,sizeof row,in)) {
+        if ((!strchr(row,'\n') && !feof(in)) || lines.size()>=ix::MAX_LINES) { complete=false; break; }
+        std::string line(row);
+        while (!line.empty() && (line.back()=='\r'||line.back()=='\n')) line.pop_back();
+        if (ix::saved_name(line).empty()) lines.push_back(line);
+    }
+    complete=complete && !ferror(in) && feof(in);
+    fclose(in);
+    if (!complete || lines.empty() || !ix_put_file(file,"name "+name,lines,true)) {
+        g_cc_note="Could not rename. The original file is unchanged.";
+        return false;
+    }
+    cc_slots_scan();
+    g_pe_slots_at=-1e9;
+    g_focus_slot=n;
+    g_cc_note="Saved as " + name + ". Choose Share to copy the file.";
+    return true;
+}
+void ix_share(int n)
+{
+    if (g_cc.page!=P_SAVED || g_pe.on || n<1 || n>40) return;
+    if (ix_export_slot(n)) {
+        g_focus_slot=n;
+        g_ix_cards_at=-1e9;
+    }
 }
 // a saved character from a file: the next free place of the one in the editor (0: none, why in g_cc_note)
 int ix_add_slot(const ix::File& f)
@@ -501,6 +562,7 @@ int ix_add_slot(const ix::File& f)
     tb_set_have(SU_TB_PORTRAIT, key, 2);
     cc_slots_scan();
     g_pe_slots_at = -1e9;
+    g_focus_slot=n;
     return n;
 }
 // the record of the person whose look a person wears: the game's own if it has one, else the file's - written only to
@@ -710,25 +772,57 @@ void ix_import(int idx, const std::string& text)
         logf("impex: %ls imported as %s's character %d (%zu lines, made for %s)", name.c_str(), whose.c_str(), n, f.body.size(), f.h.who.c_str());
     }
 }
-void ix_open_folder()
+void ix_paste()
+{
+    if (g_pe.on || g_cc.page!=P_SAVED) return;
+    if (!g_wd_slots_done) { g_cc_note="Reading the wardrobe. Try importing again in a moment."; return; }
+    wchar_t buffer[1024]={};
+    UINT len=0;
+    if (OpenClipboard(nullptr)) {
+        HDROP drop=static_cast<HDROP>(GetClipboardData(CF_HDROP));
+        if (drop && DragQueryFileW(drop,0xFFFFFFFFu,nullptr,0)==1) {
+            len=DragQueryFileW(drop,0,nullptr,0);
+            if (len && len<std::size(buffer)) len=DragQueryFileW(drop,0,buffer,static_cast<UINT>(std::size(buffer)));
+        }
+        CloseClipboard();
+    }
+    const std::filesystem::path file(buffer);
+    if (!len || len>=std::size(buffer) || !file.is_absolute() || file.root_name().native().size()!=2 ||
+        _wcsicmp(file.extension().c_str(),L".txt") || GetDriveTypeW(file.root_path().c_str())!=DRIVE_FIXED) {
+        g_cc_note="Copy one downloaded character .txt file in Explorer first.";
+        return;
+    }
+    std::string text,why;
+    ix::File f;
+    g_ix_probe_left=64; g_ix_probe_asked=0;
+    if (!ix_read(file.filename().wstring(),text,why,file.parent_path()) || !ix::parse(text,f,ix_known)) {
+        g_cc_note="Cannot import: "+(why.empty()?f.why:why);
+        return;
+    }
+    if (f.h.kind!="saved") {
+        g_cc_note="For a world character, use the shared folder and select the file there.";
+        return;
+    }
+    ix_log_read(file.filename().wstring(),f);
+    if (ix_add_slot(f)) g_cc_note="Imported " + f.h.name + ". Press Enter to wear it." + ix_read_note(f);
+}
+void ix_open_folder(bool reveal=false)
 {
     const std::wstring d = ix_dir().wstring();
-    std::thread([d] {
-        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
-            ShellExecuteW(nullptr, L"open", d.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-            CoUninitialize();
+    if (reveal && !g_ix_last.empty()) {
+        const std::wstring args=L"/select,\""+g_ix_last.wstring()+L"\"";
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",L"explorer.exe",args.c_str(),nullptr,SW_SHOWNORMAL))>32) {
+            g_cc_note="File selected in Explorer. Drag it into chat.";
+            return;
         }
-    }).detach();
-    g_cc_note = "The folder opens in Explorer: " + ix_u8(d);
-    logf("impex: folder opened (%ls)", d.c_str());
+    }
+    ShellExecuteW(nullptr,L"open",d.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+    g_cc_note="Shared folder: "+ix_u8(d);
 }
 
 // ---- The page's rows (the 'Saved characters' page of Lucia, Jason or a person) and its presses
 void ix_rows(CcView& v)
 {
-    if (g_now - g_ix_rows_at > 2.0)
-        g_ix_export = false;  // (the page was left: Enter puts characters on again)
-    g_ix_rows_at = g_now;
     if (g_now - g_ix_cards_at > 3.0)
         ix_scan();
     cc_row(v, 2, "Shared characters");
@@ -736,9 +830,9 @@ void ix_rows(CcView& v)
         cc_row(v, 4, g_ix_folder_bad);
         return;
     }
-    cc_row(v, 4, "A shared character is one .txt file in " + ix_dir_text() + ". Put a file someone sent you there and it shows up here. " +
-                     (g_pe.on ? "Enter puts it on " + g_pe.label + "." : "Enter adds it to the saved characters (a person of the world goes back on everyone of them)."));
-    cc_row(v, 0, "Open the folder", A_IX_OPEN, 0, "Documents\\Modmee\\Characters");
+    if (g_pe.on && !g_ix_last.empty()) cc_row(v,0,"Show last export",A_IX_REVEAL);
+    if (g_pe.on || !g_ix_last.empty()) cc_row(v, 0, "Open shared folder", A_IX_OPEN, 0, "Documents\\Modmee\\Characters");
+    cc_row(v, 4, g_pe.on ? "Choose a file to apply it to this person." : "Choose a file to import. World characters update everyone of that model.");
     for (size_t i = 0; i < g_ix_cards.size(); ++i) {
         const IxCard& c = g_ix_cards[i];
         std::string what;
@@ -756,11 +850,8 @@ void ix_rows(CcView& v)
 bool ix_press(const CcRow& r, int chip)
 {
     switch (r.act) {
-    case A_IX_MODE:
-        g_ix_export = chip >= 0 && chip < 2 ? chip == 1 : !g_ix_export;
-        g_ix_rows_at = g_now;
-        g_cc_note = g_ix_export ? "Enter on a saved character now exports it: one file in " + ix_dir_text() + "." : std::string("Enter on a saved character puts it on again.");
-        return true;
+    case A_IX_PASTE: ix_paste(); return true;
+    case A_IX_REVEAL: ix_open_folder(true); return true;
     case A_IX_EXPORT:
         if (!g_pe.on)
             return true;
@@ -776,9 +867,9 @@ bool ix_press(const CcRow& r, int chip)
         ix_import(r.arg, r.text);
         return true;
     case A_SLOT:
-        if (g_ix_export && g_cc.page == P_SAVED && !g_pe.on) {
-            ix_export_slot(r.arg);
-            return true;
+        if (r.shareable && g_cc.page == P_SAVED && !g_pe.on) {
+            if (chip == 101) { cc_start_name(r.arg); return true; }
+            if (chip == 102) { ix_share(r.arg); return true; }
         }
         return false;
     default:
