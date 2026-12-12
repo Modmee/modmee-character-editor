@@ -71,6 +71,7 @@ void story_request(uint32_t who)
     lc_cancel();
     if (who == PERSCHAR_LUCIA) cc_head_off();
     if (cc_look_now() != -1) cc_pick_person(-1);
+    g_orig_guard.request(who,g_load_over_gen);
     g_story_manual = who;
     g_wd_exact = WdExact{};
     g_gt_pend = -1;

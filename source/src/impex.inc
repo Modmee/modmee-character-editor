@@ -101,7 +101,7 @@ std::vector<std::string> ix_lines_of(const std::filesystem::path& f)  // a file 
 {
     std::vector<std::string> v;
     if (FILE* fp = _wfopen(f.c_str(), L"rb")) {
-        char line[1200];
+        char line[2400];
         while (fgets(line, sizeof line, fp) && v.size() < 6000) {
             std::string l = ix::trim(line);
             if (l.empty() || l[0] == '#')

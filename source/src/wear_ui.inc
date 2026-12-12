@@ -11,7 +11,9 @@
 const WearSet& gt_main_set(uint32_t who);
 std::string gt_diff(const std::vector<Item>& from, const std::vector<Item>& to);  // dressgate.inc
 void gt_note_pick(WearSet& w, int k, uint32_t who);
+extern bool g_gt_on;
 bool gt_active(uint32_t who);
+bool shower_active(uint32_t who);
 void su_prev_back(const char* why);  // creator.inc (shop-ui try-on)
 int g_wd_sel[WD_NPAGES] = {31, 36, 38, 0, 17};  // the kind shown on each page
 uint32_t g_wd_gen = 1;                           // one more with every change: the copy and the played one follow
@@ -1382,8 +1384,31 @@ bool wd_at_work()
     return (g_subj.on ? g_wd_copy.st == 1 : g_wd_keep.st == 1) || g_now - at < 2.5;
 }
 double g_wd_keep_done_at = -1e9;  // SMOOTH (close hold): when the keeper last looked at the played one and found nothing to put on
+// A hair tint, beard or nail can be accepted by the game and omitted by
+// its equipped-item reader. Such omissions do not invalidate confirmed clothes.
+struct WdReadback {
+    uint32_t who=0, gen=0, load=0;
+    uintptr_t actor=0;
+    std::vector<Item> worn;
+    WdSkip missing;
+    bool hidden(int kind, uint32_t h, const std::vector<Item>& now) const {
+        return kind >= 0 && static_cast<size_t>(kind) < std::size(wd::CATS) &&
+               wd::CATS[kind].group == 1 && missing.has(h) && who == g_who_played &&
+               actor && actor == real_player_ptr() && gen == g_wd_gen && load == g_load_over_gen &&
+               worn == now;
+    }
+};
+WdReadback g_wd_readback;
 void wd_keep_tick()
 {
+    // A new complete game outfit cancels a delayed editor request as well.
+    if (!g_cc.open && !g_subj.on && ((game_layers(g_who_played) && !game_style_due(g_who_played)) || g_wd_kind_slots.empty())) {
+        if (g_wd_keep.st == 1) g_wd_keep.drop();
+        g_wd_keep_done_at = g_now;  // the close hold has no saved set to wait for
+        g_wd_exact = WdExact{};
+        return;
+    }
+    if (shower_active(g_who_played)) return;
     // bodyswap.inc: the played one is on the body of their look's person. The set for that body (picked with the look
     // on: nails, hair, clothes) goes onto it too (12-10: nails picked for Jason as a woman showed in the editor only) -
     // from the body's own script, the only one that may dress it.
@@ -1421,6 +1446,7 @@ void wd_keep_tick()
             if (kick_seen != g_wd_keep_kick)
                 next = 0, held_said = nullptr;
             gen_seen = g_wd_gen, who_seen = g_who_played, look_seen = look, kick_seen = g_wd_keep_kick;
+            g_wd_readback = {};
             fails = 0, check = false, skip.clear();
             left_due = true, kept.clear();
             answers.clear(), answer_said = false, tried_on.clear();
@@ -1478,6 +1504,7 @@ void wd_keep_tick()
             return;
         }
         const int r = g_wd_keep.poll(me);
+        if (r > 0) finish_outfit(g_who_played);
         if (r != 0) {
             check = r > 0;
             logf("wardrobe: %s wears the set again=%d%s", wd_who().c_str(), r > 0, rush ? " (the set from the editor)" : "");
@@ -1528,6 +1555,7 @@ void wd_keep_tick()
             return;  // on her (or asked for): nothing else goes on her while it is fresh
         }
         if (wd_same(cur, e.items) && !e.again) {
+            finish_outfit(g_who_played);
             e.puts = 1;
             g_wd_keep_done_at = g_now;
             logf("wardrobe: %s already wears the %zu pieces of the copy - nothing put on", wd_who().c_str(), e.items.size());
@@ -1562,7 +1590,7 @@ void wd_keep_tick()
     // now is that one, and nothing is taken into the set by waiting (the 4 s rule below took a shop's previews in).
     wd_cross_was_fix(g_who_played);  // before the set is taken as it goes on now: nothing of another body's clothes is "given back"
     const bool gate = gt_active(g_who_played);
-    const WearSet eff = gate ? gt_main_set(g_who_played) : g_wear;
+    const WearSet eff = (gate || game_layers(g_who_played)) ? gt_main_set(g_who_played) : g_wear;
     if (g_who_played == PERSCHAR_JASON && ol_on() && g_ol.who == g_who_played) {
         // his own pieces back on him (bed, a shop, the game's wardrobe): the look itself is gone - his look machine puts
         // it back with the set laid over it (both at once re-dressed him twice)
@@ -1587,6 +1615,7 @@ void wd_keep_tick()
         answers.push_back(cur);
         answer_said = false;
         const auto left = skip.note(asked, cur, g_wear);
+        g_wd_readback = {g_who_played,g_wd_gen,g_load_over_gen,real_player_ptr(),cur,skip};
         if (!left.empty())
             logf("wardrobe: %s's body does not show %s - the set is not put on again for it", wd_who().c_str(), wd_names(left).c_str());
     }
@@ -1594,7 +1623,8 @@ void wd_keep_tick()
     // picked) and stays on for 4 s with the player in control is the player's choice: it goes into the set
     bool took = false, waiting = false;
     for (const auto& i : cur) {
-        if (gate || g_wear_cross)
+        // Missing baseline at startup is not evidence of a deliberate shop choice.
+        if (gate || g_gt_on || g_wear_cross)
             break;  // the game's own choices are known from its outfits: they give way by themselves
                     // (and with a look of the other sex on, the game's shops sell for the character's own body: nothing is taken in)
         const wd::Piece* p = wd_find(i.h);
@@ -1656,6 +1686,7 @@ void wd_keep_tick()
         if (left.empty()) {
             left_due = false;
             if (wd_satisfied_but(cur, eff, bare, skip)) {
+                finish_outfit(g_who_played);
                 fails = 0;
                 g_wd_keep_done_at = g_now;
                 return;

@@ -248,8 +248,8 @@ void cf_pose(uintptr_t skel)
                 jl[0] = jl[1] = jl[2] = 0;
         }
         float* d = reinterpret_cast<float*>(buf + static_cast<size_t>(e.slot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2])  // the game wrote its own again: that is the base
-            e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];
+        if (!pose_base(e.seen, d + 4, e.lt, e.bt, 3))
+            continue;
         if (e.grp >= CF_AXIAL) {  // longer along its own line; the arm length is shared by upper arm and forearm
             const float al = std::sqrt(e.bt[0] * e.bt[0] + e.bt[1] * e.bt[1] + e.bt[2] * e.bt[2]);
             const float ao = std::max(0.f, S->off[e.grp]) * (e.grp == 7 ? 0.5f : 1.f);

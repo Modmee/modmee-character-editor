@@ -210,6 +210,7 @@ float hh_factor()
 {
     if (g_hh_scale_set > 0)
         return g_hh_scale_set;
+    if (!player_height_override()) return 0.f;
     const float s = cc_size_now();
     return s > 0.5f && s < 2.f ? s : 1.f;
 }
@@ -276,6 +277,13 @@ void hh_tick()
         logf("hair hit: on - hair collides with the played character's own size (capsules %s, round pieces %s)",
              g_hh_hook && g_hh_hook->installed ? "yes" : "no", g_hh_hook2 && g_hh_hook2->installed ? "yes" : "no");
     }
+    // Disable substitution immediately, even within the capsule refresh interval.
+    if (g_hh_scale_set <= 0 && !player_height_override()) {
+        if (g_hh_live.exchange(false)) logf("hair hit: native size, game hair collision restored");
+        g_hh_ped.store(0);
+        g_hh_ped2.store(0);
+        return;
+    }
     if (!g_hh_hook || !g_hh_hook->installed || g_now < g_hh_next)
         return;
     static double t0 = -1;  // the first seconds after a core load: the editor has not read the character's size yet (0.942 was used)
@@ -285,7 +293,7 @@ void hh_tick()
         return;
     g_hh_next = g_now + 0.25;
     const float f = hh_factor();
-    const bool want = g_hh_on && g_cfg.hair_hit && std::fabs(f - 1.f) > 0.004f;
+    const bool want = g_hh_on && g_cfg.hair_hit && f > 0 && std::fabs(f - 1.f) > 0.004f;
     g_hh_ped.store(want ? player_ptr() : 0);
     g_hh_ped2.store(want ? cc_doll_ptr() : 0);  // the editor's copy (what the editor shows), 0 when none
     if (!want) {

@@ -31,6 +31,7 @@ struct OlState {
     SpawnTask task;
     double at = 0, t0 = 0, next = 0, settle_at = 0;
     int settle = 0, tries = 0;
+    std::vector<Item> reset_clothes;
     std::vector<Item> last_cap;
     std::vector<Item> items;  // the person's pieces that go onto him (no clothes)
     std::vector<Item> own;    // his own pieces that came off (no clothes)
@@ -162,10 +163,12 @@ std::filesystem::path ol_file(uint32_t who)
     swprintf(fn, 48, L"modmee_whole_%08x.txt", who);
     return g_dir / fn;
 }
+uint32_t g_ol_file_generation = 0;
 void ol_save()
 {
     if (!g_ol.who)
         return;
+    ++g_ol_file_generation;
     if (g_ol.st != OlState::On) {
         DeleteFileW(ol_file(g_ol.who).c_str());
         return;
@@ -248,6 +251,7 @@ void ol_load(uint32_t who)
         ol_reset(g_ol.who);
         return;
     }
+    complete_look_legs(g_ol.model,g_ol.items);
     ol_hold_make();
     g_ol.st = OlState::On;
     g_ol.next = g_now + 3.0;
@@ -332,6 +336,7 @@ std::vector<Item> ol_pieces(const std::vector<Item>& all, uint64_t model)
     if (!lf.empty())
         logf("whole look: pieces of the person left off (no table knows them and they sit in no place of the body's own; piece@place): %s- modmee.ini look_keep=<piece or place> puts one back on, look_unknown=1 all of them",
              lf.c_str());
+    complete_look_legs(model,pieces);
     return pieces;
 }
 // A person read before (modmee_person_<model>.txt, checked again when read): their model is asked for together
@@ -539,7 +544,7 @@ std::vector<Item> ol_want(const std::vector<Item>& cur, const std::vector<Item>&
     for (const auto& i : g_ol_dress)  // the clothes Naked took off go back on
         if (!contains(w, i.h))
             w.push_back(i);
-    return wd_on_main(std::move(w), g_ol.who, un_manual_on());
+    return retain_layers(g_ol.who,wd_on_main(std::move(w), g_ol.who, un_manual_on()),cur);
 }
 // The naked switch builds his look from what the game says he wears, and that read leaves some of a person's
 // pieces out (12-08: 27 put on, 23 read back; without them the head was gone). With a look on, the list becomes
@@ -1096,7 +1101,8 @@ void ol_tick()
         // (Nothing of his own is read off a stand-in that is the body of the look's own person, g_subj.cross: what she
         // wears is hers.)
         const bool hers = g_subj.on && g_subj.cross;
-        if (!hers && story_body::inspect(cur).mixed(o.who)) {
+        if (!hers && story_body::inspect(cur).mixed(o.who) &&
+            !(o.was_on && !o.own.empty() && story_body::selected(story_body::inspect(cur),cur,o.items,g_cfg.body_meshes,o.who))) {
             ol_fail("Character switch in progress. Try the look again once the outfit is ready.");
             return;
         }
@@ -1166,13 +1172,9 @@ void ol_tick()
             const auto cur = capture(me);
             if (cur.empty())
                 return;
-            ol_base_load();
-            const bool base = o.who == OL_JASON && !g_ol_base_own.empty();
-            // his own head and body as the game gives them (else the list put aside when the look went on), his clothes after
-            auto want = ol_want(cur, base ? g_ol_base_own : o.own);
-            if (!story_body::own(OL_JASON, story_body::inspect(want)))
-                want = story_restore(OL_JASON, cur, {});
-            logf("whole look: the way back - %zu pieces of his own (%s) with the clothes he wears", want.size(), base ? "as the game gives a fresh body of his" : "as put aside");
+            const auto want = reset_body(OL_JASON, cur, orig_due_for(OL_JASON));
+            if (want.empty()) return;
+            o.reset_clothes = want;
             o.coll = coll_new();
             if (!coll_valid(o.coll))
                 return;
@@ -1202,9 +1204,15 @@ void ol_tick()
             }
             return;
         }
+        if (o.st == OlState::Back && !gt_same_clothes(o.reset_clothes, capture(me))) {
+            ol_drop(o.coll);  // rebuild with the outfit the game just supplied
+            return;
+        }
         const bool ok = story_collection_ok(me, o.coll) && apply_request(me, o.id);
-        if (ok && !g_subj.on)
+        if (ok && !g_subj.on) {
             g_ol_put_at = g_now;
+            if (o.st == OlState::Apply) finish_outfit(o.who);
+        }
         ol_drop(o.coll);
         if (o.st == OlState::Back) {
             logf("whole look: his own look back=%d after %.2f s%s", ok, g_now - o.at, g_subj.on ? " (on the editor's copy)" : "");

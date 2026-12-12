@@ -111,6 +111,36 @@ std::string g_fs_raw_bone;
 int g_fs_raw_kind = 0;
 float g_fs_raw_v = 0;
 
+// A pose can update one axis and reuse our output on the others. Keep
+// each untouched axis on its unmodified base, including across slider changes.
+bool pose_base(bool seen, const float* now, const float* last, float* base, int count)
+{
+    for (int i = 0; i < count; ++i)
+        if (!std::isfinite(now[i])) return false;
+    for (int i = 0; i < count; ++i)
+        if (!seen || now[i] != last[i]) base[i] = now[i];
+    return true;
+}
+void fs_adjust(FsEnt& e, float* d)
+{
+    float bt[3], bs[3], nt[3], ns[3];
+    memcpy(bt, e.bt, sizeof bt);
+    memcpy(bs, e.bs, sizeof bs);
+    if (!pose_base(e.seen, d + 4, e.lt, bt, 3) || !pose_base(e.seen, d + 8, e.ls, bs, 3)) return;
+    for (int i = 0; i < 3; ++i) {
+        nt[i] = bt[i] + e.t[i];
+        ns[i] = bs[i] * e.s[i];
+        if (!std::isfinite(nt[i]) || !std::isfinite(ns[i])) return;
+    }
+    memcpy(e.bt, bt, sizeof bt);
+    memcpy(e.bs, bs, sizeof bs);
+    memcpy(d + 4, nt, sizeof nt);
+    memcpy(d + 8, ns, sizeof ns);
+    memcpy(e.lt, nt, sizeof nt);
+    memcpy(e.ls, ns, sizeof ns);
+    e.seen = true;
+}
+
 // Called by the pose hook on whatever thread posed this skeleton.
 void fs_pose(uintptr_t skel)
 {
@@ -138,18 +168,7 @@ void fs_pose(uintptr_t skel)
         if (e.slot < 0 || e.slot >= n)
             continue;
         float* d = reinterpret_cast<float*>(buf + static_cast<size_t>(e.slot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2])  // the game wrote its own again: that is the base
-            e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];
-        if (!e.seen || d[8] != e.ls[0] || d[9] != e.ls[1] || d[10] != e.ls[2])
-            e.bs[0] = d[8], e.bs[1] = d[9], e.bs[2] = d[10];
-        const float nt[3] = {e.bt[0] + e.t[0], e.bt[1] + e.t[1], e.bt[2] + e.t[2]};
-        const float ns[3] = {e.bs[0] * e.s[0], e.bs[1] * e.s[1], e.bs[2] * e.s[2]};
-        if (!std::isfinite(nt[0] + nt[1] + nt[2] + ns[0] + ns[1] + ns[2]))
-            continue;
-        d[4] = nt[0], d[5] = nt[1], d[6] = nt[2];
-        d[8] = ns[0], d[9] = ns[1], d[10] = ns[2];
-        memcpy(e.lt, nt, 12), memcpy(e.ls, ns, 12);
-        e.seen = true;
+        fs_adjust(e, d);
     }
     reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva)(skel);
     hits->fetch_add(1, std::memory_order_relaxed);

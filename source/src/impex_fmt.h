@@ -23,12 +23,20 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ix {
 constexpr int VERSION = 1;
 constexpr size_t MAX_BYTES = 512 * 1024;  // a character file is a few KB; anything bigger is not one
-constexpr size_t MAX_LINE = 1100;         // the editor's readers take lines of up to 1200 characters
+constexpr size_t MAX_LINE = 1100;
+// A full baseline stores 128 hash/variant pairs. The prefix, CRLF and terminator also need room.
+constexpr size_t MAX_WEAR_LINE = 128 * 18 + 16;
+inline bool wear_record(std::string_view row)
+{
+    if (!row.empty() && row.front() == 'x') row.remove_prefix(1);
+    return row.rfind("wearbase ", 0) == 0 || row.rfind("wearwas ", 0) == 0 || row.rfind("wear ", 0) == 0;
+}
 constexpr size_t MAX_LINES = 6000;
 
 struct Head {
@@ -208,7 +216,7 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
         size_t b = text.find('\n', a);
         if (b == std::string::npos)
             b = text.size();
-        if (b - a > MAX_LINE)
+        if (b - a > MAX_WEAR_LINE || (b - a > MAX_LINE && !wear_record(std::string_view(text.data() + a, b - a))))
             return f.why = "a line is too long", false;
         lines.push_back(text.substr(a, b - a));
         for (char& c : lines.back())
@@ -298,8 +306,13 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
                 continue;
             }
             std::string o;
-            if (wear_line(l, known, f.names, o, f.skipped))
+            if (wear_line(l, known, f.names, o, f.skipped)) {
+                // Never let the editor truncate a normalized row or silently discard its tail.
+                const size_t maxPieces = bare == "wearbase" ? 128 : 64;
+                if (o.size() > MAX_WEAR_LINE || static_cast<size_t>(std::count(o.begin(), o.end(), ' ')) > maxPieces + 1)
+                    return f.why = "too many pieces in a wardrobe line", false;
                 f.body.push_back(o);
+            }
             else
                 ++f.dropped;
             continue;

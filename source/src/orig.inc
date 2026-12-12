@@ -1,20 +1,11 @@
 // ------------------------------------------------------------------------------------------------
 // orig.inc - back to the original Lucia or Jason (issue #14 "Can't get base model (Lucia) back").
 //
-// What the game shows of a story character is the game's own outfit of them: the mod dresses them through the game's
-// outfit routines, so a person's head, skin and body and the wardrobe picks are pieces of that outfit, and the game's
-// save keeps the outfit as it is. With the mod removed such a save still shows them (a man's head on Lucia's copy in
-// the pause menu; #14: "invisible skin with floating teeth": a person's body pieces without the body values the mod
-// writes). "Back to the original" (the editor's first row) takes off everything the mod changed on that character and
-// dresses them in one whole outfit of their own, so the outfit the game keeps - and saves - holds nothing of the mod's.
+// The game stores clothes and appearance separately. Dressing a ped by itself
+// does not restore the record that will supply their body after removing the plugin.
+// Back to the original restores identity only. The game still chooses the outfit.
+// A verified per-load appearance snapshot takes priority over a fabricated default.
 //
-// Which outfit, best first:
-//  1. "before": what they wore before the mod first changed them. Taken once per character (orig_watch) and only from
-//     a body nothing of the mod's was ever chosen for: no character file of theirs, no person's look picked, no body
-//     swap, no wardrobe piece, Lucia's own head on. Anything else is refused with a log line.
-//  2. "default": what the game gives a fresh body of theirs - the editor's copy before anything of ours goes on it
-//     (orig_fresh, creator.inc).
-//  3. Neither known: the look machines' own way back (the clothes the game has them in, without the mod's pieces).
 // Both lists are kept in modmee_original_lucia.txt / modmee_original_jason.txt (the mod's folder; delete the file to
 // have them taken again).
 // ------------------------------------------------------------------------------------------------
@@ -205,9 +196,9 @@ void orig_fresh(uint32_t who, const std::vector<Item>& fresh)
 struct OrigDue {
     uint32_t who = 0;
     double since = 0, next = 0;
-    bool copy_done = false;
+    bool copy_done = false, size_done = false;
     std::vector<Item> list;
-    const char* from = "";
+    uint32_t load = 0;
     WdPut put;
     vise::NativeHandle on{};
     bool on_copy = false;
@@ -219,8 +210,64 @@ bool orig_pe_on() { return g_pe.on; }
 inline OrigDue& orig_due_of(uint32_t who) { return g_orig_dues[who == PERSCHAR_JASON ? 1 : 0]; }
 bool orig_due_for(uint32_t who) { return who && orig_due_of(who).who == who; }  // SMOOTH (close hold): their original outfit is still due
 // the row's Undo: what is still due for them is not put on any more
+// One snapshot per story actor. A black screen or a new player invalidates the
+// snapshot. A backup from a different save must never seed the current game.
+struct OrigGuard {
+    enum State { Idle, Requested, Verified, Blocked };
+    State state = Idle;
+    uint32_t who = 0, load = 0, key = 0, seq = 0;
+    uintptr_t actor = 0;
+    std::vector<Item> good, last, lastClothes;
+    double next = 0;
+    bool attempted = false;
+    void request(uint32_t id, uint32_t gen) {
+        if (who != id || load != gen) *this = {};
+        who = id; load = gen; state = Requested; attempted = false;
+        last.clear(); lastClothes.clear(); next = 0;
+    }
+    void scope(uint32_t id, uintptr_t ptr, uint32_t gen) {
+        if (id != who || gen != load || (actor && ptr != actor)) *this = {};
+        who = id; load = gen; actor = ptr;
+    }
+    enum Action { Skip, Observe, Remember, Restore, Reset };
+    Action inspect(uint32_t slot, const std::vector<Item>& app, const std::vector<Item>& clothes,
+                   uint32_t dresses, bool nativeLive, bool selectedLook) {
+        const bool asked = state == Requested;
+        if (!actor || (who != PERSCHAR_LUCIA && who != PERSCHAR_JASON) ||
+            (slot != 0x9d26590d && slot != 0xebb951c3) || app.empty() || app.size()>255 ||
+            clothes.empty() || clothes.size()>255 || story_body::inspect(clothes).mixed(who)) {
+            last.clear(); lastClothes.clear();
+            if (state == Verified) state = Idle;
+            return Skip;
+        }
+        if (key != slot || last != app || lastClothes != clothes || seq != dresses) {
+            if (state == Verified) state = Idle;
+            key = slot; last = app; lastClothes = clothes; seq = dresses;
+            return Observe;
+        }
+        const auto body = story_body::inspect(app);
+        if (story_body::own(who,body)) {
+            if (asked && nativeLive) state = Verified;
+            if (good == app) return Skip;
+            good = app;
+            return Remember;
+        }
+        if (attempted) return Skip;
+        // Do not infer damage from missing hair, a single unexpected item, or a
+        // scripted model. Only an explicit return to the native body may reset
+        // an ambiguous nonempty appearance. Never automatically guess a default.
+        if (asked && !nativeLive) return Skip;
+        const bool copying = !good.empty() && (body.mixed(who) || story_body::stripped(who,app) || selectedLook);
+        if (!asked && !copying) return Skip;
+        attempted = true;
+        return good.empty() ? Reset : Restore;
+    }
+};
+OrigGuard g_orig_guard;
 void orig_cancel(uint32_t who)
 {
+    if (orig_slot(who)) original_check(who) = {};
+    if (g_orig_guard.who == who) g_orig_guard.state = OrigGuard::Idle;
     OrigDue& d = orig_due_of(who);
     if (!d.who)
         return;
@@ -228,40 +275,23 @@ void orig_cancel(uint32_t who)
     d.put.drop();
     d = OrigDue{};
 }
-bool orig_known(uint32_t who)
-{
-    if (who != PERSCHAR_LUCIA && who != PERSCHAR_JASON)
-        return false;
-    const OrigKeep& k = orig_read(who);
-    return !k.before.empty() || !k.deflt.empty();
-}
-// what "Back to the original" will put on them, in the panel's words
 std::string orig_what(uint32_t who)
 {
-    if (who != PERSCHAR_LUCIA && who != PERSCHAR_JASON)
-        return "";
-    const OrigKeep& k = orig_read(who);
-    // note 7h B (owner 12-11 05:25: "Lucia Reset (and Jason reset) should put them back to their defaults THEIR ORIGINAL
-    // DEFAULTS"): the game's default outfit of a fresh body first, what they wore before the mod only without it
-    return !k.deflt.empty() ? "the game's default clothes" : !k.before.empty() ? "the clothes from before Modmee changed them" : "the clothes the game has them in now, with what they wore under the mod's pieces given back";
+    return orig_slot(who) ? "restore their appearance and keep their current clothes" : "";
 }
 void orig_ask(uint32_t who)
 {
-    if (who != PERSCHAR_LUCIA && who != PERSCHAR_JASON)
-        return;
-    const OrigKeep& k = orig_read(who);
-    OrigDue& g_orig_due = orig_due_of(who);
-    g_orig_due.put.drop();
-    g_orig_due = OrigDue{};
-    if (k.before.empty() && k.deflt.empty()) {
-        logf("back to the original: no outfit of %s's own is known yet - the clothes the game has them in stay; the wardrobe gives back what they wore under the mod's pieces (kinds kept: %zu)", orig_name(who), wd_cur().was.size());
-        return;
-    }
-    g_orig_due.who = who;
-    g_orig_due.since = g_now;
-    g_orig_due.list = !k.deflt.empty() ? k.deflt : k.before;  // (note 7h B: their original defaults first)
-    g_orig_due.from = !k.deflt.empty() ? "default" : "before";
-    logf("back to the original: %s's '%s' outfit (%zu pieces) goes on once the look is off", orig_name(who), g_orig_due.from, g_orig_due.list.size());
+    if (!orig_slot(who)) return;
+    original_check(who).begin();
+    if (g_who_played == who && (!g_subj.on || g_subj.real_who == who))
+        g_orig_guard.request(who,g_load_over_gen);
+    auto& d = orig_due_of(who);
+    d.put.drop();
+    d = OrigDue{};
+    d.who = who;
+    d.since = g_now;
+    reset_layers(who);
+    logf("back to the original: %s appearance only, keep current game clothing", orig_name(who));
 }
 // The editor's copy and the played one wear the same pieces (owner 04:08 UTC 12-11: "right now the menu and the real
 // character are different"). Log only: one line once the copy is calm after the editor opened on the played one, one
@@ -401,8 +431,252 @@ void orig_match_tick()
     m = OrigMatch{};
 }
 void orig_tick_one(OrigDue& d);
+// The outfit director stores a wardrobe collection and a separate appearance collection.
+// Only the engine owns the handle returned by the reader. Never release or mutate it.
+constexpr uint32_t ORIG_APPEARANCE = 0x3db5f65a;
+uint32_t orig_active_key(uint32_t who)
+{
+    vise::NativeCall nc{};
+    nc.push_u32(who);
+    nc.push_bool(false);
+    return call(0x191BF9A5317725A0ULL, nc) ? static_cast<uint32_t>(nc.return_u64()) : 0;
+}
+std::vector<Item> orig_stored(uint32_t who, uint32_t key)
+{
+    if (!orig_slot(who) || !key || !g_pool_ok) return {};
+    vise::NativeCall nc{};
+    nc.push_u32(who);
+    nc.push_u32(key);
+    if (!call(0x0E21C2761D0FB0EBULL, nc)) return {};
+    const auto c = static_cast<uint32_t>(nc.return_u64());
+    return coll_valid(c) ? coll_items(c) : std::vector<Item>{};
+}
+std::vector<Item> orig_appearance(uint32_t who)
+{
+    // These are the game's fresh story parts, with clothing omitted. Use the
+    // default hairstyle supplied by a fresh copy where the game gave us one.
+    std::vector<Item> parts;
+    if (!orig_slot(who)) return parts;
+    const auto& fresh = orig_read(who).deflt;
+    const auto add = [&](const auto& table) {
+        for (const auto& p : table) {
+            Item i{p.h,p.variant};
+            if (who == PERSCHAR_LUCIA && p.place == story_body::hair && contains(fresh,0xc3705dc9))
+                i = {0xc3705dc9,story_body::base};
+            parts.push_back(i);
+        }
+    };
+    if (who == PERSCHAR_LUCIA) add(story_body::lucia); else add(story_body::jason);
+    if (!story_body::own(who,story_body::inspect(parts))) return {};
+    return parts;
+}
+// The reset supplies only the body. Read the garment list on this very
+// actor, never from a default, an old donor or the other editor subject.
+std::vector<Item> reset_outfit(uint32_t who, const std::vector<Item>& body, const std::vector<Item>& worn)
+{
+    if (worn.empty() || g_wd_kind_slots.empty() || !story_body::own(who, story_body::inspect(body))) return {};
+    for (const auto& i : worn)
+        if (!i.h || in(zt::CHILD_ITEMS, i.h)) return {};
+    auto result = ShowerOutfit::combine(body, worn, gt_preview_piece);
+    if (result.size() > GT_MAX || !story_body::own(who, story_body::inspect(result)) ||
+        !gt_same_clothes(result, worn)) return {};
+    return result;
+}
+std::vector<Item> reset_body(uint32_t who, const std::vector<Item>& worn, bool full)
+{
+    const auto base = full ? orig_appearance(who) : story_restore(who, worn, {});
+    return reset_outfit(who, base, worn);
+}
+bool orig_backup_slot(uint32_t who, uint32_t key, const std::vector<Item>& old, const std::vector<Item>& clothes)
+{
+    wchar_t name[120];
+    FILETIME ft{};
+    GetSystemTimeAsFileTime(&ft);
+    swprintf(name,120,L"modmee_appearance_%08x_%08x%08x.txt",who,ft.dwHighDateTime,ft.dwLowDateTime);
+    const auto path = g_dir / name;
+    const auto bytes = std::to_string(who) + " " + std::to_string(key) + "\nappearance" + orig_list(old) + "\nwardrobe" + orig_list(clothes) + "\n";
+    HANDLE file = CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD n=0;
+    const bool ok = WriteFile(file,bytes.data(),static_cast<DWORD>(bytes.size()),&n,nullptr) && n == bytes.size() && FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!ok) return false;
+    FILE* f = _wfopen(path.c_str(),L"rb");
+    if (!f) return false;
+    std::string read(bytes.size(),0);
+    const bool verified = fread(read.data(),1,read.size(),f) == read.size() && read == bytes && fgetc(f)==EOF;
+    fclose(f);
+    if (verified) logf("original check: appearance backup verified %ls",name);
+    return verified;
+}
+struct OrigCollection {
+    uint32_t id = coll_new();
+    ~OrigCollection() { if (coll_valid(id)) coll_release(id); }
+    bool build(const std::vector<Item>& items) {
+        if (!coll_valid(id) || items.empty() || items.size() > 255) return false;
+        for (const auto& item : items)
+            if (!item.h || !coll_insert(id,item.h,item.v)) return false;
+        return orig_sorted(coll_items(id)) == orig_sorted(items);
+    }
+};
+// Use the same copy operation as the appearance director. Never write to
+// the game wardrobe, the current outfit identifier or a save file.
+bool orig_store_copy(uint32_t who, uint32_t collection)
+{
+    vise::NativeCall nc{};
+    nc.push_u32(who);
+    nc.push_u32(collection);
+    nc.push_u32(ORIG_APPEARANCE);
+    return call(0xFE3B247C095DE5E5ULL,nc) && nc.return_bool();
+}
+bool story_model(uint32_t who, uintptr_t p);
+bool orig_busy()
+{
+    auto me=real_player_ped();
+    vise::NativeCall save{}, queued{};
+    return !call(bsn::IS_SAVE_IN_PROGRESS,save) || save.return_bool() ||
+           !call(bsn::IS_AUTOSAVE_QUEUED,queued) || queued.return_bool() || !me.valid() || !exists(me) || !who_fresh() || g_subj.on || g_bs_on || g_pe.on || g_cc.open ||
+           g_load_screen || story_saving() || *bs_unsafe(me,false) || shower_active(g_who_played);
+}
+std::vector<Item> orig_game_baseline(uint32_t who)
+{
+    if (who != g_who_played || !orig_slot(who) || !g_pool_ok || orig_busy() ||
+        !story_model(who,real_player_ptr()) || bs_is_body(real_player_ped())) return {};
+    const auto key = orig_active_key(who);
+    if (key != 0x9d26590d && key != 0xebb951c3) return {};
+    auto base = orig_stored(who,ORIG_APPEARANCE);
+    if (!story_body::own(who,story_body::inspect(base))) return {};
+    const auto clothes = orig_stored(who,key);
+    if (clothes.empty() || clothes.size()+base.size()>GT_MAX || orig_active_key(who)!=key) return {};
+    for (const auto& x : clothes) {
+        if (!x.h || in(zt::CHILD_ITEMS,x.h) || story_body::essential(story_body::place(x.h))) return {};
+        if (!contains(base,x.h)) base.push_back(x);
+    }
+    if (!story_body::own(who,story_body::inspect(base))) return {};
+    logf("original check: %08x startup used the stored game appearance and %zu clothes",who,clothes.size());
+    return base;
+}
+bool orig_store_repair(uint32_t who, const std::vector<Item>& old, const std::vector<Item>& intended,
+                       uintptr_t actor, uint32_t load, uint32_t seq, uint32_t key, const std::vector<Item>& clothes)
+{
+    if (!orig_slot(who) || old.empty() || old.size()>255 || orig_busy()) return false;
+    if (story_body::own(who,story_body::inspect(old))) return true;
+    if ((key != 0x9d26590d && key != 0xebb951c3) || clothes.empty() ||
+        story_body::inspect(clothes).mixed(who) || !story_body::own(who,story_body::inspect(intended))) return false;
+    OrigCollection fresh, undo;
+    if (!fresh.build(intended) || !undo.build(old)) {
+        logf("original check: %08x cannot stage appearance and rollback exactly, kept both records",who);
+        return false;
+    }
+    if (!orig_backup_slot(who,key,old,clothes) || orig_busy() || orig_active_key(who)!=key ||
+        orig_stored(who,key)!=clothes || orig_stored(who,ORIG_APPEARANCE)!=old ||
+        !actor || real_player_ptr()!=actor || who!=g_who_played || !story_model(who,actor) ||
+        g_load_over_gen!=load || g_story_dresses.load()!=seq || orig_busy()) return false;
+    const bool copied=orig_store_copy(who,fresh.id);
+    auto got=orig_stored(who,ORIG_APPEARANCE);
+    const bool matched=orig_sorted(got)==orig_sorted(intended);
+    const bool same=orig_stored(who,key)==clothes && orig_active_key(who)==key;
+    logf("original check: %08x appearance %zu to %zu, copy=%d match=%d wardrobe unchanged=%d",who,old.size(),got.size(),copied,matched,same);
+    if (copied && matched && same) return true;
+    if (!got.empty() && got != old && who == g_who_played && actor == real_player_ptr() &&
+        load == g_load_over_gen && !orig_busy() && orig_active_key(who)==key && orig_stored(who,ORIG_APPEARANCE)==got) {
+        const bool back=orig_store_copy(who,undo.id);
+        logf("original check: %08x appearance rollback verified=%d",who,back && orig_sorted(orig_stored(who,ORIG_APPEARANCE))==orig_sorted(old));
+    }
+    return false;
+}
+bool story_ok(uint32_t who, const std::vector<Item>& items);
+void orig_store_tick()
+{
+    auto& guard = g_orig_guard;
+    const auto who = g_who_played;
+    if (g_subj.on || g_cc.open) return;
+    const auto actor = real_player_ptr();
+    guard.scope(who,actor,g_load_over_gen);
+    if (!actor || !orig_slot(who) || g_now < guard.next) return;
+    guard.next = g_now + (guard.state == OrigGuard::Requested ? 0.8 : 2.0);
+    if (!g_pool_ok || !who_fresh() || g_cc_who != who || g_story_manual ||
+        orig_due_for(who) || coll_valid(g_pending) || g_wd_keep.st == 1 || g_gt_pend >= 0 ||
+        g_own_back_real || g_ol_back_real || g_ol_backing_real || !story_model(who,actor) ||
+        bs_is_body(real_player_ped()) || un_manual_on() || ch_hold() || orig_busy() ||
+        bs_q(bsn::IS_ENTITY_DEAD,real_player_ped()) != 0 || *gt_why_not(who)) {
+        guard.last.clear();
+        return;
+    }
+    const auto slot = orig_active_key(who);
+    if (slot != 0x9d26590d && slot != 0xebb951c3) { guard.last.clear(); return; }
+    const auto body = orig_stored(who,ORIG_APPEARANCE);
+    const auto clothes = orig_stored(who,slot);
+    const bool asked = guard.state == OrigGuard::Requested;
+    const bool native = asked && cc_look_now() == -1 &&
+                        story_body::own(who,story_body::inspect(capture(real_player_ped())));
+    const auto seq = g_story_dresses.load();
+    const auto action = guard.inspect(slot,body,clothes,seq,native,cc_look_now()!=-1 && story_ok(who,body));
+    if (action == OrigGuard::Remember || (asked && guard.state == OrigGuard::Verified))
+        logf("original check: %08x stored body verified (%zu parts), wardrobe %08x (%zu items), explicit=%d",
+             who,body.size(),slot,clothes.size(),asked);
+    if (action != OrigGuard::Restore && action != OrigGuard::Reset) return;
+    const auto intended = action == OrigGuard::Restore ? guard.good : orig_appearance(who);
+    // At most one transaction for an actor in a load, unless explicitly asked again.
+    const bool done = orig_store_repair(who,body,intended,actor,guard.load,seq,slot,clothes);
+    guard.last.clear();
+    guard.state = done ? (asked ? OrigGuard::Requested : OrigGuard::Idle) : OrigGuard::Blocked;
+    logf("original check: %08x %s, source=%s, verified=%d",who,asked ? "requested" : "recapture",
+         action == OrigGuard::Restore ? "same actor" : "story default",done);
+}
+const char* orig_evidence(uint32_t who)
+{
+    if (!orig_slot(who)) return nullptr;
+    const auto& c = original_check(who);
+    const auto& proof = g_orig_guard;
+    if (proof.who == who && proof.load == g_load_over_gen && proof.actor == real_player_ptr()) {
+        if (proof.state == OrigGuard::Blocked) return "Stored body unverified. Keep your backup and retry Repair in free roam.";
+        if (proof.state == OrigGuard::Requested) return "Close F5 and wait in free roam to check the stored body.";
+        if (proof.state == OrigGuard::Verified && proof.seq == g_story_dresses.load() && cc_look_now() == -1)
+            return "Stored and equipped bodies checked. Save in a separate slot and test it.";
+    }
+    if (c.state == OriginalCheck::Off) return nullptr;
+    if (!g_gt_on) return "Outfit check unavailable. Keep your backup.";
+    if (c.state == OriginalCheck::Reset) return "Close F5 and wait for the original body before changing outfits.";
+    if (c.actor != real_player_ptr() || c.load != g_load_over_gen) return "Switch back and check another game outfit before removing Modmee.";
+    if (c.state == OriginalCheck::Matched && c.dresses == g_story_dresses.load() && g_wear.kinds.empty() && cc_look_now() == -1)
+        return "Live outfit checked only. Use Repair body to verify the stored body.";
+    if (c.state == OriginalCheck::Checking) return "Checking the game outfit. Close F5 and wait in free roam.";
+    if (c.state == OriginalCheck::Bad) return "Outfit unverified. Keep Modmee installed and try another stock outfit.";
+    return "Before removal, equip a stock outfit in the game wardrobe. Check here again.";
+}
+void orig_check_tick()
+{
+    const uint32_t who = g_who_played;
+    if (!orig_slot(who) || g_subj.on || g_cc.open || !g_gt_on) return;
+    auto& c = original_check(who);
+    if (c.state == OriginalCheck::Off) return;
+    const auto p = real_player_ptr();
+    if (c.state != OriginalCheck::Reset && !c.same(p, g_load_over_gen, g_wd_gen)) c.begin();
+    if (!p || !who_fresh() || gt_who_of(p) != who || *gt_why_not(who) || g_bs_on ||
+        orig_due_for(who) || g_cc_who != who || g_story_manual || g_pe.on) return;
+    if (!g_wear.kinds.empty() || cc_look_now() != -1) { c = {}; return; }
+    if (coll_valid(g_pending) || g_wd_keep.st == 1 || g_gt_pend >= 0 || g_own_back_real || wd_exact_live(who)) return;
+    if (c.state == OriginalCheck::Waiting || c.state == OriginalCheck::Bad || g_now < c.at) return;
+    const auto me = real_player_ped();
+    if (!me.valid() || !exists(me) || *bs_unsafe(me,false)) return;
+    const auto worn = capture(me);
+    if (c.state == OriginalCheck::Reset) {
+        c.at = g_now + 0.75;
+        if (!story_body::own(who,story_body::inspect(worn))) return;
+        gt_prime_body(who,worn);
+        c.bind(p,g_load_over_gen,g_wd_gen);
+        logf("original check: %08x restored. Waiting for a new stock outfit from the game.",who);
+        return;
+    }
+    const auto before = c.state;
+    c.readback(g_story_dresses.load(),g_now,orig_sorted(worn) == orig_sorted(c.requested));
+    if (before != c.state) logf("original check: %08x %s",who,orig_evidence(who));
+}
 void orig_tick()
 {
+    orig_store_tick();
+    orig_check_tick();
     orig_watch();
     orig_match_tick();
     for (OrigDue& d : g_orig_dues)
@@ -441,25 +715,24 @@ void orig_tick_one(OrigDue& d)
     const auto me = player_ped();
     if (!me.valid())
         return;
+    auto done = [&] {
+        d.put.drop();
+        if (copy) d.copy_done = true;
+        else d = OrigDue{};
+    };
     if (d.put.st == 1) {
-        if (me.lo != d.on.lo || me.hi != d.on.hi || copy != d.on_copy) {
-            d.put.drop();
+        if (me.lo != d.on.lo || me.hi != d.on.hi || copy != d.on_copy ||
+            d.load != g_load_over_gen || !gt_same_clothes(capture(me), d.list)) {
+            d.put.drop();  // the game replaced the outfit while the assets streamed
             return;
         }
+        if (!copy && (story_saving() || g_load_now || shower_active(d.who) || g_bs_on)) return;
         const int r = d.put.poll(me);
-        if (r == 0)
-            return;
-        logf("back to the original: %s's '%s' outfit on %s=%d", orig_name(d.who), d.from, copy ? "the editor's copy" : "them in the world", r > 0 ? 1 : 0);
-        if (r < 0) {
-            d.next = g_now + 2.0;
-            return;
-        }
-        if (copy)
-            d.copy_done = true;
-        else {
-            logf("back to the original: %s's original outfit was accepted on the played character. The body check follows.", orig_name(d.who));
-            d = OrigDue{};
-        }
+        if (r == 0) return;
+        logf("back to the original: %s body with current clothes on %s=%d", orig_name(d.who),
+             copy ? "editor copy" : "player", r > 0);
+        if (r < 0) { d.next = g_now + 2.0; return; }
+        done();
         return;
     }
     // their look machine first: the person's look off and its way back done (it puts their own body values back)
@@ -469,18 +742,31 @@ void orig_tick_one(OrigDue& d)
     // and the wardrobe: a put-on of the set (taken off by the row) still on its way would land after ours
     if (g_wd_keep.st == 1 || g_wd_copy.st == 1)
         return;
-    if (g_now - d.since < 1.0)
+    if (!copy && (story_saving() || g_load_now || shower_active(d.who) || g_bs_on ||
+                  gt_who_of(real_player_ptr()) != d.who)) return;
+    const auto worn = capture(me);
+    if (worn.empty()) return;
+    if (!copy && !d.size_done && g_cfg.frame && !(g_cc_size > 0) && g_cc_who == d.who) {
+        // Returning the preview to normal height did not change the player.
+        const float size = d.who == PERSCHAR_LUCIA ? CC_MIN_SIZE : g_other_size;
+        if (size > 0.5f && size < 2.f) {
+            frame_set(real_player_ptr(), size - 1.f);
+            d.size_done = true;
+        }
+    }
+    // The ordinary own-look path usually already did the entire job.
+    // Never put the editor's default clothes on top of that result.
+    d.list = reset_body(d.who, worn, true);
+    if (d.list.empty()) return;
+    if (orig_sorted(d.list) == orig_sorted(worn)) {
+        done();
         return;
-    {
-        vise::NativeCall nc{};
-        if (call(0x5729033625EDA6F2ULL, nc) && nc.return_bool())  // _IS_CUTSCENE_PLAYING: after the cut
-            return;
     }
     std::string why;
     if (!d.put.ask(d.list, &why)) {
-        logf("back to the original: the game does not take %s's outfit now (%s) - asked again in 3 s", orig_name(d.who), why.c_str());
+        logf("back to the original: %s body request unavailable (%s)", orig_name(d.who), why.c_str());
         d.next = g_now + 3.0;
         return;
     }
-    d.on = me, d.on_copy = copy;
+    d.on = me, d.on_copy = copy, d.load = g_load_over_gen;
 }

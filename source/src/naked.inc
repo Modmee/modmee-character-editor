@@ -25,21 +25,26 @@ uint32_t nk_def_find(uintptr_t reg, uint32_t h)  // 0: no such item; ~0: fault
     }
     return type;
 }
-bool nk_defined_clothing(uint32_t h)
+uint32_t nk_def_type(uint32_t h)
 {
-    if (h == NK_JASON_LAYER || nk_has(zt::PUBIC, std::size(zt::PUBIC), h))
-        return false;
     if (g_nk_def < 0)
         g_nk_def = site_ok(NK_ITEMDEF_FIND) && site_ok(NK_ITEMDEF_REG_READ) ? 1 : 0;
     uintptr_t reg = 0;
     if (g_nk_def != 1 || !rd(g_base + NK_ITEMDEF_REGISTRY, reg) || reg < 0x10000)
-        return false;
+        return 0;
     const uint32_t t = nk_def_find(reg, h);
     if (t == 0xFFFFFFFFu) {
         g_nk_def = 0;
         logf("naked: reading the item definitions faulted - switched off");
-        return false;
+        return 0;
     }
+    return t;
+}
+bool nk_defined_clothing(uint32_t h)
+{
+    if (h == NK_JASON_LAYER || nk_has(zt::PUBIC, std::size(zt::PUBIC), h))
+        return false;
+    const uint32_t t = nk_def_type(h);
     return t && t != NK_TYPE_WEAPON && t != NK_KIND_HAIR;
 }
 struct NkState {

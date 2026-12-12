@@ -74,6 +74,27 @@ Seen inspect(const std::vector<Item>& items)
     }
     return s;
 }
+// Two adult source outfits have a torso but no leg mesh. Exact matches
+// from complete cached bodies with the same torso and variant (28/28,
+// 22/22). Only complete the selected look, never a native or saved body.
+bool complete_lower(uint64_t model, std::vector<Item>& items)
+{
+    const uint32_t torso = model == 0x3f6f7ec69874889aULL ? 0x733367a8u :
+                           model == 0x7836e06db44b1c9aULL ? 0x8c352341u : 0;
+    if (!torso || items.size() >= 255) return false;
+    const uint32_t legs = torso == 0x733367a8u ? 0x53a75c53u : 0x6326fdcbu;
+    if (!in(zt::BODY_LOWER,legs) || in(zt::CHILD_ITEMS,legs) || place(legs) != lower) return false;
+    bool found = false;
+    for (const auto& i : items) {
+        if (in(zt::CHILD_ITEMS,i.h) || place(i.h)==lower || in(zt::BODY_LOWER,i.h)) return false;
+        if (place(i.h)!=upper) continue;
+        if (found || i.h != torso || i.v != base) return false;
+        found = true;
+    }
+    if (!found) return false;
+    items.push_back({legs,base});
+    return true;
+}
 bool own(uint32_t who, const Seen& s)
 {
     if (s.mixed(who)) return false;
@@ -98,7 +119,21 @@ bool stripped(uint32_t who, const std::vector<Item>& items)
 // insist on the same private pieces as the selected source, never accept just a handful of clothes.
 bool selected(const Seen& s, const std::vector<Item>& items, const std::vector<Item>& source, bool meshes, uint32_t who)
 {
-    if (s.mixed(who)) return false;
+    // A fresh story outfit also contains shared NPC accessories. Never allow the
+    // other protagonist's face, head or body, including parts hidden by a later
+    // item. Every other overlap needs the exact variant in this selected source.
+    if (s.mixed(who)) {
+        const auto matches = [&](const auto& other) {
+            for (const auto& i : items)
+                for (const auto& p : other) {
+                    if (i.h != p.h || p.place == hair || p.place == colour) continue;
+                    if (essential(p.place) || std::find(source.begin(),source.end(),i) == source.end())
+                        return false;
+                }
+            return true;
+        };
+        if (!(who == PERSCHAR_LUCIA ? matches(jason) : matches(lucia))) return false;
+    }
     Seen ref = inspect(source);
     if (!meshes) {
         ref.u = {who == PERSCHAR_LUCIA ? 0x492eee75u : 0xb9bab173u, base};

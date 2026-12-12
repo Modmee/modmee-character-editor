@@ -28,6 +28,19 @@
   <a href="#licence-and-credits">Credits</a>
 </p>
 
+## New in 0.31.4
+
+- **Back to the original** and **Own look** use the current clothing on Lucia or Jason. This keeps mission outfits and changes made by the game. The Default button in a clothing category still resets that category.
+- The other protagonist follows their own height slider and standing knee adjustment independently of changes to their outfit.
+- Completed wardrobe edits hand control back to the game so it can remove individual hats and glasses.
+- Scripted clothing now takes priority when entering a cutscene or loading the editor. A selected appearance can follow either protagonist through a fade when the actor and game outfit still match. A new game outfit cancels older requests.
+- Animation updates now preserve adjustments on individual axes. Returning to normal height releases Modmee's height and hair collision adjustments.
+- Wardrobe previews use the game's clothing choices and your selected body. A temporary outfit shown while clothes load no longer cancels the new selection. The editor now reads the catalogue as soon as the game marks it ready.
+- Shower and sleep outfit changes keep clothing separate from your selected appearance. The editor also checks for later outfit changes during wake-up.
+- Merman and Kent Paul get the matching legs when their source look is missing them. A shared accessory in a selected look no longer causes Jason to reject that look as Lucia's.
+- Changing categories cancels the previous try-on. Exported character files can store the full wardrobe history.
+- **Repair body** and **Back to the original** check the stored body separately from clothes. If a custom look replaces a verified body during play, Modmee can restore the last clean body for that character once per load.
+
 ## New in 0.31.3
 
 - Modmee now checks for missing body parts before an outfit appears on Lucia or Jason, including shop previews and cutscene copies. When the new outfit needs time to load, it can keep the previous complete outfit visible.
@@ -95,11 +108,11 @@ The full list is in the [release notes](https://github.com/Modmee/modmee-charact
 | **Hair and beard colour wheel** | New in 0.30.0: any colour for hair, beard and eyebrows, with strength and brightness, on a colour wheel (mouse, keys or controller). It stays with the character and works on strand hair. |
 | **Face and head** | Head, jaw, chin, cheeks, eyes, ears, teeth and neck sliders, with a random face and a reset. Jaw, chin, cheeks, nose and lips reshape the face itself (up close: at a distance the game draws a simpler head without the change). |
 | **Whole looks** | Give Lucia the head, skin and body of another adult of the game. Her wardrobe, shops and missions keep working. |
-| **Back to the original** | New in 0.30.0: one row puts Lucia or Jason back to how the game made them (the game's default outfit, their own head, body, size and hair colour); Undo brings your choices back. |
+| **Back to the original** | Restore Lucia or Jason’s own appearance while keeping their current clothes. Undo brings your choices back. |
 | **Hair collision by size** | New in 0.30.0: the shapes the game's hair pushes out of grow with the character's size, so long hair stays on the shoulders of a tall character instead of sinking in. `hair_hit=0` switches it off. |
 | **The other sex on their own body** | Off by default (`body_swap=1` in `modmee.ini` turns it on): a woman's whole look on Jason, or a man's on Lucia, plays on that person's own body, so hair, nails and clothes sit as made. The game still counts you as your character (money, phone, story). Weapons stay with your own body: open the weapon wheel and it takes over with them. |
 | **People of the world** | "Any person" puts an adult of the game into the editor: their body, size, another person's look and their own wardrobe. Press Save and everyone of that person in the world gets it. |
-| **It sticks** | When the game dresses the character itself (shops, the wardrobe, the bed, cutscenes), your look goes into its outfit before it shows. What you pick stays on through cutscenes, missions and outfit changes, with the character's own look or another person's. Buy something in a shop or at the barber's in a kind you picked, and that becomes your pick. |
+| **Appearance and clothes** | Your selected appearance follows the character you play. The game can change clothes for wardrobe previews, showers and sleep. When it dresses the other protagonist, that outfit takes priority. |
 | **Every character their own** | Lucia and Jason each keep their own settings and files. Switching character in the game loads the right one. |
 | **Surprise me** | One click for a random pick on every page: a hairstyle with its colours, tattoos, a whole outfit that goes together, accessories, a body part's sliders. "Surprise me: everything" (or the SURPRISE ME button at the top) makes a whole random character: another person's look, face, body, size, skin tone and clothes. One Undo takes it back. |
 | **Saved characters** | Save a whole character (person, body, face) under a name and put it back on later. |
@@ -183,13 +196,14 @@ first start of the game still runs it; from the second start on it is the new on
 <details>
 <summary><b>Uninstall</b></summary>
 
-Close the game, then delete from your VISE plugins folder: every file and folder whose name starts with
-`modmee` (`modmee.asi`, `modmee.ini`, `modmee.log`, the folder `modmee_core` and the rest), and
-anything left that starts with `lucia_mandy` (the name of versions before 0.20.0).
-That is everything: the mod changes no game file and writes nothing anywhere else. To only switch
-it off, pick Lucia's own look and delete `modmee_character.txt`. If a save made with the mod on
-still shows pieces of another person afterwards, load it once with the mod installed, pick Lucia's own look,
-and save again.
+Removing the plugin stops future changes. The game can remember a damaged outfit in an existing save. Keep a separate backup of your previous saves and plugin folder.
+
+1. Keep an untouched save. Export any looks you want to keep. Play each character you edited in free roam, choose **Back to the original** in F5, then close F5. **Repair body** checks the played character’s body without resetting every slider.
+2. If the stored appearance is damaged, these actions can replace it with the last verified appearance for this character in the current session, or the original story body if none was seen. A reset may remove custom hair, makeup and tattoos. Before replacement, Modmee writes a verified text backup named `modmee_appearance_*.txt` beside the plugin. Keep your full game save backup too. Undo restores editor choices only.
+3. Wait in free roam. Open the Character page and look for **Stored and equipped bodies checked**. If no check appears, choose a standard outfit in the game, use **Repair body**, close F5 and try again. Keep your backup and the plugin until both characters pass.
+4. Make a new save in a separate slot. Close the game and move Modmee out of the plugins folder. Test that save, a change of clothes and both characters before replacing any older save.
+
+The check reads the current game records. Only loading the new save can confirm what the game wrote to disk.
 
 </details>
 
@@ -255,11 +269,10 @@ colour, <kbd>Up</kbd>/<kbd>Down</kbd> brightness, <kbd>Shift</kbd>+<kbd>Up</kbd>
 controller the same, with <kbd>A</kbd> held as Shift; hold <kbd>A</kbd> for 0.6 s without moving for the game's own
 colour. On Eyebrows, <kbd>Enter</kbd> on the wheel goes on to the shapes.
 
-**Back to the original** (new in 0.30.0): the row at the top of "Someone's look", and RESET, put Lucia or Jason
-back to their original: the game's default outfit (else the clothes from before Modmee changed them), their own
-head, body controls, size and hair colour. Undo brings your choices back. The original is kept in
-`modmee_original_lucia.txt` and `modmee_original_jason.txt`. "Lucia's own look" picked in the editor also goes
-back on the Lucia you play when you close it. The view buttons at the bottom right
+**Back to the original** and RESET restore the character's own head, body, size and hair colour.
+Lucia and Jason keep their current clothes, including outfits the game gives them during missions.
+Undo brings your choices back. Use Default in a specific clothing category to reset that category.
+The view buttons at the bottom right
 (Face, Upper body, Legs, Feet, Whole body) move the camera; dragging turns the character and the wheel zooms.
 Resets ask twice: the first press shows "PRESS AGAIN" and says what would be lost, and after 4 seconds it lapses.
 

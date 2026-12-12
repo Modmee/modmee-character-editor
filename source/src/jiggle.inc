@@ -80,8 +80,8 @@ void jg_pose(uintptr_t skel)
             continue;
         float* d = reinterpret_cast<float*>(buf + static_cast<size_t>(e.slot) * 48);
         const float* P = reinterpret_cast<const float*>(buf + static_cast<size_t>(n + 1 + e.pslot) * 48);
-        if (!e.seen || d[4] != e.lt[0] || d[5] != e.lt[1] || d[6] != e.lt[2])  // the game wrote its own again: that is the base
-            e.bt[0] = d[4], e.bt[1] = d[5], e.bt[2] = d[6];
+        if (!pose_base(e.seen, d + 4, e.lt, e.bt, 3))
+            continue;
         const float sv[3] = {e.bt[0] * P[8], e.bt[1] * P[9], e.bt[2] * P[10]};
         float r[3];
         st_qrot(P, sv, r);
@@ -166,6 +166,7 @@ struct HlBody {
     // leg ends (thousandths of its full length), standing (thousandths), lift given; and passes begun / ended with a lift
     std::atomic<int> geo[10] = {};
     std::atomic<uint32_t> passes{0}, lifted{0};
+    std::atomic<float> filtered{0};  // keep sub-threshold motion separate from the applied lift
     std::atomic<long long> last_qpc{0};  // when this body's lift was last worked out (the rate limit is per time)
     // Bone numbers in the animation map, and originals to restore on input. Frame notes under HlLock.
     int legb[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
@@ -780,6 +781,15 @@ void hl_copyjob(uintptr_t job)
         hl_ev(2, 0, fl, static_cast<uint32_t>(lim), to, from, vt, vf);
     }
 }
+float hl_filtered_lift(float target, float prev, float up, bool smooth, double dt, bool first)
+{
+    if (!std::isfinite(target) || target > 0.5f) return prev;
+    target = std::max(0.f, target);
+    // Only a newly bound standing skeleton starts at its target. A stride
+    // crossing zero and a missed pose pass both retain the same filter.
+    if (!smooth || (first && up >= 0.999f)) return target;
+    return prev + (target - prev) * static_cast<float>(1.0 - std::exp(-dt / 0.1));
+}
 void hl_pose(uintptr_t skel)
 {
     HlBody* pb = hl_by_skel(skel);
@@ -894,6 +904,7 @@ void hl_pose(uintptr_t skel)
     // The hips are measured from the ankle, and a larger body also stands higher on its feet: its ankle is over the
     // ground by its size share more as well. Without that the lift came out short by the ankle's share - about 40 mm at
     // 1.25 (12-10: "tall people are still bending their knees a bit"), 6 mm at 1.0 on Lucia. Never past the legs' reach.
+    if (!std::isfinite(up) || !std::isfinite(hip) || !std::isfinite(cap)) return;
     constexpr float HL_ANKLE = 0.09f;  // the rig's ankle over the ground, sole and all
     float lift = std::min(off * (hip + HL_ANKLE * (1.f + off)) * up * up * (3 - 2 * up), cap);
     {
@@ -920,15 +931,9 @@ void hl_pose(uintptr_t skel)
         QueryPerformanceCounter(&t);
         const long long was = B.last_qpc.exchange(t.QuadPart, std::memory_order_relaxed);
         const double dt = was ? std::clamp(double(t.QuadPart - was) / qf, 1.0 / 240.0, 0.5) : 0.5;
-        // 12-11 (owner: "the whole character jiggles", "pieces jitter a lot standing idle", "bent knee issue again"): the
-        // lift follows its target on a time-based smoothing (a tenth of a second), not a few millimetres a pass - a
-        // target that moved by less than the step each pass (idle sway, the legs' reach) went through unsmoothed and the
-        // body shook with it. A body standing with no lift yet (just shown, after the editor, a new look) gets the whole
-        // lift at once instead of climbing from zero with bent knees; one getting up from a seat still rises with "up".
-        const float prev = g_hl_now.load(std::memory_order_relaxed), rate = g_hl_rate.load(std::memory_order_relaxed);
-        constexpr double HL_TAU = 0.1;
-        if (rate > 0 && std::isfinite(lift) && !(prev < 0.002f && up >= 0.999f))
-            lift = prev + (lift - prev) * static_cast<float>(1.0 - std::exp(-dt / HL_TAU));
+        const float prev = B.filtered.load(std::memory_order_relaxed);
+        lift = hl_filtered_lift(lift, prev, up, g_hl_rate.load(std::memory_order_relaxed) > 0, dt, was == 0);
+        B.filtered.store(lift, std::memory_order_relaxed);
     }
     g_hl_up.store(static_cast<int>(up * 1000), std::memory_order_relaxed);
     g_hl_dbg[0].store(static_cast<int>(lift * 1000), std::memory_order_relaxed);
@@ -1258,6 +1263,9 @@ std::string hl_set(float off, int body = 0, uintptr_t of = 0)
         g_hl_state.store(0);
         g_hl_work_n.store(0);
         g_hl_seen = false;
+        B.now.store(0);
+        B.filtered.store(0);
+        B.last_qpc.store(0);
         memcpy(g_hl_leg, leg, sizeof leg);
         memcpy(B.legb, legb, sizeof legb);
         const auto parent_of = [&](int b) { return b >= 0 && b < int(s.count) ? fs_parent(s, b) : -1; };
@@ -1269,8 +1277,6 @@ std::string hl_set(float off, int body = 0, uintptr_t of = 0)
             B.staged = {};
             B.rig_owner = 0;
             if (g_knee_fix.load()) {  // no old body's smoothed lift or frame notes on a new skeleton
-                B.now.store(0);
-                B.last_qpc.store(0);
                 for (auto& x : B.fr)
                     x = {};
             }
@@ -1299,6 +1305,8 @@ bool g_hl_said = false;
 // Other people standing taller than their own size (the main character you are not playing, edited people of the
 // world): the same lift, on their bodies. hl_want is called for each of them on every scan; one that is no longer
 // asked for is let go. Game thread.
+double g_hl_next_other = 0;
+void hl_drop(uintptr_t ped);
 void hl_want(uintptr_t ped, float own, vise::NativeHandle h = {})
 {
     if (!ped || own < 0.5f)
@@ -1316,6 +1324,7 @@ void hl_want(uintptr_t ped, float own, vise::NativeHandle h = {})
             free_b = &b;
     }
     if (free_b) {
+        g_hl_next_other = 0;  // bind a newly visible actor in the same scan
         free_b->ped = ped, free_b->own = own, free_b->want_at = g_now, free_b->h = h;
         free_b->seat.store(0, std::memory_order_relaxed);
     }
@@ -1343,10 +1352,10 @@ bool hl_size_of(uintptr_t ped, float& w)
 }
 void hl_others_tick()
 {
-    static double next = 0, say_at = 0;
-    if (g_now < next)
+    static double say_at = 0;
+    if (g_now < g_hl_next_other)
         return;
-    next = g_now + 0.5;
+    g_hl_next_other = g_now + 0.5;
     int live = 0;
     for (int i = 1; i < HL_N; ++i) {
         HlBody& B = g_hlb[i];
@@ -1385,37 +1394,64 @@ void hl_others_tick()
             logf("standing height: %d other bodies raised; %u passes since the last line, %.1f microseconds each", live, n, t * 1e6 / double(f.QuadPart) / n);
     }
 }
+float cc_size_now();
+bool height_override(float size, float own, bool requested)
+{
+    return requested && std::isfinite(size) && std::isfinite(own) &&
+           size > 0.5f && size < 2.f && own > 0.5f && std::fabs(size - own) > 0.004f;
+}
+bool player_height_override()
+{
+    const bool other = cc_other();
+    const float own = other ? (g_other_size > 0 ? g_other_size : 1.f) : CC_MIN_SIZE;
+    const bool requested = g_cc_size > 0 || (!other && g_cfg.enabled && g_src_frame > 0);
+    return g_cfg.frame && !(g_subj.on && g_subj.cross) && height_override(cc_size_now(), own, requested);
+}
+extern uint32_t g_cc_who;
 void hl_tick()
 {
     HlBody& B = g_hlb[0];
-    {  // in or on a vehicle (looked at four times a second): its seat carries the body, the hips are not raised
-        static double seat_next = 0;
-        if (g_now >= seat_next) {
-            seat_next = g_now + 0.25;
-            B.seat.store(g_hl_off.load() > 0 && hl_in_vehicle(player_ped()) == 1 ? 1 : 0, std::memory_order_relaxed);
-        }
+    static uintptr_t played = 0, subject = 0;
+    static uint32_t file = 0;
+    static double next = 0, seat_next = 0;
+    const uintptr_t main_ped = real_player_ptr(), current = player_ptr();
+    // The game changes bodies before the editor necessarily sees the new file.
+    // Retire both old roles before the world scan can bind the outgoing player.
+    if (played != main_ped || subject != current || file != g_cc_who) {
+        hl_drop(main_ped);
+        if (g_hl_off.load() > 0) hl_set(0);
+        g_hl_skel.store(0);
+        g_hl_owner.store(0);
+        next = seat_next = g_hl_next_other = 0;
+        played = main_ped;
+        subject = current;
+        file = g_cc_who;
     }
-    static double next = 0;
-    // GUESS: the F5 subject changes between checks. Do not leave the new
-    // skeleton at stock height until the next 1 s size check.
-    static uintptr_t subject = 0;
-    const uintptr_t current = g_subj.on && g_subj.tick ? g_subj.ptr : 0;
-    if (g_knee_fix.load() && subject != current)
-        next = 0;
-    subject = current;
+    if (g_now >= seat_next) {
+        seat_next = g_now + 0.25;
+        B.seat.store(current && hl_in_vehicle(player_ped()) == 1 ? 1 : 0, std::memory_order_relaxed);
+    }
+    // A preview and its player have independent size holds. On reset the
+    // old matrix can remain visible for a pass and must not re-arm the lift.
+    const bool custom = player_height_override();
+    if (!custom && g_hl_manual < 0 && g_hl_off.load() > 0) next = 0;
     if (g_now < next)
         return;
+    if (!g_subj.on && (!current || !g_cc_who || g_cc_who != g_who_played || !who_fresh())) {
+        if (g_hl_off.load() > 0) hl_set(0);
+        next = 0;
+        return;
+    }
     next = g_now + 1.0;
     float want = 0;
-    float m[16];
-    const uintptr_t pp = player_ptr();
+    const uintptr_t pp = current;
     if (g_hl_manual >= 0)
         want = g_hl_manual;
     // (Not on a stand-in that is the body of the look's own person, g_subj.cross: she stands at her own size, and his
     // own size is no measure for her legs - the lift goes off.)
-    else if (g_cfg.stand && pp && !(g_subj.on && g_subj.cross) && hl_size_of(pp, m[7])) {
+    else if (custom && g_cfg.stand && pp) {
         const float own = cc_other() ? (g_other_size > 0 ? g_other_size : 1.f) : 0.942f;
-        want = (1.f + m[7]) / own - 1.f;
+        want = cc_size_now() / own - 1.f;
         if (want < 0.01f)
             want = 0;
     }
@@ -1514,7 +1550,6 @@ void jg_tick()
 {
     if (g_bs_on)
         return;  // bodyswap.inc: the played one is on another body
-    hl_tick();
     hl_ev_tick();
     if (g_subj.on && g_subj.cross) {  // the editor's stand-in is the body of the look's own person: nothing of his swings on it
         if (g_jg_live.load()) {
