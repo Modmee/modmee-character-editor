@@ -3390,6 +3390,10 @@ WdReadback g_wd_readback;
 namespace garment { void tick(bool preserve); bool pending(); }
 void wd_keep_tick()
 {
+    // Reopening releases the request, but a visit without edits can still
+    // resume the saved set. Keep only the player read it was based on.
+    static std::vector<Item> resume_before;
+    static uintptr_t resume_actor = 0;
     // A new complete game outfit cancels a delayed editor request as well.
     const bool preserve=!g_cc.open && !g_subj.on && game_layers(g_who_played) && !game_style_due(g_who_played);
     // Defer even an already queued fit while the game owns the bed or shower outfit.
@@ -3398,6 +3402,7 @@ void wd_keep_tick()
         if (g_wd_keep.st == 1 && !garment::pending()) g_wd_keep.drop();
         g_wd_keep_done_at = g_now;  // the close hold has no saved set to wait for
         g_wd_exact = WdExact{};
+        resume_before.clear();
         return;
     }
     if (shower_active(g_who_played)) return;
@@ -3433,11 +3438,17 @@ void wd_keep_tick()
     auto cancel_close = [] {
         g_wd_keep.drop();
         g_wd_exact = {};
+        resume_before.clear();
         finish_outfit(g_who_played);
     };
     // Do not carry a pending close into another editor visit.
     if (g_cc.open) {
-        if (guarded) cancel_close();
+        if (guarded) {
+            resume_before = std::move(g_wd_exact.before);
+            resume_actor = g_wd_exact.actor;
+            g_wd_exact = {};
+        }
+        if (!resume_before.empty() && g_wd_keep.st == 1) g_wd_keep.drop();
         return;
     }
     {  // the set, the played one or the look changed, or the editor closed with a changed set: afresh and at once
@@ -3448,9 +3459,22 @@ void wd_keep_tick()
                                                                                                                     : 0;
         const bool new_context = who_seen != g_who_played || look_seen != look || kick_seen != g_wd_keep_kick;
         const bool changed = gen_seen != g_wd_gen || new_context;
+        if (!resume_before.empty()) {
+            // Cancelling a try-on advances the generation but restores the
+            // opening picks. It does not authorize replacing a newer outfit.
+            const bool edited = gen_seen != g_wd_gen &&
+                (g_game_open_who != g_who_played || g_game_open_set != g_wear.kinds ||
+                 g_game_open_tattoo_off != g_wear.tattoo_off);
+            if (edited || new_context || load_seen != g_load_over_gen ||
+                resume_actor != real_player_ptr() || g_wd_exact.who) {
+                if (g_wd_keep.st == 1) g_wd_keep.drop();
+                resume_before.clear();
+            }
+        }
         // Check the request deadline before the longer close receipt can
         // expire and let the keeper build the same outfit a second time.
-        if (guarded && !changed && g_wd_keep.expired() && g_wd_exact.current(g_who_played)) {
+        if (g_wd_keep.st == 1 && g_wd_keep.expired() &&
+            (!resume_before.empty() || (guarded && !changed && g_wd_exact.current(g_who_played)))) {
             cancel_close();
             return;
         }
@@ -3537,11 +3561,11 @@ void wd_keep_tick()
             logf("wardrobe: the set was asked for another body than the one played now - dropped, not put on");
             return;
         }
-        if (guarded) {
+        if (guarded || !resume_before.empty()) {
             // A failed capture cannot confirm or supersede this request.
             const auto live = capture(me);
             if (live.empty()) return;
-            if (!wd_exact_same(live, g_wd_exact.before)) {
+            if (!wd_exact_same(live, guarded ? g_wd_exact.before : resume_before)) {
                 cancel_close();
                 return;
             }
@@ -3555,6 +3579,7 @@ void wd_keep_tick()
             return;
         }
         const int r = g_wd_keep.poll(me, &asked);
+        if (r > 0) resume_before.clear();
         if (r > 0 && !wd_exact_live(g_who_played)) finish_outfit(g_who_played);
         if (r < 0 && wd_exact_live(g_who_played)) {
             const bool partial = !g_wd_exact.before.empty();
@@ -3603,6 +3628,10 @@ void wd_keep_tick()
     const auto cur = capture(me);
     if (cur.empty()) {
         fresh_since.clear();
+        return;
+    }
+    if (!resume_before.empty() && !wd_exact_same(cur, resume_before)) {
+        cancel_close();
         return;
     }
     if (wd_exact_live(g_who_played)) {  // note 7i: the copy's list from the close, as it is
