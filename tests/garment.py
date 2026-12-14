@@ -3342,7 +3342,8 @@ void reopened_outfit(){
         wd_keep_tick();
     };
     enum { unchanged, reordered, recoloured, removed, duplicate, cancelled, new_pick, native, late_colour, expired };
-    for(int mode=unchanged;mode<=expired;++mode){
+    enum { requested, before_tick, missed_read };
+    for(int when=requested;when<=missed_read;++when)for(int mode=unchanged;mode<=expired;++mode){
         g_now=std::ceil(g_now)+2;
         ++g_wd_gen;
         g_game_layers.observe(who,actor,g_load_over_gen,true);
@@ -3353,10 +3354,15 @@ void reopened_outfit(){
         wd_exact_note(who,target);
         g_wd_exact.before=base;
         const auto writes=applies;
-        tick();
-        assert(g_wd_keep.st && queue==target);
+        // Reopen before the keeper sees the close, after a failed capture,
+        // or while the first request is still waiting to be applied.
+        if(when==requested){
+            tick();
+            assert(g_wd_keep.st && queue==target);
+        }
         worn.clear();
-        tick();
+        if(when!=before_tick)tick();
+        assert(bool(g_wd_keep.st)==(when==requested));
         g_cc.open=true;
         tick();
         assert(!g_wd_keep.st && !g_wd_exact.who && applies==writes);
@@ -3389,7 +3395,7 @@ void reopened_outfit(){
     }
     keep=false;g_game_layers={};g_wear={};worn.clear();queue.clear();g_wd_keep_kick=0;
     g_game_open_who=0;g_game_open_set.clear();
-    puts("PASS 10 reopened outfit cases");
+    puts("PASS 30 reopened outfit cases");
 }
 
 void barber_readback(bool missing){

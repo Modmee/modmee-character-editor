@@ -3393,7 +3393,15 @@ void wd_keep_tick()
     // Reopening releases the request, but a visit without edits can still
     // resume the saved set. Keep only the player read it was based on.
     static std::vector<Item> resume_before;
-    static uintptr_t resume_actor = 0;
+    // The keeper may not have seen this close yet. Bind its player read
+    // to the interrupted visit, independently of the last keeper tick.
+    struct Visit {
+        uintptr_t actor;
+        uint32_t who, load, gen;
+        uint64_t look;
+        double kick;
+    };
+    static Visit resume{};
     // A new complete game outfit cancels a delayed editor request as well.
     const bool preserve=!g_cc.open && !g_subj.on && game_layers(g_who_played) && !game_style_due(g_who_played);
     // Defer even an already queued fit while the game owns the bed or shower outfit.
@@ -3441,11 +3449,16 @@ void wd_keep_tick()
         resume_before.clear();
         finish_outfit(g_who_played);
     };
+    const uint64_t look = g_who_played == PERSCHAR_JASON && g_ol.st != OlState::Off && g_ol.who == g_who_played ? g_ol.model
+                          : g_who_played == PERSCHAR_LUCIA && g_cfg.enabled                                     ? g_cfg.src_model + 1
+                                                                                                                : 0;
     // Do not carry a pending close into another editor visit.
     if (g_cc.open) {
-        if (guarded) {
+        // A missing player read or a look still loading can delay even
+        // the first request. A completed write needs no such protection.
+        if (guarded || (!g_wd_exact.puts && !g_wd_exact.before.empty())) {
             resume_before = std::move(g_wd_exact.before);
-            resume_actor = g_wd_exact.actor;
+            resume = {g_wd_exact.actor, g_wd_exact.who, g_wd_exact.load, g_wd_exact.gen, look, g_wd_keep_kick};
             g_wd_exact = {};
         }
         if (!resume_before.empty() && g_wd_keep.st == 1) g_wd_keep.drop();
@@ -3454,19 +3467,17 @@ void wd_keep_tick()
     {  // the set, the played one or the look changed, or the editor closed with a changed set: afresh and at once
         // (12-09: after three tries that did not show in full the keeper waited a minute - also for a new set)
         // (the look put on again is the same look: what does not show stays known)
-        const uint64_t look = g_who_played == PERSCHAR_JASON && g_ol.st != OlState::Off && g_ol.who == g_who_played ? g_ol.model
-                              : g_who_played == PERSCHAR_LUCIA && g_cfg.enabled                                     ? g_cfg.src_model + 1
-                                                                                                                    : 0;
         const bool new_context = who_seen != g_who_played || look_seen != look || kick_seen != g_wd_keep_kick;
         const bool changed = gen_seen != g_wd_gen || new_context;
         if (!resume_before.empty()) {
             // Cancelling a try-on advances the generation but restores the
             // opening picks. It does not authorize replacing a newer outfit.
-            const bool edited = gen_seen != g_wd_gen &&
+            const bool edited = resume.gen != g_wd_gen &&
                 (g_game_open_who != g_who_played || g_game_open_set != g_wear.kinds ||
                  g_game_open_tattoo_off != g_wear.tattoo_off);
-            if (edited || new_context || load_seen != g_load_over_gen ||
-                resume_actor != real_player_ptr() || g_wd_exact.who) {
+            if (edited || resume.who != g_who_played || resume.load != g_load_over_gen ||
+                resume.look != look || resume.kick != g_wd_keep_kick ||
+                resume.actor != real_player_ptr() || g_wd_exact.who) {
                 if (g_wd_keep.st == 1) g_wd_keep.drop();
                 resume_before.clear();
             }
