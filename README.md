@@ -71,6 +71,22 @@ Hide **Garment RGB** to see the imported material controls. The [GLB colour tool
 
 Accessory Undo and Redo now keep the most recent colour when a previous change lands late. Closing F5 preserves the pending choice through partial outfit reads. Retrying a missing accessory waits for a clear jacket read and keeps newer jacket and watch choices.
 
+## Optional mask names
+
+To name an otherwise unnamed full mask already available in the game, create
+`modmee_masks.tsv` beside `modmee.asi` in the plugins folder. Copy the eight
+hex digits from the mask's label, type one tab, then enter a searchable name.
+For example, a file with one row could look like this
+
+```tsv
+ABCDEF01	Paper Moon
+```
+
+Use 1–53 ASCII letters, digits, spaces or `_-().` with at least one non-space
+character. The first valid name per ID wins. Files over 64 KiB are ignored.
+Restart the editor to reload names. Existing names and IDs stay visible.
+This only labels discovered masks. Models and textures must already be installed.
+
 ## New in 0.31.21
 
 - **Shirts and jackets.** Undo now restores the original shirt on the editor copy after consecutive picks. Keeping a shirt and quickly trying an accessory is less likely to leave your jacket or hoodie hidden.
