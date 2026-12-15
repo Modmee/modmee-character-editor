@@ -87,7 +87,11 @@ character. The first valid name per ID wins. Files over 64 KiB are ignored.
 Restart the editor to reload names. Existing names and IDs stay visible.
 This only labels discovered masks. Models and textures must already be installed.
 
-See the [add-on mask guide](docs/GTA-VI-Add-on-Mask-Guide.md) for a worked example with separate tools for model conversion and wardrobe registration.
+### Independent mask textures
+
+The [add-on mask guide](docs/GTA-VI-Add-on-Mask-Guide.md#register-independent-textures) describes an offline Manhunt test with 169 items and variants. Earlier tests replaced three stock images. Revision 10 gives each item its own diffuse key and uses that key in the wardrobe state, texture lookup table and external texture database. The original image entries remain intact. The pack still shares archive paths with other mods. Separate tools build these files. Modmee supplies the search labels and preview.
+
+**Jason preview results.** Modmee reported 45 of the first 46 distinct selections in the captured outfit after application. Cerberus 004 had no such confirmation. Four visual comparisons (020, 029, 036 and 041) showed distinct patterns matching their source textures. Fit remains uneven. Some masks intersect the head or sit too far forward, and players have reported missing body parts. Check the character from multiple angles and after removing the mask. Preview results do not establish that a saved outfit works.
 
 ## New in 0.31.21
 

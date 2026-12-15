@@ -50,6 +50,15 @@ Embed a separate 2048 × 2048 BC1 diffuse texture with 12 mip levels in each var
 
 **Model storage.** Add all three files inside `c419b81c266730c4.rpf` within the staged `packs.rpf`. Confirm these paths against your build first. The inner archive and the rig table share a stem but have different extensions.
 
+### Register independent textures
+
+The first three Smiley masks in revision 9 reused stock texture keys and replaced the corresponding images. The following steps describe the revision 10 offline test on Jason. Table names and counts are specific to that build.
+
+1. Assign each variant a unique diffuse key such as `mh169_001_diff`. Update the populated diffuse references in the new item's wardrobe states to the hash of that key. Keep the donor's other material channels intact.
+2. Register each new hash in the first lookup section of `bda18a7164cf9628.zmt` inside `packs.rpf`. Rebuild the lookup buckets and checksum. The section grew from 188 to 357 entries. Reopening all three sections confirmed that the 532 original entries retained their values.
+3. Use the 1024 × 1024 mip of the embedded 2048 × 2048 BC1 image for the external texture. Store it under the same key in the appropriate database under `Larp\mods\rpf\data\ttdb\peds\`. The test used four files, `ttdb_peds_0_3.ttpf` through `ttdb_peds_3_3.ttpf`. Reopen the databases, compare each image with its model's mip and verify the original entries.
+4. Install the matching archive and four databases together with the game closed. Merge other mods that use these paths before deployment. Keep a backup of all five files and restore them together if rolling back. Mixing revision 9 databases with revision 10 references breaks the key mapping.
+
 ## Install, name and verify the mask
 
 ## 6. Verify before launching
@@ -76,6 +85,8 @@ Restart offline. Open **F5 → Masks** and search for the name or ID. Select **A
 
 **Listed but invisible.** Check the fit chain, slot and external texture references. In the prototype, an unresolved texture reference prevented the item from staying equipped.
 
-**All masks look identical.** Compare model hashes and material references across all states. A shared template produced one appearance in testing. Separate templates passed the equipment check, but visual differences still need confirmation.
+**All masks look identical.** Trace the diffuse key from the wardrobe state through the lookup table to the external image. Compare the rendered pattern with the decoded image. Revision 10 reused compatible wardrobe templates with independent keys. The visor on 020, goggles on 029, skull on 036 and patterned strap on 041 matched their respective textures.
+
+**Fit and visibility.** Check `modmee.log` for the selected ID on Jason with `after apply, present in captured outfit=1`. This confirms inclusion in the preview outfit only. Inspect the cheeks (020), ears (036) and strap clearance (041) from the front and side. Revision 10 used a rigid head attachment and aligned openings to Jason's eye height of 703 mm in the reference model. Adjust each mesh individually. If body parts disappear, compare the unmasked character before and after removal and inspect the copied wardrobe visibility settings. The cause of the reported missing parts remains unconfirmed.
 
 **Startup fails.** Stop testing. With the game closed, restore the previous overlay and plugin files from backup. Confirm that the original setup loads before retrying.
