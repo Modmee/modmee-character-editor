@@ -87,6 +87,8 @@ character. The first valid name per ID wins. Files over 64 KiB are ignored.
 Restart the editor to reload names. Existing names and IDs stay visible.
 This only labels discovered masks. Models and textures must already be installed.
 
+See the [add-on mask guide](docs/GTA-VI-Add-on-Mask-Guide.md) for a worked example with separate tools for model conversion and wardrobe registration.
+
 ## New in 0.31.21
 
 - **Shirts and jackets.** Undo now restores the original shirt on the editor copy after consecutive picks. Keeping a shirt and quickly trying an accessory is less likely to leave your jacket or hoodie hidden.
