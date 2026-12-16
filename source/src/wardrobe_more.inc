@@ -18,6 +18,7 @@ struct WdLibrary {
     bool started = false;
     size_t next = 0;
     std::vector<WdLibraryEntry> pending, accepted;
+    std::unordered_map<uint32_t, std::string> mask_labels;
     size_t counts[4] = {};  // original mask and pigment groups only
 };
 WdLibrary g_wd_library;
@@ -26,6 +27,24 @@ bool wd_library_tick(int budget)
     auto& r = g_wd_library;
     if (!r.started) {
         r.started = true;
+        // Optional display names only. Discovery and outfit acceptance stay authoritative.
+        std::ifstream names(g_dir / MM_BASE L"_masks.tsv", std::ios::binary | std::ios::ate);
+        if (names && names.tellg() <= 65536) {
+            names.seekg(0);
+            std::string line;
+            while (std::getline(names, line)) {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                if (line.size() < 10 || line.size() > 62 || line[8] != '\t' ||
+                    line.find_first_not_of("0123456789abcdefABCDEF") != 8)
+                    continue;
+                const auto id = static_cast<uint32_t>(std::stoul(line.substr(0, 8), nullptr, 16));
+                const auto label = line.substr(9);
+                if (id && id != 0xFFFFFFFFu && label.find_first_not_of(' ') != std::string::npos &&
+                    label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-().") == std::string::npos)
+                    r.mask_labels.try_emplace(id, label);
+            }
+        }
         std::unordered_set<uint32_t> skip;
         for (const auto& p : pp::PIECES)
             skip.insert(p.h);  // named people still need the owner and adult checks
@@ -106,6 +125,11 @@ std::string wd_library_label(const WdLibraryEntry& e)
                        e.slot == 0x9EE0C21Au ? "Duffel bag" : e.slot == 0xA0D27180u ? "Backpack" :
                        e.slot == 0xCB9390D3u ? "Belt attachment" :
                        WD_SHORT[e.kind];
+    if (!e.name && e.slot == WD_MASK) {
+        const auto it = g_wd_library.mask_labels.find(e.h);
+        if (it != g_wd_library.mask_labels.end())
+            base = it->second.c_str();
+    }
     char label[80];
     snprintf(label, sizeof label, "%s %08X", base, e.h);
     return label;

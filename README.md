@@ -163,6 +163,28 @@ The [GLB colour tool](tools/README.md#edit-imported-materials) connects to **F5 
 
 Accessory Undo and Redo now keep the most recent colour when a previous change lands late. Closing F5 preserves the pending choice through partial outfit reads. Retrying a missing accessory waits for a clear jacket read and keeps newer jacket and watch choices.
 
+## Optional mask names
+
+To name an otherwise unnamed full mask already available in the game, create
+`modmee_masks.tsv` beside `modmee.asi` in the plugins folder. Copy the eight
+hex digits from the mask's label, type one tab, then enter a searchable name.
+For example, a file with one row could look like this
+
+```tsv
+ABCDEF01	Paper Moon
+```
+
+Use 1–53 ASCII letters, digits, spaces or `_-().` with at least one non-space
+character. The first valid name per ID wins. Files over 64 KiB are ignored.
+Restart the editor to reload names. Existing names and IDs stay visible.
+This only labels discovered masks. Models and textures must already be installed.
+
+### Independent mask textures
+
+The [add-on mask guide](docs/GTA-VI-Add-on-Mask-Guide.md#register-independent-textures) describes an offline Manhunt test with 169 items and variants. Earlier tests replaced three stock images. Revision 10 gives each item its own diffuse key and uses that key in the wardrobe state, texture lookup table and external texture database. The original image entries remain intact. The pack still shares archive paths with other mods. Separate tools build these files. Modmee supplies the search labels and preview.
+
+**Jason preview results.** Modmee reported 45 of the first 46 distinct selections in the captured outfit after application. Cerberus 004 had no such confirmation. Four visual comparisons (020, 029, 036 and 041) showed distinct patterns matching their source textures. Fit remains uneven. Some masks intersect the head or sit too far forward, and players have reported missing body parts. Check the character from multiple angles and after removing the mask. Preview results do not establish that a saved outfit works.
+
 ## New in 0.31.21
 
 - **Shirts and jackets.** Undo now restores the original shirt on the editor copy after consecutive picks. Keeping a shirt and quickly trying an accessory is less likely to leave your jacket or hoodie hidden.

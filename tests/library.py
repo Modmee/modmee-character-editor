@@ -18,6 +18,8 @@ code = r'''
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -58,6 +60,8 @@ std::vector<Item> coll_items(uint32_t c){
 }
 void coll_release(uint32_t c){assert(c==1 && held); held=false; ++releases;}
 void logf(const char*,...){}
+#define MM_BASE L"modmee"
+std::filesystem::path g_dir = ".";
 #include "wardrobe_more.inc"
 std::string wd_lower(std::string);
 int wd_body_sex(){return 1;}
@@ -304,6 +308,22 @@ int main(){
     assert(!g_hc_game_list);
     assert(tabs(4,19,1)==1 && !tabs(0,32,1) && tabs(0,32,2)==1);
     puts("PASS extra-only tabs, body filters, masks, player presets and NPCs");
+    lib={}; probes.clear(); releases=0;
+    g_wd_extra.clear(); g_wd_extra_of.clear(); g_wd_mask_ids.clear();
+    g_wd_slot={{0xabcdef01,WD_MASK},{0xabcdef02,WD_MASK},{0xabcdef03,WD_WRAP}};
+    std::ofstream("modmee_masks.tsv",std::ios::binary)
+        << "# comment\nabcdef01\tPaper Moon\r\nABCDEF01\tDuplicate\n"
+        << "abcdef02\t   \nabcdef02\tBad\tLabel\nabcdef02 Wrong separator\n"
+        << "abcdef03\tWrong slot\nabcdef04\tMissing\n";
+    while(!wd_library_tick(100)) {}
+    build_search();
+    assert(wd_extra(0xabcdef01)->label=="Paper Moon ABCDEF01");
+    assert(wd_extra(0xabcdef01)->low=="paper moon abcdef01");
+    assert(wd_extra(0xabcdef02)->label=="Full mask ABCDEF02");
+    assert(wd_extra(0xabcdef03)->label=="Face cover ABCDEF03");
+    assert(!probes.count(0xabcdef04));
+    assert(wd_library_label({0xabcdef01,WD_MASK,"Built in"})=="Built in ABCDEF01");
+    puts("PASS optional mask labels, duplicates, malformed rows and discovery boundaries");
 }
 '''
 
