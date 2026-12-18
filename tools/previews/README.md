@@ -4,6 +4,8 @@ The Windows installer can build transparent 192 × 192 wardrobe cards from a loc
 
 After confirmation, the installer obtains Python, Pillow, Node.js, Three.js and SixNG from the URLs in [Pictures.cs](../../installer/Pictures.cs). The installer checks SHA-256 digests and keeps the tools under `%LOCALAPPDATA%\Modmee\PreviewTools-1`. It uses an installed Edge or Chrome with WebGL2 and an isolated temporary browser profile. It installs no system packages. Rendering uses a local loopback connection. The first build can take tens of minutes. No upload, screenshot, camera movement or gameplay hook is needed.
 
+On Windows the browser can hand off from its initial launcher process to another process. The helper waits for the renderer's completion callback and closes the browser through its isolated DevTools endpoint before the temporary profile is discarded.
+
 The installer processes watches, necklaces, earrings, bracelets and rings before the remaining story wardrobe. The catalogue pictures represent the item and colour. Different wear states may share one image. Hair uses a neutral head. Some NPC-only items, tattoos and other unsupported styles keep their labels. Geometry, lighting, patterns and colour can differ from the game.
 
 **Pause** stops the worker. Run **Build pictures** again to reuse verified checkpoints. A game or runner detected by executable name also stops the worker. A renamed executable may go undetected. Keep the launcher closed. A partial run may leave scratch files under `%LOCALAPPDATA%\Modmee\LocalCards`. The cache includes private game-derived data. Do not share that folder or a generated picture pack.
@@ -21,6 +23,8 @@ From a source checkout, supply 64-bit Python 3.11+ with Pillow, Node 22+, the of
 ```powershell
 python -I -B tools/previews/previews.py --game 'E:\Games\VI' --source . --body both --slots watch,neck,ears,bracelet,ring --story
 ```
+
+Run the browser lifecycle regression tests with `node --test tools/previews/browser_lifecycle.test.mjs`.
 
 Without `--plugins`, output stays in the private cache. The installer supplies that option automatically. Use `--runner` for an extra process name. The CLI also supports `--all` for an extended NPC pass requiring the full source checkout and at least 40 GiB free. This is outside the installer workflow.
 

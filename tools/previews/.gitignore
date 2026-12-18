@@ -3,6 +3,8 @@
 !.gitignore
 !README.md
 !bundle.py
+!browser_lifecycle.mjs
+!browser_lifecycle.test.mjs
 !decals.py
 !export.py
 !generate.py
