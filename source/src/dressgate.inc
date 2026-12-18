@@ -693,7 +693,7 @@ std::vector<Item> gt_game_cloth(uint32_t who)
 // (12-09 17:16, live in a shop: swim shorts the game put on stayed under the set's track pants - pants and shorts are
 // two kinds), a hat and a helmet
 inline bool gt_outer_top(int k) { return k >= 0 && k <= 5; }
-inline bool gt_bottom(int k) { return k >= 10 && k <= 14; }
+inline bool gt_bottom(int k) { return (modmee::wardrobe::bit(k)&modmee::wardrobe::outer_bottoms)!=0; }
 bool gt_related(int k, int k2)
 {
     if (wd_layers(k,k2)) return false;

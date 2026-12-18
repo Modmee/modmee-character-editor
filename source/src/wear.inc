@@ -34,7 +34,7 @@ inline bool wd_stack(int k) { return modmee::wardrobe::stack(k); }
 // kinds that can be taken off altogether (not hair, its colour, the beard's colour or the eyebrows: a body keeps those)
 inline bool wd_can_none(int k) { return k != 31 && k != 32 && k != 34 && k != 35; }
 inline bool wd_full_body(int k) { return (modmee::wardrobe::bit(k)&modmee::wardrobe::suits)!=0; }
-inline bool wd_top_bottom(int k) { return (modmee::wardrobe::bit(k)&(modmee::wardrobe::tops|modmee::wardrobe::bottoms))!=0; }
+inline bool wd_top_bottom(int k) { return (modmee::wardrobe::bit(k)&(modmee::wardrobe::tops|modmee::wardrobe::outer_bottoms))!=0; }
 // Clothing categories can compete even with distinct physical slots. Resolve
 // these alternatives before the game sees the list, independent of item order.
 constexpr uint64_t wd_bit(int k) { return modmee::wardrobe::bit(k); }
