@@ -5,7 +5,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {setTimeout as delay} from 'node:timers/promises';
+import {closeBrowser,waitForRender} from './browser_lifecycle.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const [browser,three,dir='cards',variant='both',limit='0',scope='story']=process.argv.slice(2);
 const root=path.resolve(dir);
@@ -84,15 +84,14 @@ const child=spawn(browser,['--headless=new','--no-first-run','--no-default-brows
     'http://127.0.0.1:'+server.address().port+route],{windowsHide:true,stdio:'ignore'});
 log('browser',child.pid,'available',todo.length,'total',rows.length);
 try {
-    while(!done && child.exitCode===null && Date.now()-last<120000)await delay(500);
-    if(err||!done||!writes)throw Error('incomplete render');
+    await waitForRender({child,isDone:()=>done,hasError:()=>err,getWrites:()=>writes,
+        getLastActivity:()=>last});
 }finally{
     server.close();
-    if(child.exitCode===null){
-        const [port,dev]=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').trim().split(/\r?\n/);
-        const ws=new WebSocket('ws://127.0.0.1:'+port+dev);
-        ws.onopen=()=>ws.send(JSON.stringify({id:1,method:'Browser.close'}));
-        setTimeout(()=>{if(child.exitCode===null)process.exit(2)},15000).unref();
-        ws.onerror=()=>log('browser close failed');
+    try{
+        if(!await closeBrowser(profile)&&child.exitCode===null&&child.signalCode===null)child.kill();
+    }catch(e){
+        if(child.exitCode===null&&child.signalCode===null)child.kill();
+        throw e;
     }
 }
