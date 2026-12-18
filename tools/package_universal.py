@@ -8,6 +8,7 @@ import release_pe
 import io
 import re
 import subprocess
+import sys
 
 import package_lmb as lmb
 
@@ -60,6 +61,8 @@ def payload(build, vise):
 
 
 def preview_files():
+    # Gate both staging and final assembly, including rebuilds from a source ZIP.
+    subprocess.run([sys.executable, "-I", "-B", str(ROOT/"tests/preview_retry.py")], check=True)
     names = ["source/src/wardrobe.inc", "source/src/hairfit.inc"]
     names += ["tools/previews/" + f for f in (
         "previews.py", "generate.py", "inputs.py", "install_cards.py", "bundle.py", "decals.py",

@@ -5,6 +5,12 @@ See EDITOR-GUIDE.md for the six changes inspired by worldsmith by worldsmithh
 and the WorldSmith contributors. See F5 > Settings > Credits and
 Licenses/NOTICE-worldsmith.md. Research credits include KLVS and Z-ROX.
 
+Already using 0.39.0-rc.5? Close the game and runner. Extract this entire ZIP
+to a new folder, run Install Modmee.exe, select your existing VISE folder
+and choose Build pictures. You can skip installation. Keep your cache.
+The renderer retries in software and can switch between Edge and Chrome.
+It reuses verified indexes. Previously rendered pictures may rebuild.
+
 1. Close the game and launcher. Back up your saves. Check that VISE is already
    installed. Extract this whole ZIP to its own folder.
 2. Run Install Modmee.exe. It is unsigned, works offline and requires no
