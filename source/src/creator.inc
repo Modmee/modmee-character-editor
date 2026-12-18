@@ -12643,7 +12643,7 @@ int wd_depth(int kind){
 }
 bool wd_one_piece_base(int kind){return kind==8 || kind==9 || kind==29;}
 bool wd_one_piece_pair(int base,int other){
-    return wd_one_piece_base(base) && ((other>=0 && other<=7) || (other>=10 && other<=14));
+    return wd_one_piece_base(base) && ((other>=0 && other<=7) || (other>=10 && other<=12) || other==14);
 }
 // A native outfit is not necessarily part of the saved selections. Preserve
 // single, identifiable garments from the pre-click outfit in both directions.
