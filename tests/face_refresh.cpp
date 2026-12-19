@@ -170,7 +170,7 @@ int main(int argc,char** argv){
     assert(argc==2);
     std::ifstream file(argv[1]);
     for(std::string k,s;file>>k>>s;)layouts[k]=s;
-    for(auto name:{"update077","updateWithR15","updateWithRbx","update","updatePieces"}){
+    for(auto name:{"update081","update077","updateWithR15","updateWithRbx","update","updatePieces"}){
         for(bool relay:{false,true}){
             setup(name,relay);
             for(uint32_t who:{0xd058819fu,0x072b3ff4u}){
