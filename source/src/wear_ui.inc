@@ -924,8 +924,13 @@ bool iu_press(const CcRow&,int);
 // garment_studio.inc (Custom clothing): its rows (true: it fills the page), presses and sliders
 namespace gf {
 constexpr int Open=18320,Filter=18321,Page=18322,Select=18323,Paste=18324,Refresh=18325,Back=18326,Toggle=18327,Try=18328,Close=18329;
+constexpr int Cat=18330,ApplyPrompt=18331,PromptToggle=18332,PromptBack=18333;
+constexpr int SaveOutfit=18334,Star=18335;
 bool rows(CcView&);
 bool press(const CcRow&,int);
+bool toggle_star(const CcRow&);
+bool applies(int act);
+std::string undo_label(int act,int arg);
 void close();
 }
 bool gs_rows(CcView&,int);
@@ -1318,13 +1323,17 @@ bool wd_split_one_piece(WearSet& w, int k, Item pick)
 }
 // Resolve explicit choices while the most recent pick is known.
 // Keep empty rows so the look cannot add displaced pieces back.
-bool wd_replace_conflicts(WearSet& w, int k, Item pick)
+// keep_underwear: bra (6) and underwear (13) are never cleared by a copy,
+// and a copied bra/underwear never clears other copied pieces.
+bool wd_replace_conflicts(WearSet& w, int k, Item pick, bool keep_underwear = false)
 {
     if (g_pe.on || wd_additive(k) || !wd_garment(k)) return false;
+    if (keep_underwear && wd_keep_on_clean(k)) return false;
     const auto places = wd_places(pick.h);
     bool changed = wd_split_one_piece(w,k,pick);
     for (auto& [other, row] : w.kinds) {
         if (other == k || row.empty() || !wd_garment(other)) continue;
+        if (keep_underwear && wd_keep_on_clean(other)) continue;
         // In Classic a newly chosen shirt owns the actual native slot.
         // A shared secondary kit slot still need not replace a top.
         if (wd_layers(k,other) && (g_stack_clothes || !wd_slot(pick.h) ||

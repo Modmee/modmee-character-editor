@@ -22,11 +22,11 @@ Open **F5 → Clothes**. Browse community outfits, pick just the pieces you like
 | [GTAFits](https://gtafits.com/) | [Garment Studio](GARMENT-STUDIO.md) |
 | --- | --- |
 | ![F5 title search for blue across the Latest feed](assets/fits-search.png) | ![Custom clothing fit controls and a synthetic striped shirt](assets/studio-fit.png) |
-| **GTAFits** → Latest, Jason or Lucia. Type `blue` to find titles like *Boardwalk Blues* across every page of that feed. Open a result, resolve conflicts and choose **Try on selected**. | **Custom clothing** → Import a garment file. Choose the meshes, fit the garment, adjust its shape and recolour up to eight regions. Save it in the selected lead’s library. |
+| **GTAFits** → Latest, Jason or Lucia. Type `blue` to find titles like *Boardwalk Blues* across every page of that feed. Open a result, resolve conflicts and choose **Try on selected**: outfits can include clothes, accessories, hair, makeup, nails and tattoos, with a Yes/No prompt and direct category copy buttons on the review page. | **Custom clothing** → Import a garment file. Choose the meshes, fit the garment, adjust its shape and recolour up to eight regions. Save it in the selected lead’s library. |
 
 *Offline F5 panel captures with synthetic examples. Actual listings change. Live fit, colours and clipping still need in-game verification.*
 
-**Search stays local.** It matches partial titles, ignoring ASCII case, including handles written into titles. Only the loaded public feed is searched. **Paste outfit link** opens a specific public GTAFits outfit. Back to outfits keeps the query and page. Use **Undo** before closing F5 to revert a try-on. [Review and try-on guide](EDITOR-GUIDE.md#gtafits) · [See a conflict selection in the offline panel](assets/fits-review.png)
+**Search stays local.** It matches partial titles, ignoring ASCII case, including handles written into titles. Only the loaded public feed is searched. **Paste outfit link** opens a specific public GTAFits outfit. Back to outfits keeps the query and page. **Star** an outfit from its card badge, Insert, or the Review page to add it to the local **Starred** Show section; stars are saved in `plugins\modmee_gtafits_stars.txt`. **Save as Modmee outfit** on Review stores the selected clothes and accessories in `modmee_saved` without changing what you wear. **Copy replaces previous pieces in the selected categories; bra, underwear and lower-body garments are kept unless the outfit supplies replacements.** Use **Undo** before closing F5 to revert a try-on. [Review and try-on guide](EDITOR-GUIDE.md#gtafits) · [See a conflict selection in the offline panel](assets/fits-review.png)
 
 **Bringing your own clothes?** Start with a self-contained GLB. Fit, preview and save locally. Wear needs Layered fit, free roam, a spare slot and matching files from your own game. FBX imports need local Blender. [Game file setup and format limits](GARMENT-STUDIO.md)
 
@@ -731,7 +731,7 @@ are at the bottom right.
 | **6 Tattoos** | Tattoos (they stack). |
 | **7 Clothes** | Tops, shirts, hoodies, jackets, dresses, trousers, shorts, skirts, swimwear, shoes, socks, gloves, bags and more. |
 | **8 Jewellery and accessories** | Necklaces, watches, bracelets, rings, piercings, grills, hats, helmets, masks, glasses and headphones. |
-| **9 Outfits** | **Save to GTA wardrobe** checks for a free slot and asks for confirmation. Manage those outfits at the in-game wardrobe. Under **Modmee presets**, use <kbd>Enter</kbd> to wear a saved outfit or <kbd>Del</kbd> to move the preset file to `modmee_saved\removed` after confirmation. Presets are stored as `modmee_saved\outfit_1.txt` and so on. |
+| **9 Outfits** | **Save to GTA wardrobe** checks for a free slot and asks for confirmation. Manage those outfits at the in-game wardrobe. Under **Modmee presets**, use <kbd>Enter</kbd> to wear a saved outfit or <kbd>Del</kbd> to move the preset file to `modmee_saved\removed` after confirmation. Presets are stored as `modmee_saved\outfit_1.txt` and so on. Loading a preset replaces the kinds it supplies; bra, underwear and lower-body garments (kinds 6, 13 and 7-16) are kept when the preset has no piece in that kind, so a top-only preset cannot leave the character bottomless. |
 | **10 Fit, naked and motion** | Walking style, anatomy, bounce, clothes fit and build. |
 | **11 Saved characters** | Save what is on now as a character (person, body and face together), put a saved one back on, or remove it (it asks twice and moves the file into `modmee_saved\removed`). Lucia and Jason each have their own list. |
 | **More sliders** | Body controls the game has no public name for yet. Their names are guessed from the bones they moved when the list was measured, so expect some wrong ones. |
@@ -1033,6 +1033,7 @@ always agree.
 | `pad` | 1 (the default): the editor works with a controller (see [With a controller](#with-a-controller)). 0 switches that off. |
 | `pad_open` | The buttons that open and close the editor: hold the first ones, then press the last (default `RB+RIGHT`, for example `LB+RIGHT`; names: A B X Y LB RB L3 R3 UP DOWN LEFT RIGHT START VIEW; `off`: none). |
 | `editor_key` | The key that opens and closes the editor (default `F5`; new in 0.26.3): `F1` to `F24` except `F4`, `INSERT`, `HOME`, `END`, `PAUSE`, `SCROLLLOCK` or a virtual-key code such as `0x7A`. Letters, digits and the keys the editor uses itself are not taken (F5 stays, and the log says so). |
+| `ui_scale` | F5 editor menu scale (default `1.0`; clamped to 0.3–2.0). Use `0.6`–`0.75` on 4K displays where the menu looks too large. |
 | `language` | The editor's menu language: `en` for the built-in English text, or the code of a pack next to the plugin (`plugins/modmee_language.<code>.tsv`, so `zh-CN` for the bundled `modmee_language.zh-CN.tsv`). `file` is the older single `plugins/modmee_language.tsv`, which the editor picks on its own while this line is missing. **Settings > Language** in the editor writes it. |
 | `add`, `remove`, `keep`, `skip` | Lists for single items (hex ids as the log shows them). |
 

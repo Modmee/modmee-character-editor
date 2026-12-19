@@ -1991,7 +1991,8 @@ DWORD WINAPI cc_ui_thread(void*)
         POINT o{0, 0};
         GetClientRect(game, &cr);
         ClientToScreen(game, &o);
-        g_ccw.s = std::clamp(cr.bottom / 1080.f, 0.75f, 2.5f);
+        const float ui_scale = std::isfinite(g_cfg.ui_scale) ? std::clamp(g_cfg.ui_scale, 0.3f, 2.0f) : 1.0f;
+        g_ccw.s = std::clamp(cr.bottom / 1080.f, 0.75f, 2.5f) * ui_scale;
         const int W = cr.right, H = cr.bottom;  // the whole game window: a screen of its own
         const int x = o.x, y = o.y;
         if (W < 900 || H < 500) {
@@ -9435,12 +9436,12 @@ std::vector<uint16_t> su_rand_pool(int k)
     return out;
 }
 // kind k of the set becomes v (empty: taken off), as a pick on the page makes it
-void su_put(WearSet& w, int k, std::vector<Item> v)
+void su_put(WearSet& w, int k, std::vector<Item> v, bool keep_underwear = false)
 {
     if (k < 0 || k >= WD_N || (v.empty() && !wd_can_none(k)))
         return;
     if (!v.empty() && wd_garment(k))
-        wd_replace_conflicts(w,k,v.front());
+        wd_replace_conflicts(w,k,v.front(),keep_underwear);
     if (!w.has(k))
         wd_note_was(w, k);
     if (!g_pe.on)
@@ -10045,9 +10046,16 @@ void su_outfit_load(int n)
     for (int pg : SU_OUTFIT_PAGES)
         for (int k : WD_PAGES[pg].kinds) {
             const auto it = o.kinds.find(k);
-            if (it != o.kinds.end())
-                su_put(w, k, it->second);
-            else
+            // Bra (6), underwear (13) and the lower-body garments (7-16) are
+            // never stripped by a saved outfit: apply real pieces, ignore empty
+            // rows and keep the current pick/absence. A lower-body piece the
+            // outfit supplies still replaces the current one (su_put handles
+            // conflicts); loading a top-only preset must not leave the
+            // character bottomless.
+            const bool keep = wd_keep_on_clean(k) || wd_keep_lower_on_clean(k);
+            if (it != o.kinds.end() && !(keep && it->second.empty()))
+                su_put(w, k, it->second, true);
+            else if (!keep)
                 w.kinds.erase(k);  // not in the outfit: the character's own again
         }
     wd_changed("Loaded outfit " + std::to_string(n) + " (clothes and accessories only): " + label + ".");
@@ -10146,7 +10154,7 @@ void su_pp_put(int i)
     for (auto& [k, v] : picks) {
         for (const auto& it : v)
             snprintf(b, sizeof b, "%08x ", it.h), put += b;
-        su_put(w, k, std::move(v));
+        su_put(w, k, std::move(v), true);
     }
     wd_changed(o.who + "'s outfit is on: " + words + ". The rest stays as it was worn (None on the Clothes page takes a piece off); Undo goes back.");
     logf("creator: people's outfit - %s: %d pieces of theirs picked once as wardrobe picks (%s), body %d", o.who.c_str(), n, put.c_str(), sex);
@@ -10315,8 +10323,8 @@ void lc_put(uint64_t model, const std::string& name, const std::vector<Item>* ou
         for (int k : WD_PAGES[pg].kinds) {
             const auto it = picks.find(k);
             if (it != picks.end())
-                su_put(w, k, it->second);
-            else if ((v2 ? !held.count(k) : (!outfit && pg == 3 && !blind && !held.count(k))) && wd_can_none(k) &&
+                su_put(w, k, it->second, true);
+            else if (!wd_keep_on_clean(k) && !wd_keep_lower_on_clean(k) && (v2 ? !held.count(k) : (!outfit && pg == 3 && !blind && !held.count(k))) && wd_can_none(k) &&
                      (w.has(k) ? !w.kinds.at(k).empty() : !wd_worn_in(g_wd_seen, k).empty())) {
                 // a kind of clothes they do not wear: off (the wardrobe's "None"). dress_v2=1: also for Copy clothes and on
                 // the jewellery page - the copy is what they wear, not their pieces laid over yours.
@@ -12939,7 +12947,7 @@ void wd_offer_outer(int kind){
 void cc_press(const CcRow& r, int chip)
 {
 #ifdef MODMEE_LOCAL_GARMENTS
-    const bool fitsTry=r.act==gf::Try;
+    const bool fitsTry=gf::applies(r.act);
 #else
     const bool fitsTry=false;
 #endif
@@ -13021,7 +13029,7 @@ void cc_press(const CcRow& r, int chip)
             g_cc_undo.erase(g_cc_undo.begin());
         g_cc_redo.clear();
         g_cc_undo_key = 0;
-        if(fitsTry)g_cc_undo.back().what="GTAFits outfit";
+        if(fitsTry)g_cc_undo.back().what=gf::undo_label(r.act,r.arg);
         if (cmw)
             g_cc_undo.back().what = cpy_undo_what;  // copy modes: "Alicia's clothes" (the Undo / Redo note names it)
     }
@@ -14422,7 +14430,8 @@ void cc_tick()
                 cc_reset_all();
             logf("ui1: top bar RESET (%s)", g_pe.on ? "the person" : main ? "back to the original defaults" : "everything to the base look");
         } else if (e.type == editor_input::Favorite) {
-            wd_toggle_favorite(now.rows[e.a]);
+            if(row_ok(e.a) && g_cc.page==P_WD-3 && g_cc.open && gf::toggle_star(now.rows[e.a])) { cc_publish(); return; }
+            if(row_ok(e.a)) wd_toggle_favorite(now.rows[e.a]);
         } else if (e.type==editor_input::ExpandStyles) {
             if(row_ok(e.a) && cc_is_wd(g_cc.page) && su_is_card(now.rows[e.a])) {
                 g_grid_style=2;
@@ -14525,6 +14534,7 @@ void cc_tick()
         return;
     }
     if (front && !g_ccm.st && !g_cc.cmp && star && row_ok(g_cc.sel) && now.rows[g_cc.sel].favorite_key) {
+        if(g_cc.page==P_WD-3 && g_cc.open && gf::toggle_star(now.rows[g_cc.sel])) { cc_publish(); return; }
         wd_toggle_favorite(now.rows[g_cc.sel]);
         cc_publish();
         return;
