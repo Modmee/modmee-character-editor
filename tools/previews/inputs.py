@@ -16,6 +16,26 @@ VERSION='1.0.2.1'
 ZIP_SHA='36a96062dab211be48014c49b712222072d278d3fbecabab1d8099e87ab1b74e'
 SLOTS=set('top full bottom feet hat helmet mask glasses ears neck watch bracelet ring gloves bag outer hair beard other'.split())
 SCRIPTS='install_cards.py previews.py inputs.py generate.py bundle.py export.py wardrobe.py npc.py npc_style.py decals.py tints.py serve.mjs browser_lifecycle.mjs render.mjs'.split()
+# Discovery, the command line and installation do not change picture pixels.
+# Bump RENDER_SCHEMA if a change outside RENDER_SCRIPTS changes rendered output.
+RENDER_SCHEMA='render-v1'
+RENDER_SCRIPTS=[p for p in SCRIPTS if p not in ('install_cards.py','previews.py','inputs.py')]
+# The 0.42.0–0.42.4 releases used the complete script list for card keys.
+# Only these two files changed in the preview tools across those releases.
+# Keep both LF release files and CRLF checkouts discoverable during migration.
+LEGACY_SCRIPT_HASHES=(
+    ('lf','af570fdd6df698d5da1203a2ccbc2e2df3ad9e6d0a3e90936426cde81587a268','9920faf7705019b5a81f33cd6ccaf30a9d760e1312e75b20cd5aba0da14e11c7'),
+    ('lf','af570fdd6df698d5da1203a2ccbc2e2df3ad9e6d0a3e90936426cde81587a268','9631a32ddc1f2f950e01f036df26b4bc1638ef06ad2f6d0282d8bccf3716bd52'),
+    ('crlf','a228e144c2522094ec9cb1c41ed7a298bc886c0f9d05efff6cb6217de3da6ac4','fc3a8ad93f5a6d61459cc8240fabb42b0f46537286f659a0a3a1dcf19fc585e2'),
+    ('crlf','a228e144c2522094ec9cb1c41ed7a298bc886c0f9d05efff6cb6217de3da6ac4','2cb31c1ef53a76b97a63ffc312b8e016298e5e27e44829040b901e8e66c4e0b4'),
+)
+LEGACY_GENERATE_HASHES={
+    'lf':'c7e5e9f628bd2abd025bd1053dfb9a312925c1cf3d9649a28e937677beb0dc78',
+    'crlf':'3219eba450becb9e8d106f533678a9d47e387a4e34024fc8c6160026f71ae4d2',
+}
+# The cache adapter in generate.py was reviewed against the 0.42 renderer.
+# Recheck compatibility before updating this hash after changing that file.
+COMPAT_GENERATE_HASH='1ee2a702aac7aa92c5a6442e84409b374d983f5b7f1c056d494b621c9d29337e'
 
 
 def local(path):
@@ -44,6 +64,25 @@ def safe_path(path):
         if (getattr(st,'st_file_attributes',0)&stat.FILE_ATTRIBUTE_REPARSE_POINT or
             stat.S_ISLNK(st.st_mode) or (stat.S_ISREG(st.st_mode) and st.st_nlink>1)):
             raise ValueError('Linked output path: '+str(path))
+
+
+def safe_bundle(folder):
+    # Validate the pointer and every file in its selected generation before
+    # following it. Legacy bundles may live outside the current writable cache.
+    safe_path(folder)
+    pointer = folder/'current'
+    safe_path(pointer)
+    if not pointer.exists():
+        return
+    token = pointer.read_text('ascii')
+    if not re.fullmatch('[a-f0-9]{64}', token):
+        return
+    root = folder/token
+    safe_path(root)
+    if root.exists():
+        for parent, dirs, files in os.walk(root, onerror=raise_error):
+            for name in dirs+files:
+                safe_path(Path(parent, name))
 
 
 def writable_cache(dest,meta,cache):
@@ -118,11 +157,37 @@ def game_key(a):
     return digest(encode([str(a.game),VERSION,ZIP_SHA,a.strict,records]))
 
 
-def tool_key(a,include_catalog=True):
+def script_hash(path,ending='lf'):
+    data=path.read_bytes().replace(b'\r\n',b'\n')
+    if ending=='crlf':data=data.replace(b'\n',b'\r\n')
+    return digest(data)
+
+
+def tool_hashes(a):
+    return [(p.name,filehash(p)) for p in (a.three,a.node,*a.browsers)]
+
+
+def tool_key(a,include_catalog=True,tools=None):
     import PIL
-    paths=[HERE/p for p in SCRIPTS]+[a.three,a.node,*a.browsers]
-    if include_catalog:paths.extend(a.catalog)
-    return digest(encode([PIL.__version__,sys.version,[(p.name,filehash(p)) for p in paths]]))
+    scripts=[(p,script_hash(HERE/p)) for p in RENDER_SCRIPTS]
+    if tools is None:tools=tool_hashes(a)
+    catalog=[(p.name,script_hash(p)) for p in a.catalog] if include_catalog else []
+    return digest(encode([RENDER_SCHEMA,PIL.__version__,sys.version,scripts,tools,catalog]))
+
+
+def legacy_tool_keys(a,include_catalog=True,tools=None):
+    """Recreate the old key only when the other renderer files still match."""
+    import PIL
+    if script_hash(HERE/'generate.py')!=COMPAT_GENERATE_HASH:return []
+    if tools is None:tools=tool_hashes(a)
+    keys=[]
+    for ending,old_inputs,old_install in LEGACY_SCRIPT_HASHES:
+        overrides={'inputs.py':old_inputs,'install_cards.py':old_install,
+                   'generate.py':LEGACY_GENERATE_HASHES[ending]}
+        scripts=[(p,overrides[p] if p in overrides else script_hash(HERE/p,ending)) for p in SCRIPTS]
+        catalog=[(p.name,script_hash(p,ending)) for p in a.catalog] if include_catalog else []
+        keys.append(digest(encode([PIL.__version__,sys.version,scripts+tools+catalog])))
+    return keys
 
 
 def setup(a):

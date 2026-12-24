@@ -10,6 +10,13 @@ The installer processes watches, necklaces, earrings, bracelets and rings before
 
 **Pause** stops the worker. Run **Build pictures** again to reuse verified checkpoints. A game or runner detected by executable name also stops the worker. A renamed executable may go undetected. Keep the launcher closed. A partial run may leave scratch files under `%LOCALAPPDATA%\Modmee\LocalCards`. The cache includes private game-derived data. Do not share that folder or a generated picture pack.
 
+Updates to the installer and discovery scripts can reuse rendered cards. A
+compatible 0.42 release cache is checked before rendering; each reused card must
+pass its checksum and image validation. Changes to the renderer, tools, game
+data or a card's inputs can still require a rebuild. The first build still
+renders missing cards. See [the cache notes](../../docs/picture-cache.md) for the cache identity
+and migration rules.
+
 On success, the tool publishes a checked pack to `plugins\modmee_thumbs\stock.msc` beside the installed editor. A previous pack is preserved as `stock-<sha256>.bak`. The installer’s plugin Undo leaves user-generated files alone. To restore an older pack, close the game, preserve the current file and copy the selected backup to `stock.msc`. Start the game and open F5. **Settings → Pictures → Local item pictures** controls display. The default `stock_cards=2` uses stock cards first. Use 1 for older body pictures first or 0 to ignore stock cards.
 
 ## If rendering stops

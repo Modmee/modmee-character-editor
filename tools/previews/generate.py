@@ -64,8 +64,25 @@ def metadata(root,need_npc,src,roster_id):
                 if raw[:64].decode()!=digest(raw[64:]):
                     raise ValueError('Damaged checkpoint')
                 n,files=json.loads(raw[64:])
-                if files!=snapshot() or n<1 or n>10:
+                actual=snapshot()
+                if n<1 or n>10 or any(actual.get(k)!=v for k,v in files.items()):
                     raise ValueError('Index changed')
+                extra=sorted(actual.keys()-files.keys())
+                if any(not k.startswith('work/') for k in extra):
+                    raise ValueError('Index changed')
+                if extra:
+                    # Interrupted SixNG jobs can leave new work files after a
+                    # checkpoint. Preserve them outside the verified index.
+                    current=Path.cwd()
+                    backup=current.with_name('unused-work-'+uuid.uuid4().hex)
+                    for name in extra:
+                        inputs.safe_path(current/name)
+                        inputs.safe_path(backup/name)
+                    for name in extra:
+                        target=backup/name
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        (current/name).rename(target)
+                    print('Preserved',len(extra),'uncheckpointed work files')
             except (ValueError,OSError,TypeError):
                 n=0
         if not n:
@@ -197,6 +214,9 @@ def render(a,scope,rows,base):
 
 def valid_card(path,fmt):
     try:
+        if not path.is_file():return False
+        inputs.safe_path(path)
+        inputs.safe_path(path.with_suffix('.sha'))
         data=path.read_bytes()
         if path.with_suffix('.sha').read_text('ascii')!=digest(data):
             return False
@@ -219,13 +239,15 @@ def store_card(path,data,fmt):
     atomic(path.with_suffix('.sha'),digest(data).encode())
 
 
-def fill(a,scope,rows,base,cache,paths,scratch,ready):
+def fill(a,scope,rows,base,cache,paths,scratch,ready,fallback=()):
     base_id=digest(encode(base))
     todo={}
     for k,r in sorted(rows.items(),key=lambda x:(x[1]['asset'],x[0])):
         token=digest(encode([scope,base_id,r]))
-        p=cache/token[:2]/(token+'.'+a.format)
-        if valid_card(p,a.format):paths[k]=p
+        name=Path(token[:2])/(token+'.'+a.format)
+        p=cache/name
+        hit=next((root/name for root in (cache,*fallback) if valid_card(root/name,a.format)),None)
+        if hit:paths[k]=hit
         else:todo[k]=(r,p)
     print(scope,'cached',len(rows)-len(todo),'of',len(rows),'to build',len(todo))
     ready()
@@ -263,24 +285,47 @@ def run(a,start):
     inputs.setup(a)
     print('Checking local game files',inputs.VERSION,'and renderer')
     game=inputs.game_key(a)
-    tool=inputs.tool_key(a)
-    identity=digest(encode([game,tool,a.format,a.body,a.slots,a.story,a.npc,a.all]))
+    # Hash large browser and Node binaries once for this initial snapshot.
+    # check() takes a fresh snapshot before publishing.
+    tools=inputs.tool_hashes(a)
+    tool=inputs.tool_key(a,tools=tools)
+    def bundle_id(key):
+        return digest(encode([game,key,a.format,a.body,a.slots,a.story,a.npc,a.all]))
+    identity=bundle_id(tool)
     dest=a.out/'packs'/identity[:20]
     meta=a.out/'index'/game[:20]
-    # Catalogue edits can reuse unaffected cards. Each record includes all rendering inputs.
     catalog=a.catalog
-    engine=inputs.tool_key(a,include_catalog=False)
-    cache=a.out/'cards'/digest(encode([game,engine,a.format]))[:20]
     def check():
         if inputs.game_key(a)!=game or inputs.tool_key(a)!=tool or filehash(a.six_zip)!=inputs.ZIP_SHA:
             raise ValueError('Inputs changed during generation. Run again.')
     with inputs.exclusive(a.out):
-        inputs.safe_path(dest)
+        inputs.safe_bundle(dest)
         hit=bundle.current(dest,identity)
         if hit:
             report('Verified cache hit',hit,start)
             return hit
+        old_tools=inputs.legacy_tool_keys(a,tools=tools) if (a.out/'packs').is_dir() else []
+        for key in dict.fromkeys(old_tools):
+            old_id=bundle_id(key)
+            old_dest=a.out/'packs'/old_id[:20]
+            try:
+                inputs.safe_bundle(old_dest)
+            except (OSError, ValueError, UnicodeError):
+                continue  # Never reuse a linked or unreadable legacy bundle.
+            hit=bundle.current(old_dest,old_id)
+            if hit:
+                report('Verified cache hit',hit,start)
+                return hit
+        # Catalogue edits can reuse unaffected cards. Each record includes all rendering inputs.
+        engine=inputs.tool_key(a,include_catalog=False,tools=tools)
+        cache=a.out/'cards'/digest(encode([game,engine,a.format]))[:20]
+        old_engines=inputs.legacy_tool_keys(a,False,tools=tools) if (a.out/'cards').is_dir() else []
+        fallback=list(dict.fromkeys(a.out/'cards'/digest(encode([game,key,a.format]))[:20] for key in old_engines))
+        fallback=[p for p in fallback if p!=cache and p.is_dir()]
         inputs.writable_cache(dest,meta,cache)
+        for old in fallback:
+            inputs.safe_path(old)
+            for child in old.iterdir():inputs.safe_path(child)
         space(a.out,40 if (a.all or a.npc) else 20)
         with tempfile.TemporaryDirectory(dir=a.out,prefix='job-',ignore_cleanup_errors=True) as folder:
             scratch=Path(folder)
@@ -320,10 +365,11 @@ def run(a,start):
                     missing.discard(k)
                     chosen[k]=row
                 if chosen:
-                    fill(a,scope,chosen,base,cache,paths,scratch,ready)
+                    fill(a,scope,chosen,base,cache,paths,scratch,ready,fallback)
                     all_rows.update(chosen)
             def finish(label,where):
                 print('Validating',label,len(all_rows),'cards')
+                inputs.safe_bundle(where)
                 result=bundle.current(where,identity)
                 if not result:
                     result=bundle.publish(where,identity,a.format,all_rows,paths,missing,check)
