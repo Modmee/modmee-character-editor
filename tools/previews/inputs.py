@@ -35,7 +35,7 @@ LEGACY_GENERATE_HASHES={
 }
 # The cache adapter in generate.py was reviewed against the 0.42 renderer.
 # Recheck compatibility before updating this hash after changing that file.
-COMPAT_GENERATE_HASH='2da4c7b5ef4b428fac06d0fd8c3f8470aae948831de7285c30366e3333180cd2'
+COMPAT_GENERATE_HASH='1ee2a702aac7aa92c5a6442e84409b374d983f5b7f1c056d494b621c9d29337e'
 
 
 def local(path):

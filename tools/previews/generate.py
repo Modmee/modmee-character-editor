@@ -64,8 +64,25 @@ def metadata(root,need_npc,src,roster_id):
                 if raw[:64].decode()!=digest(raw[64:]):
                     raise ValueError('Damaged checkpoint')
                 n,files=json.loads(raw[64:])
-                if files!=snapshot() or n<1 or n>10:
+                actual=snapshot()
+                if n<1 or n>10 or any(actual.get(k)!=v for k,v in files.items()):
                     raise ValueError('Index changed')
+                extra=sorted(actual.keys()-files.keys())
+                if any(not k.startswith('work/') for k in extra):
+                    raise ValueError('Index changed')
+                if extra:
+                    # Interrupted SixNG jobs can leave new work files after a
+                    # checkpoint. Preserve them outside the verified index.
+                    current=Path.cwd()
+                    backup=current.with_name('unused-work-'+uuid.uuid4().hex)
+                    for name in extra:
+                        inputs.safe_path(current/name)
+                        inputs.safe_path(backup/name)
+                    for name in extra:
+                        target=backup/name
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        (current/name).rename(target)
+                    print('Preserved',len(extra),'uncheckpointed work files')
             except (ValueError,OSError,TypeError):
                 n=0
         if not n:
