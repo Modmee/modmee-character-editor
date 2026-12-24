@@ -817,6 +817,10 @@ struct GameLayers {
     }
 };
 GameLayers g_game_layers;
+bool game_outfit_edited(uint32_t who, uintptr_t actor, uint32_t load)
+{
+    return g_game_layers.same(who, actor, load) && g_game_layers.edited;
+}
 bool g_game_cut = false, g_cancel_old_layers = false;
 bool gt_preview_piece(const Item& i);
 bool game_layers(uint32_t who)
@@ -1189,6 +1193,36 @@ std::vector<Item> gt_compose(uint32_t who, const std::vector<Item>& game)
     return out;
 #endif
 }
+// Apply only explicitly selected garment kinds to a matching story body.
+// The rest of the outfit, including the head and body, follows the normal path.
+bool force_clothing_active(uint32_t who)
+{
+    if (!g_cfg.force_clothing || !g_cfg.dress_gate ||
+        (who != PERSCHAR_LUCIA && who != PERSCHAR_JASON)) return false;
+    const auto actor = real_player_ptr();
+    if (!modmee::ForceClothing::owner(g_cfg.force_clothing, g_cfg.dress_gate, who, g_who_played,
+        g_cc_who, gt_who_of(actor), story_model(who, actor),
+        !g_wear_cross && !g_bs_on && !g_pe.on && !un_manual_on() &&
+        wd_main_sex(who) == (who == PERSCHAR_JASON ? 2 : 1)))
+        return false;
+    return std::any_of(g_wear.kinds.begin(), g_wear.kinds.end(), [](const auto& row) {
+        return modmee::ForceClothing::pick(wd_garment(row.first), true);
+    });
+}
+std::vector<Item> force_clothing_overlay(uint32_t who, std::vector<Item> out)
+{
+    if (!force_clothing_active(who)) return out;
+    WearSet picks;
+    for (const auto& [k, row] : g_wear.kinds) {
+        if (!modmee::ForceClothing::pick(wd_garment(k), g_wear.has(k))) continue;
+        picks.kinds[k] = row;  // An empty row is an explicit removal.
+        if (g_wear.was.count(k)) picks.was[k] = g_wear.was.at(k);
+    }
+    if (picks.kinds.empty()) return out;
+    auto merged = wd_merge(out, picks, false, hairwear::played(who));
+    if (g_dv2_admit) merged = g_dv2_admit(who, std::move(merged), out);
+    return merged.size() <= GT_MAX && story_ok(who, merged) ? merged : out;
+}
 // The deferred repair needs two stable reads, so letting a hollow outfit through first
 // exposes it for at least 0.65 + 0.55 seconds. Rebuild only a positively identified
 // stripped story outfit, before the game renders it. No native calls or visibility writes.
@@ -1197,7 +1231,7 @@ std::vector<Item> gt_want(uint32_t who, const std::vector<Item>& game)
     if (story_body::inspect(game).mixed(who)) return {};
     // hollow_fix (c): also a hollow story/mission outfit whose stock remnants were replaced (#54 stripped=0)
     if (!story_body::bodyless(who, game, story_look(who))) {
-        auto out=gt_compose(who, game);
+        auto out=force_clothing_overlay(who, gt_compose(who, game));
         if ((who==PERSCHAR_LUCIA || who==PERSCHAR_JASON) && who==g_who_played && who==g_cc_who && !g_game_cut &&
             !g_load_now && !g_subj.on && !g_cc.open && !g_pe.on && !g_bs_on && !g_wear_cross &&
             !full_pending(who) && !shower_active(who) && !g_gt_test && g_cfg.custom_looks &&
@@ -1637,7 +1671,7 @@ bool activity_answer(GtRegs* r, uint32_t who, uint64_t token, bool copy, const s
     if (from.mixed(who)) return false;
     if (!again && (!from.h.h || from.h == to.h)) return false;
     if (!again && from.h.h != (who==PERSCHAR_JASON ? 0x1ffa54dcu : 0x144e6ee3u)) return false;
-    if ((activity_layers(incoming) & ~activity_layers(a.outfit)) != 0) return false;
+    if (!force_clothing_active(who) && (activity_layers(incoming) & ~activity_layers(a.outfit)) != 0) return false;
     // The sleep slot can stay active while browsing. The cached bed clothes
     // are only valid on a copy requesting those exact pieces and variants.
     if (copy && ShowerOutfit::combine(a.outfit,incoming,gt_preview_piece) != a.outfit) return false;
@@ -3125,6 +3159,7 @@ void activity_tick(uint32_t who, uintptr_t actor, uint32_t id)
                 return;
             }
         if (id != ShowerOutfit::key && !std::any_of(native.begin(),native.end(),clothing)) return;
+        want = force_clothing_overlay(who, std::move(want));
         plan.outfit = std::move(want);
         logf("wardrobe: activity slot %08x has %zu items, selected body with game clothing %zu",id,native.size(),plan.outfit.size());
     }

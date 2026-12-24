@@ -4094,6 +4094,8 @@ struct WdExact {
     int puts = 0;        // our writes of it
     bool again = false;  // the match line was not equal: once more
     modmee::wardrobe::LayerRepair repair;
+    modmee::StableReadback stable;
+    uint32_t verify_dresses = 0;
     double verify_at = 0;
     bool current(uint32_t player) const {
         return who && who == player && gen == g_wd_gen && load == g_load_over_gen &&
@@ -4189,8 +4191,62 @@ struct WdReadback {
 };
 WdReadback g_wd_readback;
 namespace garment { void tick(bool preserve); bool pending(); }
+bool game_outfit_edited(uint32_t who, uintptr_t actor, uint32_t load); // dressgate.inc
 void wd_keep_tick()
 {
+    // Jason's look machine owns his head and body. Verify the ordinary
+    // clothing request without replaying a copy of his entire appearance.
+    struct CloseCheck {
+        modmee::CloseReceipt receipt;
+        modmee::StableReadback stable;
+        modmee::wardrobe::LayerRepair repair;
+        std::vector<Item> items;
+        uint32_t dresses = 0;
+        bool active = false;
+    };
+    static CloseCheck close;
+    const uint64_t look = g_who_played == PERSCHAR_JASON && g_ol.st != OlState::Off && g_ol.who == g_who_played ? g_ol.model
+                          : g_who_played == PERSCHAR_LUCIA && g_cfg.enabled ? g_cfg.src_model + 1 : 0;
+    const modmee::CloseOwner owner{real_player_ptr(), g_who_played, g_load_over_gen, g_wd_gen,
+                                  g_outfit_epoch.load(), look, g_wd_keep_kick};
+    if (close.active) {
+        const bool allowed = !g_cc.open && !g_subj.on && !g_game_cut && !g_load_now && !g_load_screen &&
+            !g_bs_on && !g_pe.on && who_fresh() && !shower_active(g_who_played) &&
+            !g_wd_yield.holds(owner.actor, owner.who, owner.load) &&
+            (!g_gt_on || (close.dresses == g_story_dresses.load() &&
+                          gt_only_ours(owner.who, close.items, close.receipt.at)));
+        const auto action = close.receipt.step(owner, allowed, g_now);
+        if (action == modmee::CloseReceipt::Wait) return;
+        if (action == modmee::CloseReceipt::Inspect) {
+            const auto me = player_ped();
+            bool complete = false;
+            const auto live = me.valid() ? capture(me, &complete) : std::vector<Item>{};
+            if (!complete || live.empty()) return;
+            const bool missing_clothes = std::any_of(close.items.begin(), close.items.end(), [&](Item i) {
+                return wd_garment(wd_kind_of(i.h)) && std::find(live.begin(), live.end(), i) == live.end();
+            });
+            const bool only_clothes_missing = std::all_of(close.items.begin(), close.items.end(), [&](Item i) {
+                return std::find(live.begin(), live.end(), i) != live.end() || wd_garment(wd_kind_of(i.h));
+            });
+            // The existing repair only accepts an exact subset of the request
+            // and a matching clothing place. It stops if a layer displaces
+            // another or the game changes the outfit.
+            if (g_gt_on && missing_clothes && only_clothes_missing &&
+                wd_repair_layers(close.repair, me, owner.actor, close.items, live)) {
+                close.stable.observe(false, g_now);
+                return;
+            }
+            const bool equal = wd_exact_same(live, close.items);
+            if (!close.stable.observe(equal, g_now)) return;
+            logf("wardrobe: close readback for %s equal=%d individual=%zu", wd_who().c_str(),
+                 equal, close.repair.sent.size());
+            finish_outfit(owner.who);
+        } else if (action == modmee::CloseReceipt::Expired) {
+            logf("wardrobe: close readback expired for %s", wd_who().c_str());
+            finish_outfit(owner.who);
+        }
+        close = {};
+    }
     // Reopening releases the request, but a visit without edits can still
     // resume the saved set. Keep only the player read it was based on.
     static std::vector<Item> resume_before;
@@ -4259,9 +4315,6 @@ void wd_keep_tick()
         resume_before.clear();
         finish_outfit(g_who_played);
     };
-    const uint64_t look = g_who_played == PERSCHAR_JASON && g_ol.st != OlState::Off && g_ol.who == g_who_played ? g_ol.model
-                          : g_who_played == PERSCHAR_LUCIA && g_cfg.enabled                                     ? g_cfg.src_model + 1
-                                                                                                                : 0;
     // Do not carry a pending close into another editor visit.
     if (g_cc.open) {
         // A missing player read or a look still loading can delay even
@@ -4410,9 +4463,20 @@ void wd_keep_tick()
         if (r>0 && asked_exact && g_wd_exact.current(g_who_played)) {
             g_wd_exact.verify_at=g_now+0.45;
             g_wd_exact.repair={};
+            g_wd_exact.stable={};
+            g_wd_exact.verify_dresses=g_story_dresses.load();
         }
         if (r > 0) resume_before.clear();
-        if (r > 0 && !wd_exact_live(g_who_played)) finish_outfit(g_who_played);
+        const bool verify_close = r > 0 && !asked_exact && g_who_played == PERSCHAR_JASON &&
+            game_outfit_edited(owner.who, owner.actor, owner.load) &&
+            !g_bs_on && !g_pe.on && !g_game_cut;
+        if (verify_close) {
+            close = {};
+            close.receipt = {owner, g_now};
+            close.items = asked;
+            close.dresses = g_story_dresses.load();
+            close.active = true;
+        } else if (r > 0 && !wd_exact_live(g_who_played)) finish_outfit(g_who_played);
         if (r < 0 && wd_exact_live(g_who_played)) {
             const bool partial = !g_wd_exact.before.empty();
             g_wd_exact = {};
@@ -4472,12 +4536,21 @@ void wd_keep_tick()
     if (wd_exact_live(g_who_played)) {  // note 7i: the copy's list from the close, as it is
         WdExact& e = g_wd_exact;
         if(e.verify_at && g_now>=e.verify_at && !g_bs_on && !g_game_cut){
-            if(g_now-e.verify_at<2.0 && wd_repair_layers(e.repair,me,e.actor,e.items,cur)){
+            const bool same_dress = !g_gt_on || e.verify_dresses == g_story_dresses.load();
+            const bool equal = completeRead && wd_exact_same(cur,e.items);
+            if(same_dress && completeRead && !equal && g_now-e.verify_at<2.0 && g_gt_on &&
+               gt_only_ours(g_who_played,e.items,e.at) && wd_repair_layers(e.repair,me,e.actor,e.items,cur)){
+                e.stable.observe(false,g_now);
                 next=g_now+0.08;
                 return;
             }
+            if(same_dress && g_now-e.verify_at<2.0 && !e.stable.observe(equal,g_now)){
+                next=g_now+0.10;
+                return;
+            }
+            const bool confirmed = same_dress && equal && e.stable.observe(equal,g_now);
             logf("layers: player confirmed=%d individual=%zu expected=%zu actual=%zu",
-                 wd_exact_same(cur,e.items),e.repair.sent.size(),e.items.size(),cur.size());
+                 confirmed,e.repair.sent.size(),e.items.size(),cur.size());
             e.verify_at=0;
         }
         const bool due = e.puts == 0 || (e.again && e.puts == 1);

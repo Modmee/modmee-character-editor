@@ -5478,8 +5478,8 @@ void pg_scene_turn(bool scene)
 }
 std::atomic<uintptr_t> g_pg_missed{0};  // a person the gate could not answer for (the tick ran): looked at at once
 // What of a change goes on in a scene (#118): the chosen person's head, hair, skin and body, and the picks that belong to
-// the body - the kinds from 31 up, which gt_native_set() keeps on Lucia and Jason in a scene too. The clothes are the
-// scene's: a costume is never replaced. A look not told apart from its clothes yet waits for the end of the scene.
+// the body - the kinds from 31 up. Force clothing also keeps explicit garment picks in a scene.
+// A look not told apart from its clothes yet waits for the end of the scene.
 NpcEdit pg_scene_part(const NpcEdit& e)
 {
     NpcEdit x = e;
@@ -5488,7 +5488,7 @@ NpcEdit pg_scene_part(const NpcEdit& e)
         x.look_items.clear();
     for (auto* m : {&x.wear.kinds, &x.wear.was, &x.wear.base})
         for (int k = 0; k <= 30; ++k)
-            m->erase(k);
+            if (!g_cfg.force_clothing || !g_cfg.dress_gate || !wd_garment(k) || !e.wear.has(k)) m->erase(k);
     return x;
 }
 // The models with a look or a wardrobe set, for the gate's quick test inside the game's call (no lock there)
@@ -7899,6 +7899,7 @@ bool g_game_open_fit = false;
 facecopy::Face g_game_open_face;  // 12-15: a copied face (Copy -> Head) counts as a changed set at the close (it never reached the world)
 bool wd_hair_fitted();
 uint32_t g_game_open_who = 0;
+modmee::CloseVisit g_close_visit;
 uint64_t g_game_open_full = 0;
 uint32_t g_game_open_edit = 0;
 void clear_outfit_pick();
@@ -9106,9 +9107,22 @@ void cc_doll_tick()
                         g_ol_back_real = true;  // his own look: the person's look comes off him too (or his own goes on again)
                     g_ol_own_asked = false;
                 }
-                if (!relook && !gone && g_subj.who == real && g_cc_who == real && g_wd_changed_in_subj &&
-                    g_game_open_who == real && (g_outfit_pick.current(real) || g_style_pick.current(real) || g_game_open_set != g_wear.kinds || g_game_open_tattoo_off != g_wear.tattoo_off ||
-                                                g_game_open_fit != wd_hair_fitted() || g_game_open_face != g_wear.face || full_look_edited())) {
+                const auto close_actor = real_player_ptr();
+                const auto close_native = played_character();
+                const bool close_owner = g_close_visit.matches(real, g_subj.who, g_cc_who, close_native,
+                    close_actor, g_load_over_gen, close_native == real && story_model(real, close_actor));
+                const bool close_pick = g_outfit_pick.current(real) || g_style_pick.current(real);
+                const bool close_diff = close_pick || g_game_open_set != g_wear.kinds ||
+                    g_game_open_tattoo_off != g_wear.tattoo_off || g_game_open_fit != wd_hair_fitted() ||
+                    g_game_open_face != g_wear.face || full_look_edited();
+                if (!relook && !gone && (g_wd_changed_in_subj || close_pick) && (!close_owner || !close_diff))
+                    logf("wardrobe: close skipped owner=%d real=%08x subject=%08x editor=%08x native=%08x "
+                         "actor=%d load=%d changed=%d picked=%d different=%d",
+                         close_owner, real, g_subj.who, g_cc_who, close_native,
+                         int(g_close_visit.actor == close_actor), int(g_close_visit.load == g_load_over_gen),
+                         g_wd_changed_in_subj, close_pick, close_diff);
+                if (!relook && !gone && d.ptr && close_owner && g_game_open_who == real &&
+                    modmee::CloseVisit::commit(g_wd_changed_in_subj, close_pick, close_diff)) {
                     // a changed set goes on the played one at once (12-09: it took ~30 s, until something else changed him)
                     // Without the gate the keeper can mistake the player's pre-close
                     // outfit for a new shop purchase. Record just this visit's baseline.
@@ -9126,7 +9140,7 @@ void cc_doll_tick()
                 // Note 7i (12-11, the owner: "the menu isn't accurate to what you end up getting"): the played Lucia gets
                 // the very pieces her copy wears at the close - the list read off the copy now, in one write
                 // (wd_keep_tick), and the dress gate gives that list for the game's re-dress that follows (gt_body).
-                if (!relook && !gone && !g_cc.open && d.ptr && real == PERSCHAR_LUCIA && g_subj.who == real && g_cc_who == real &&
+                if (!relook && !gone && !g_cc.open && d.ptr && close_owner && real == PERSCHAR_LUCIA &&
                     !g_subj.cross && !g_pe.on && !game_layers(real) && !full_pending(real) && !shower_active(real))
                     wd_close_player(d);
                 if (!relook)  // (made again for another look: what was picked and changed still counts at the close)
@@ -9819,20 +9833,29 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
         g_ccam.held = true;
         logf("editor view: on (the character faces %.0f degrees) - it shows %s", g_ccam.face * 57.29578f, cc_cam_whom(pp, custom != 0));
     }
-    auto bone = [&](const char* n, float* o) {
-        const int b = un_bone_idx(s.obj, st_bone_id(n));
+    // Resolving bone IDs calls into the game. Reuse only for this skeleton
+    // and pose buffer; refresh periodically in case the address was reused.
+    static modmee::BoneCache bone_cache;
+    static const uint32_t pelvis_id=st_bone_id("skel_pelvis"), head_id=st_bone_id("skel_head"),
+                          left_id=st_bone_id("skel_l_foot"), right_id=st_bone_id("skel_r_foot");
+    const modmee::BoneFrame frame{pp,s.obj,s.buf,g_load_over_gen,s.n,s.count,s.n0,s.parts};
+    auto bone = [&](uint32_t id, float* o) {
+        const int b = bone_cache.get(frame,id,g_now,[&](uint32_t key){return un_bone_idx(s.obj,key);});
         StV4 w;
-        if (b < 0 || !st_world_pos(s.obj, b, w) || !std::isfinite(w.x + w.y + w.z))
+        if (b < 0) return false;
+        if (!st_world_pos(s.obj, b, w) || !std::isfinite(w.x + w.y + w.z)) {
+            bone_cache.invalidate(id);
             return false;
+        }
         o[0] = w.x, o[1] = w.y, o[2] = w.z;
         return true;
     };
     float pel[3], hd[3];
-    if (!bone("skel_pelvis", pel)) {
+    if (!bone(pelvis_id, pel)) {
         ++g_cvw.pelvis;
         return;
     }
-    if (!bone("skel_head", hd))
+    if (!bone(head_id, hd))
         hd[0] = pel[0], hd[1] = pel[1], hd[2] = pel[2] + 0.62f;
     // near: the head; far: the middle of the body. In between the point slides from one to the other.
     const float k = std::clamp((g_ccam.dist - 0.9f) / 3.2f, 0.f, 1.f);
@@ -9845,7 +9868,7 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
         float raw[3] = {top[0] + (mid[0] - top[0]) * k, top[1] + (mid[1] - top[1]) * k, top[2] + (mid[2] - top[2]) * k};
         if (g_ccam.low) {  // legs / feet: aimed from the feet themselves (any size, any pose); no feet: by the hips-to-head span
             float lf[3], rf[3];
-            const bool fl = bone("skel_l_foot", lf), fr = bone("skel_r_foot", rf);
+            const bool fl = bone(left_id, lf), fr = bone(right_id, rf);
             raw[0] = pel[0], raw[1] = pel[1];
             if (fl || fr) {
                 const float fz = fl && fr ? 0.5f * (lf[2] + rf[2]) : fl ? lf[2] : rf[2];
@@ -10214,6 +10237,7 @@ constexpr int SU_CLOTHES_FILTER = 6;
 constexpr int SU_CLOTHING_LAYERS = 7;
 constexpr int SU_PAD_OPEN = 8;
 constexpr int SU_MENU_SIZE = 9;
+constexpr int SU_FORCE_CLOTHING = 10;
 void wd_layer_mode(int mode);
 void wd_clothes_filter_press(int chip);
 struct SuSet {
@@ -10272,6 +10296,9 @@ std::vector<SuSet> su_settings()
     out.push_back({"Wardrobe", "Layered clothing",
                    "Off uses the game's clothing slots and keeps saved picks. Experimental layers may clip during movement and lower FPS.",
                    1, {SU_CLOTHING_LAYERS}, {"Off", "On"}});
+    out.push_back({"Wardrobe", "Force clothing application",
+                   "Keep your selected clothing when the game changes outfits. This can override shop and mission clothing. Requires the dress gate.",
+                   1, {SU_FORCE_CLOTHING}, {"Off", "On"}});
     out.push_back({"Pictures", "Local item pictures",
                    "Use Build pictures in the installer with the game closed. Saved images stay on this PC.",
                    1, {3}, {"Off", "On"}});
@@ -10313,6 +10340,7 @@ int su_setting_now(const SuSet& s)
     if (i == 4) return g_ui_language.index_of(g_ui_language.code);
     if (i == SU_CLOTHES_FILTER) return g_wd_wear_any ? 1 : 0;
     if (i == SU_CLOTHING_LAYERS) return g_stack_clothes ? 1 : 0;
+    if (i == SU_FORCE_CLOTHING) return g_cfg.force_clothing ? 1 : 0;
     if (i == SU_PAD_OPEN) return su_pad_now();
     if (i == SU_MENU_SIZE) return su_size_now();
     if (i == 3) return g_cfg.stock_cards ? 1 : 0;
@@ -10358,6 +10386,17 @@ void su_setting_press(int idx, int chip)
     const int nc = static_cast<int>(s.chips.size()), now = su_setting_now(s);
     const int pick = s.kind == 0 ? 0 : chip >= 0 && chip < nc ? chip : (std::max(now, 0) + 1) % std::max(1, nc);
     const int i = s.rows[0];
+    if (i == SU_FORCE_CLOTHING) {
+        ini_set("force_clothing", pick ? "1" : "0");
+        load_cfg(true);
+        if (int(g_cfg.force_clothing) != pick) {
+            g_cc_note = "Could not save Force clothing application.";
+            return;
+        }
+        g_cc_note = "Force clothing application: " + s.chips[pick];
+        logf("creator: setting '%s' -> %s", s.label.c_str(), s.chips[pick].c_str());
+        return;
+    }
     if (i == SU_CLOTHING_LAYERS) {
         if (pick != now) wd_layer_mode(pick);
         return;
@@ -13959,6 +13998,7 @@ void cc_toggle()
     if (!g_cc.open) {
         g_wd_changed_in_subj = false;  // the visit starts here, before the copy is ready
         g_game_open_who=g_cc_who;
+        g_close_visit.begin(g_cc_who, g_who_played, real_player_ptr(), g_load_over_gen);
         g_game_open_clothes=wardrobe_clothes();
         g_game_open_set=g_wear.kinds;
         g_game_open_tattoo_off=g_wear.tattoo_off;
@@ -15995,17 +16035,26 @@ void cc_tick()
         g_cc.sel = g_cpad.tab_sel;
     }
     if (pad_toggle && g_cc.open) cc_pad_closing(g_cpad.combo);
-    if (g_wd_close_fit.take((f5 && front) || pad_toggle)) {
+    std::vector<CcEv> evs;
+    {
+        std::lock_guard<std::mutex> lk(g_ccui.mx);
+        evs.swap(g_ccui.ev);
+    }
+    static modmee::CloseOrder close_order;
+    // A selection sent by the panel just before F5 must be applied while
+    // the editor is still open. Close on the following tick.
+    const bool close_asked = close_order.take((f5 && front) || pad_toggle, g_cc.open, !evs.empty());
+    const bool close_ready = g_wd_close_fit.take(close_asked); // also advances a previous wait
+    if (close_ready && g_cc.open && !evs.empty()) {
+        // A previous fitting wait finished while more panel input arrived.
+        // Drain it and check the fitting gate again on the next tick.
+        close_order.deferred = true;
+    } else if (close_ready) {
         if (!g_cc.open) {
             if (!g_subj.on && !ch_hold() && !g_load_now && !g_load_screen) tk_game_sample();
             cc_remember_entry();
         }
         cc_toggle();
-    }
-    std::vector<CcEv> evs;
-    {
-        std::lock_guard<std::mutex> lk(g_ccui.mx);
-        evs.swap(g_ccui.ev);
     }
     g_editor_beat.store(GetTickCount64());  // the F5 window's input is being read (steady::PanelGuard)
     g_panel_loading.store(false);

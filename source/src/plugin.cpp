@@ -68,6 +68,10 @@
 #include "characters/mesh_check.hpp"
 #endif
 #include "core/wardrobe.hpp"
+#include "core/bone_cache.hpp"
+#include "core/close_order.hpp"
+#include "core/close_receipt.hpp"
+#include "core/force_clothing.hpp"
 #include "core/layer_repair.hpp"
 #include "core/tattoo.hpp"
 #include "core/ink_composition.hpp"
@@ -2152,6 +2156,7 @@ struct Config {
     // other clothes still goes on when F5 closes, also after a later change of the visit. 0 = as 0.42.3: any later change ended
     // the choice, even a card the cursor only rested on, and the game's clothes stayed on
     bool look_stays = true;
+    bool force_clothing = false;  // Keep explicit wardrobe picks over later game outfits.
     // 0.42.4 (#138, iris_surface.inc, core/eye_again.hpp): an eye colour the game took off, or one that could not go on at that
     // moment, is asked for again until it is on. GUESS: that the second try then works is in players' logs, how the eyes look
     // meanwhile is not tried. 0 = as 0.42.3 (one try per change; it stays off until F5 is opened and closed)
@@ -2405,6 +2410,8 @@ const char* DEFAULT_INI =
     "# 1: when the game dresses the played one itself (a shop, the wardrobe, a bed, a cut), the look and the wardrobe set\n"
     "#    go on with its outfit at once; the game's new clothes stay. 0: they are put right a moment later, as before\n"
     "dress_gate=1\n"
+    "# Keep selected clothing over later game outfits. May affect missions and shops. Requires dress_gate.\n"
+    "force_clothing=0\n"
     "# Keep the editor camera on your character. Offscreen pictures only. No window captures or still covers.\n"
     "# stock_cards: 0 off, 1 after captured pictures, 2 first and skip capture for pictured pieces\n"
     "stock_cards=2\n"
@@ -2796,6 +2803,7 @@ void load_cfg(bool force)
         else if (k == "hidden_drives") c.hidden_drives = v == "2" ? 2 : on ? 1 : 0;
         else if (k == "editor_copy_watch") c.editor_copy_watch = on;
         else if (k == "refused_outfit") c.refused_outfit = on;
+        else if (k == "force_clothing") c.force_clothing = on;
         else if (k == "walk_preview") c.walk_preview = on;
         else if (k == "pose_front") c.pose_front = on;
         else if (k == "stock") {
