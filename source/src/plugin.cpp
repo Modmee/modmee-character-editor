@@ -1974,7 +1974,7 @@ struct Config {
     bool look_clothes = true;     // A direct Look pick starts with the person's own body and outfit.
     // copy_modes.inc controls what clicking a person
     // on the People page copies - 0 everything, 1 clothes, 2 body, 3 head, 4 hair, 5 makeup and tattoos, 6 walk (the Copy chips)
-    int copy_mode = 0;
+    int copy_mode = 7;  // default: CPY_FACE_BODY (keeps clothes, hair, makeup & tattoos editable in game)
     // walkstyle.inc activates the selected style when the player makes a pick.
     // walk_style_fight GUESS (T-WS6): ours comes off while aiming, shooting, melee or cover, back on after.
     // walk_motion GUESS (T-WM2, off): their walk ANIMATIONS too - their loco archetype written at the played one's loco part
@@ -1984,7 +1984,7 @@ struct Config {
     // GUESS (#110, 0.42.0): off for a fight, it stays off until they get up from a mounted gun or out of a car, and the wait
     // before it goes on again gets longer while fights follow each other. 0 = as 0.41.2 (0.85 s after each burst)
     bool walk_hold = true;
-    bool walk_motion = false;
+    bool walk_motion = true;
     bool copy_any_sex = false;
     bool head_bones = true;
     // GUESS (T-HB6, head_teeth=1, off): a copied head brings its owner's own teeth piece too (it may still sit on the body's
@@ -2418,7 +2418,7 @@ const char* DEFAULT_INI =
     "dress_v2=0\n"
     "# F5 People page: what clicking a person copies (0 everything, 1 clothes, 2 body, 3 head, 4 hair, 5 makeup and\n"
     "# tattoos, 6 walk; the Copy chips set it). copy_any_sex=1 (experimental) applies to Body only\n"
-    "copy_mode=0\n"
+    "copy_mode=7\n"
     "copy_any_sex=0\n"
     "# Walking style (F5 Fit, naked and motion): walk, run and jump like someone else. 1 on (nothing changes until a style is\n"
     "# picked), 0 the game's own walk. walk_style_fight=1 (test): the game's own while aiming, shooting, melee or cover.\n"
@@ -2428,7 +2428,7 @@ const char* DEFAULT_INI =
     "walk_style_fight=1\n"
     "# At a mounted gun or in a car the picked walk stays off between two bursts: 1 on, 0 as before 0.42.0\n"
     "walk_hold=1\n"
-    "walk_motion=0\n"
+    "walk_motion=1\n"
     "# Another person's head (Copy -> Head, a whole look): 1 the teeth go into that head's mouth (Face page, Teeth: Auto) and\n"
     "# the head size, ear and teeth sliders rest with the copy. head_teeth=1 (test): the head brings its own teeth too\n"
     "head_bones=1\n"
@@ -2722,7 +2722,7 @@ void load_cfg(bool force)
         else if (k == "twin_cap") c.twin_cap = std::clamp(atof(v.c_str()), 0.5, 15.0);
         else if (k == "look_unknown") c.look_unknown = on;
         else if (k == "look_clothes") c.look_clothes = on;
-        else if (k == "copy_mode") c.copy_mode = std::clamp(atoi(v.c_str()), 0, 6);
+        else if (k == "copy_mode") c.copy_mode = std::clamp(atoi(v.c_str()), 0, 7);
         else if (k == "walk_style") c.walk_style = on;
         else if (k == "walk_style_fight") c.walk_style_fight = on;
         else if (k == "walk_hold") c.walk_hold = on;

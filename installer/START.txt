@@ -77,7 +77,7 @@ own settings and inherited sync options. Never assume shell variables win.
 For manual changes, back up the active file, edit one key in place using
 the format above, then fully restart. Restore the backup to undo.
 
-If startup still fails, check plugins\modmee_diagnostics.txt in the active
+If startup still fails, check plugins\Modmee\modmee_diagnostics.txt in the active
 VISE folder. An enter mismatch can indicate TTAS or recomp sync. Check
 the runner log for LARP_TTAS_SPINFIX active or partial and surgical recomp
 [sync]. Leave mismatch can also indicate sync. Unreadable sites or lookup
@@ -238,7 +238,7 @@ runtime payload by hand. A manual copy has no installer backup or LMB adjustment
 This build has passed offline tests. Gameplay across runners remains
 unverified. For a menu failure, report your runner and VISE versions,
 whether F4 worked, and redacted excerpts from vise.log and
-plugins\modmee.log. Mention if either file is missing.
+plugins\Modmee\modmee.log. Mention if either file is missing.
 
 Source
 

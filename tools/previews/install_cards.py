@@ -47,9 +47,19 @@ def progress(plugins,paths,fmt,snapshot=processes):
 def write_pack(plugins,data,entry,snapshot,partial):
     check(snapshot,set())
     plugins=Path(plugins).absolute()
-    if local(plugins)!=plugins or plugins.name.lower()!='plugins' or not (plugins/'modmee.asi').is_file():
+    if plugins.name.lower()=='modmee' and plugins.parent.name.lower()=='plugins':
+        asi_root=plugins.parent
+        data_root=plugins
+    elif plugins.name.lower()=='plugins':
+        asi_root=plugins
+        data_root=plugins/'Modmee'
+    else:
         raise ValueError('Select the installed Modmee plugins folder')
-    dest=plugins/'modmee_thumbs'
+    if local(asi_root)!=asi_root or not (asi_root/'modmee.asi').is_file():
+        raise ValueError('Select the installed Modmee plugins folder')
+    safe_path(data_root)
+    data_root.mkdir(exist_ok=True)
+    dest=data_root/'modmee_thumbs'
     safe_path(dest)
     dest.mkdir(exist_ok=True)
     target=dest/('progress.msc' if partial else 'stock.msc')

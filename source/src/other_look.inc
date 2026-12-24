@@ -847,8 +847,35 @@ struct Harvest {
     int made0 = 0, gone0 = 0, left0 = 0;  // the hidden-copy counts when it started
     uint64_t cur = 0;
     double t0 = 0, at = 0;
+    size_t pf_idx = 0;
     std::vector<uint64_t> tried;
+    std::vector<uint64_t> prefetch;
 } g_hv;
+constexpr size_t HV_PREFETCH = 6;
+void hv_prefetch_release()
+{
+    for (uint64_t m : g_hv.prefetch)
+        model_unneeded(m);
+    g_hv.prefetch.clear();
+}
+void hv_prefetch_fill()
+{
+    Harvest& h = g_hv;
+    if (h.pf_idx < h.idx)
+        h.pf_idx = h.idx;
+    while (h.prefetch.size() < HV_PREFETCH && h.pf_idx < g_people.size()) {
+        const uint64_t m = vise::game::model_hash64(g_people[h.pf_idx].first.c_str());
+        ++h.pf_idx;
+        if (!m || model_child(m) || model_id_of(m) == INVALID_MODEL_ID || m == h.cur ||
+            std::find(h.tried.begin(), h.tried.end(), m) != h.tried.end() ||
+            std::find(h.prefetch.begin(), h.prefetch.end(), m) != h.prefetch.end())
+            continue;
+        if (PersonRead pr; person_known(m) && person_load(m, pr) && pr.sure)
+            continue;
+        request_model(m);
+        h.prefetch.push_back(m);
+    }
+}
 bool hv_on() { return g_hv.on; }
 void hv_start()
 {
@@ -869,6 +896,7 @@ void hv_stop(const char* why)
     if (!g_hv.on)
         return;
     g_hv.on = false;
+    hv_prefetch_release();
     logf("read everyone: %s after %.0f s - %d read now, %d known before, %d refused or not readable; hidden copies: %d made, %d deleted, %d left standing", why,
          g_now - g_hv.t0, g_hv.done, g_hv.known, g_hv.refused, g_ol_copies_made - g_hv.made0, g_ol_copies_gone - g_hv.gone0, g_ol_copies_left - g_hv.left0);
     g_cc_note = "Reading people: " + std::string(why) + ".";
@@ -876,14 +904,40 @@ void hv_stop(const char* why)
 std::string hv_status()
 {
     char b[96];
-    snprintf(b, sizeof b, "%zu of %zu", std::min(g_hv.idx, g_people.size()), g_people.size());
+    snprintf(b, sizeof b, "%zu of %zu (%d read, %d left)",
+             std::min(g_hv.idx, g_people.size()), g_people.size(),
+             g_hv.done + g_hv.known,
+             static_cast<int>(g_people.size() > g_hv.idx ? g_people.size() - g_hv.idx : 0));
+    return b;
+}
+std::string hv_counts()
+{
+    static size_t cached_total = 0, cached_loaded = 0;
+    static double cached_at = -1e9;
+    if (g_people.size() != cached_total || g_now - cached_at >= 2.0) {
+        size_t loaded = 0;
+        for (const auto& p : g_people) {
+            const uint64_t m = vise::game::model_hash64(p.first.c_str());
+            if (m && person_known(m))
+                ++loaded;
+        }
+        cached_total = g_people.size();
+        cached_loaded = loaded;
+        cached_at = g_now;
+    }
+    const size_t missing = cached_total > cached_loaded ? cached_total - cached_loaded : 0;
+    char b[96];
+    snprintf(b, sizeof b, "%zu cached / %zu not loaded", cached_loaded, missing);
     return b;
 }
 void hv_tick()
 {
     Harvest& h = g_hv;
     OlState& o = g_ol;
-    if (!h.on || o.st != OlState::Off || (o.src.valid() && o.ours))
+    if (!h.on)
+        return;
+    hv_prefetch_fill();
+    if (o.st != OlState::Off || (o.src.valid() && o.ours))
         return;  // busy, or the last hidden copy is not deleted yet
     if (h.cur) {  // the one just read
         if (o.read_result > 0)
@@ -896,8 +950,6 @@ void hv_tick()
         o.read_result = 0;
         h.at = g_now;
     }
-    if (g_now - h.at < 0.1)
-        return;
     while (h.idx < g_people.size()) {
         const uint64_t m = vise::game::model_hash64(g_people[h.idx].first.c_str());
         const std::string label = g_people[h.idx].second;
@@ -908,6 +960,7 @@ void hv_tick()
             ++h.known;
             continue;
         }
+        std::erase(h.prefetch, m);
         h.tried.push_back(m);
         h.cur = m;
         o.model = m;

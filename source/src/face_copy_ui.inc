@@ -375,6 +375,29 @@ void fc_keep(uint64_t ticket=0)
                      : "Kept " + name + "'s face shape on " + fc_who() + "'s own face. Undo (Ctrl+Z) goes back.";
     logf("copy face: %s kept on %s", name.c_str(), fc_who().c_str());
 }
+// Commit a freshly started face copy immediately (used by Face & Body mode so closing F5/Esc
+// cannot cancel the face before the mesh finishes streaming onto the ped; wd_merge keeps it applied).
+bool fc_commit_direct()
+{
+    if (!fc_pending())
+        return false;
+    if (fc_decide(appearance::FaceAction::Keep) != appearance::FaceEffect::Commit) {
+        fc_cancel("kept on another character", false);
+        return false;
+    }
+    if (g_fc.pre) {
+        g_cc_undo.push_back(std::move(*g_fc.pre));
+        if (g_cc_undo.size() > 60)
+            g_cc_undo.erase(g_cc_undo.begin());
+        g_cc_redo.clear();
+        g_cc_undo_key = 0;
+    }
+    const std::string name = g_fc.name;
+    g_fc = FcPending{};
+    cc_touch();
+    logf("copy face: %s committed directly on %s (streams via wd_merge)", name.c_str(), fc_who().c_str());
+    return true;
+}
 void fc_restore()
 {
     if (fc_pending()) {

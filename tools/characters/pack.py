@@ -382,8 +382,9 @@ def main():
         if not args.plugins or any(v for k,v in vars(args).items() if k not in ('plugins','refresh_slot')) or args.select is not None:
             parser.error('Use --refresh-slot with --plugins only')
         root=args.plugins.resolve(strict=True)
-        backup=installation.refresh_slot(root/'modmee_characters',slots()[args.refresh_slot],
-                                         root/'modmee_core'/'character.bin')
+        data_root=root/'Modmee' if (root/'Modmee').is_dir() else root
+        backup=installation.refresh_slot(data_root/'modmee_characters',slots()[args.refresh_slot],
+                                         data_root/'modmee_core'/'character.bin')
         print('Updated module. Backup saved at',backup) if backup else print('Module already current.')
         return
     if args.fit_clothing or args.fit_native or args.accessory or args.native_texture or args.native_anchor:
@@ -433,7 +434,8 @@ def main():
         return
     if not args.plugins:parser.error('Supply --plugins for installation or selection')
     root=args.plugins.resolve(strict=True)
-    folder=root/'modmee_characters'
+    data_root=root/'Modmee' if (root/'Modmee').is_dir() else root
+    folder=data_root/'modmee_characters'
     if args.select is not None:
         require(not args.model,'Choose import or select')
         return select(folder,args.select)
@@ -441,11 +443,11 @@ def main():
     if args.browser_job:
         preflight_rig(args.rig)
         snapshot,credit=browser_input(args.model,args.browser_sha,args.browser_job,args.static,args.finished)
-    template=root/'modmee_core'/'character.bin'
+    template=data_root/'modmee_core'/'character.bin'
     require(template.is_file() and (root/'modmee.asi').is_file(),'Install the current Modmee release first')
-    installation.check_catalogue(root/'modmee_people.txt')
+    installation.check_catalogue(data_root/'modmee_people.txt')
     folder.mkdir(exist_ok=True)
-    require(not folder.is_symlink() and folder.resolve().parent==root,'Invalid character folder')
+    require(not folder.is_symlink() and folder.resolve().parent==data_root,'Invalid character folder')
     if credit:check_duplicate(folder,credit)
     profile=next((b for b in slots() if not any(os.path.lexists(path) for path in
         (folder/str(b['i']),root/f"modmee_character_{b['i']}.asi",folder/f".install-{b['i']}"))),None)

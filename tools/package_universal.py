@@ -56,7 +56,7 @@ def payload(build, vise):
         release_pe.verify(name, binary)
         data["editor/plugins/" + dest] = binary
     for name in EDITOR:
-        data["editor/plugins/" + name] = (ROOT / "plugins" / name).read_bytes()
+        data["editor/plugins/Modmee/" + name] = (ROOT / "plugins" / name).read_bytes()
     for source, dest in lmb.CORE_DATA.items():
         data["editor/plugins/" + dest] = (ROOT / source).read_bytes()
     return data

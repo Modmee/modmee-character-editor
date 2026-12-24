@@ -42,8 +42,8 @@ creator, plugin, body, face_ui, cm, wear = (read(n) for n in
 people = between(creator, "    } else if (g_cc.page == P_PEOPLE) {", "    } else if (g_cc.page == P_PELOOK && g_pe.on) {") or ""
 check("copy_modes.inc exists and creator.inc includes it after Copy face (it uses the face, the clothes and the body paths)",
       cm and creator.find('#include "copy_modes.inc"') > creator.find('#include "face_copy_ui.inc"') > 0, "not included")
-check("the seven modes, in the owner's order: Everything | Clothes | Body | Head | Hair | Makeup & tattoos | Walk (walkstyle 12-15)",
-      'CPY_CHIPS = "Everything|Clothes|Body|Head|Hair|Makeup & tattoos|Walk"' in cm, "chip labels changed")
+check("the eight modes: Everything | Clothes | Body | Head | Hair | Makeup & tattoos | Walk | Face & Body",
+      'CPY_CHIPS = "Everything|Clothes|Body|Head|Hair|Makeup & tattoos|Walk|Face & Body"' in cm, "chip labels changed")
 check("the People page shows the Copy pills (a row of choices: all six visible, the chosen one lit)",
       "cc_row(v, 5, CPY_CHIPS, A_COPY_MODE, 0, cc_flags(CPY_N, mode))" in people, "no chip row")
 order = [people.find(s) for s in ('"Back to the original "', "cc_row(v, 5, CPY_CHIPS", "cc_row(v, 4, cpy_help())", "cc_row(v, 4, cpy_now_line())",
@@ -58,8 +58,8 @@ check("each person row's subtitle says what the mode takes from them, or which o
 check("the character's own part has a row in every mode (Everything: their own look)", 'who + "\'s own " + OWN[mode]' in people, "no own row")
 check("the mode press: the pills set it (chip or Left/Right), remembered in modmee.ini copy_mode",
       "case A_COPY_MODE:" in creator and "cpy_set_mode(chip)" in creator and 'ini_set("copy_mode"' in cm, "no mode press")
-check("modmee.ini copy_mode is read (0..6, 6 = Walk) and copy_any_sex (GUESS) defaults off",
-      re.search(r'k == "copy_mode"\) c\.copy_mode = std::clamp\(atoi\(v\.c_str\(\)\), 0, 6\)', plugin) is not None and "bool copy_any_sex = false;" in plugin
+check("modmee.ini copy_mode is read (0..7, 7 = Face & Body default) and copy_any_sex (GUESS) defaults off",
+      re.search(r'k == "copy_mode"\) c\.copy_mode = std::clamp\(atoi\(v\.c_str\(\)\), 0, 7\)', plugin) is not None and "bool copy_any_sex = false;" in plugin
       and "copy_any_sex=0" in plugin, "ini keys missing")
 person_case = between(creator, "    case A_PERSON:\n", "    case A_LOOK_CLOTHES:") or ""
 check("a person row and The nearest person go through the mode (cpy_press_person)",

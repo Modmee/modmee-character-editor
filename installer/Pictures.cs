@@ -15,16 +15,18 @@ namespace Modmee.Setup
     public sealed class Pictures : Form
     {
         readonly string game, plugins, source;
+        readonly bool includeNpc;
         readonly TextBox log=new TextBox { Multiline=true, ReadOnly=true, Dock=DockStyle.Fill, ScrollBars=ScrollBars.Vertical };
         readonly Button pause=new Button { Text="Pause", Dock=DockStyle.Bottom, Height=38 };
         readonly CancellationTokenSource stop=new CancellationTokenSource();
         bool running=true;
-        public Pictures(string folder, string target, string package)
+        public Pictures(string folder, string target, string package, bool includeNpc=false)
         {
             game=folder;
-            plugins=Path.Combine(target,"plugins");
+            this.includeNpc=includeNpc;
+            plugins=Path.Combine(target,"plugins","Modmee");
             source=Path.Combine(package,"previews");
-            Text="Modmee  /  Local item pictures";
+            Text=includeNpc?"Modmee  /  Local item pictures (Story + NPC)":"Modmee  /  Local item pictures (Story)";
             Width=645; Height=340;
             StartPosition=FormStartPosition.CenterParent;
             Controls.Add(log); Controls.Add(pause);
@@ -134,8 +136,9 @@ namespace Modmee.Setup
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Modmee","PreviewTools-1");
             Files.NoLinks(root);
             Directory.CreateDirectory(root);
-            if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace < (20L<<30))
-                Say("A fresh build needs 20 GiB. A completed cache can still be reused.");
+            long needGb = includeNpc ? 40L : 20L;
+            if(new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace < (needGb<<30))
+                Say("A fresh build needs "+needGb+" GiB. A completed cache can still be reused.");
             Say("Preparing local tools. The first run may take tens of minutes.");
             var python=Get(root,"python.zip","https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
                 "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3");
@@ -154,10 +157,11 @@ namespace Modmee.Setup
                 ZipFile.ExtractToDirectory(python,runtime);
                 ZipFile.ExtractToDirectory(pillow,runtime);
                 string script=Path.Combine(source,@"tools\previews\previews.py");
+                string npcFlag=includeNpc?" --npc":"";
                 var start=new ProcessStartInfo(Path.Combine(runtime,"python.exe"),"-I -B -u "+Q(script)+
                     " --game "+Q(game)+" --source "+Q(source)+" --plugins "+Q(plugins)+
                     " --six-zip "+Q(six)+" --three "+Q(three)+" --node "+Q(node)+
-                    " --body both --slots watch,neck,ears,bracelet,ring --story") {
+                    " --body both --slots watch,neck,ears,bracelet,ring --story"+npcFlag) {
                     WorkingDirectory=runtime, CreateNoWindow=true, UseShellExecute=false,
                     RedirectStandardOutput=true, RedirectStandardError=true
                 };

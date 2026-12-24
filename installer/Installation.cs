@@ -10,7 +10,7 @@ namespace Modmee.Setup
 {
     public sealed class Installation
     {
-        public const string Upgrade = "0.8.0";
+        public const string Upgrade = "0.9.9";
         public readonly string Root, Kind, VersionText, LmbRoot;
         public readonly bool CanUpgrade, IsLmb, HasSlots;
         public readonly int SlotCount;
@@ -119,17 +119,86 @@ namespace Modmee.Setup
             return result;
         }
 
+        // Safe, shallow auto-discovery for the game data folder (packs.rpf + AppxManifest.xml).
+        // Checks modmee.ini's game_dir=, the VISE root and nearby parents/siblings, then common shallow roots.
+        public static string AutoFindGame(string viseRoot)
+        {
+            Func<string, bool> valid = dir => !String.IsNullOrEmpty(dir) &&
+                File.Exists(Path.Combine(dir, "packs.rpf")) &&
+                File.Exists(Path.Combine(dir, "AppxManifest.xml"));
+            try
+            {
+                if (!String.IsNullOrEmpty(viseRoot))
+                {
+                    foreach (var ini in new[] {
+                        Path.Combine(viseRoot, "plugins", "Modmee", "modmee.ini"),
+                        Path.Combine(viseRoot, "plugins", "modmee.ini") })
+                    {
+                        if (!File.Exists(ini)) continue;
+                        foreach (var line in File.ReadAllLines(ini))
+                        {
+                            if (!line.StartsWith("game_dir=", StringComparison.OrdinalIgnoreCase)) continue;
+                            string val = line.Substring(9).Trim().Trim('"');
+                            if (valid(val)) return Path.GetFullPath(val);
+                        }
+                    }
+                    var cur = new DirectoryInfo(viseRoot);
+                    for (int depth = 0; depth < 3 && cur != null; depth++, cur = cur.Parent)
+                    {
+                        if (valid(cur.FullName)) return cur.FullName;
+                        try
+                        {
+                            foreach (var sub in cur.GetDirectories())
+                            {
+                                if (valid(sub.FullName)) return sub.FullName;
+                                string content = Path.Combine(sub.FullName, "Content");
+                                if (valid(content)) return content;
+                            }
+                        }
+                        catch (UnauthorizedAccessException) { }
+                        catch (IOException) { }
+                    }
+                }
+                string[] names = { "GTA6", "Gta6", "GTA VI", "Grand Theft Auto VI", "Games\\GTA6", "Games\\Gta6", "Games\\GTA VI", "XboxGames\\Grand Theft Auto VI\\Content" };
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                    foreach (var rel in names)
+                    {
+                        string cand = Path.Combine(drive.RootDirectory.FullName, rel);
+                        if (valid(cand)) return cand;
+                    }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
         public static List<Installation> Nearby(string folder)
         {
             var start = new DirectoryInfo(folder);
             var found = new List<Installation>();
+            var seen = new HashSet<string>(Paths);
             string ignored;
+            Action<string> probe = dir => {
+                if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+                foreach (var target in Find(dir, out ignored))
+                    if (seen.Add(target.Root)) found.Add(target);
+            };
             // Do not guess between two adjacent game copies.
             foreach (var baseDir in new [] {start, start.Parent})
+                if (baseDir != null && baseDir.Parent != null) probe(baseDir.FullName);
+            // If nothing nearby, check common shallow VISE roots on fixed drives.
+            if (found.Count == 0)
             {
-                if (baseDir == null || baseDir.Parent == null) continue;
-                foreach (var target in Find(baseDir.FullName, out ignored))
-                    if (!found.Any(x => Paths.Equals(target.Root, x.Root))) found.Add(target);
+                string[] roots = { "VISE", "Gta6", "GTA6", "GTA VI", "Games", "Games\\VISE", "Games\\Gta6", "Games\\GTA6", "Vodka", "LMB" };
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                    foreach (var rel in roots)
+                        probe(Path.Combine(drive.RootDirectory.FullName, rel));
+                }
             }
             return found;
         }

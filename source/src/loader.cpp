@@ -19,6 +19,8 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <vector>
+#include <cwctype>
 
 namespace {
 
@@ -28,7 +30,7 @@ using shutdown_fn = void (*)();
 
 const vise_host_api_v1* g_api = nullptr;
 vise_handle_t g_tick{};
-std::filesystem::path g_dir, g_core_dir, g_core_src;
+std::filesystem::path g_plugins_dir, g_dir, g_core_dir, g_core_src;
 std::wstring g_base;  // the name of this .asi without the ending: every file of the mod starts with it
 bool g_stand_down = false;
 bool g_hot = false;  // #18: VISE loaded a copy of this .asi from plugins\.vise-hot (its plugin watch)
@@ -72,11 +74,11 @@ void logf(const char* fmt, ...)
 // the log went into that hidden copy folder).
 void set_paths(const std::filesystem::path& self)
 {
-    g_dir = self.parent_path();
+    g_plugins_dir = self.parent_path();
     std::wstring base = self.stem().wstring();
-    if (_wcsicmp(g_dir.filename().c_str(), L".vise-hot") == 0) {
+    if (_wcsicmp(g_plugins_dir.filename().c_str(), L".vise-hot") == 0) {
         g_hot = true;
-        g_dir = g_dir.parent_path();
+        g_plugins_dir = g_plugins_dir.parent_path();
         for (int k = 0; k < 2; ++k) {  // ".<pid>", then ".<n>"
             const size_t dot = base.rfind(L'.');
             if (dot == std::wstring::npos || dot == 0 || dot + 1 >= base.size() ||
@@ -86,8 +88,61 @@ void set_paths(const std::filesystem::path& self)
         }
     }
     g_base = base;
+    // Keep only the .asi entry plugin(s) in plugins/; all extra Modmee files live inside plugins/Modmee/.
+    g_dir = g_plugins_dir / L"Modmee";
     g_core_dir = g_dir / (g_base + L"_core");
     g_core_src = g_core_dir / (g_base + L"_core.dll");
+}
+
+// One-time migration of legacy plugins/modmee* files and folders into plugins/Modmee/.
+// Leaves modmee.asi and modmee_character_*.asi in plugins/ (VISE discovers .asi files at plugin root).
+// Never overwrites a file or folder that already exists inside plugins/Modmee/.
+void migrate_to_modmee_dir()
+{
+    std::error_code ec;
+    std::filesystem::create_directories(g_dir, ec);
+    auto should_move = [&](const std::filesystem::path& p) {
+        const std::wstring name = p.filename().wstring();
+        const std::wstring lower = [&] {
+            std::wstring s = name;
+            for (auto& ch : s)
+                ch = towlower(ch);
+            return s;
+        }();
+        if (lower == L"modmee" || lower == L".vise-hot")
+            return false;
+        const std::wstring self_asi = [&] {
+            std::wstring s = g_base + L".asi";
+            for (auto& ch : s)
+                ch = towlower(ch);
+            return s;
+        }();
+        if (lower == self_asi || lower == L"modmee.asi" || lower == L"lucia_mandy.asi" || lower == L"lucia_mandy.asi.off")
+            return false;
+        if (lower.rfind(L"modmee_character_", 0) == 0 && p.extension() == L".asi")
+            return false;
+        return lower.rfind(L"modmee", 0) == 0;
+    };
+    int moved = 0, skipped = 0, failed = 0;
+    std::vector<std::filesystem::path> todo;
+    for (const auto& entry : std::filesystem::directory_iterator(g_plugins_dir, ec))
+        if (should_move(entry.path()))
+            todo.push_back(entry.path());
+    for (const auto& src : todo) {
+        const auto dst = g_dir / src.filename();
+        std::error_code e2;
+        if (std::filesystem::exists(dst, e2)) {
+            ++skipped;
+            continue;
+        }
+        std::filesystem::rename(src, dst, e2);
+        if (e2)
+            ++failed;
+        else
+            ++moved;
+    }
+    if (moved || skipped || failed)
+        logf("migrated legacy files into plugins\\Modmee: %d moved, %d already present (skipped), %d failed", moved, skipped, failed);
 }
 
 // #18: which VISE this is, for the log: the version from vise-bundle.json next to vise_core.dll (the runner bundle
@@ -209,7 +264,7 @@ void retire_old()
     if (g_base == L"lucia_mandy")
         return;  // this is the old one under its old name
     std::error_code ec;
-    const auto old = g_dir / OLD_ASI, off = g_dir / L"lucia_mandy.asi.off";
+    const auto old = g_plugins_dir / OLD_ASI, off = g_plugins_dir / L"lucia_mandy.asi.off";
     const bool running = old_running();
     if (std::filesystem::exists(old, ec)) {
         std::filesystem::remove(off, ec);
@@ -253,7 +308,7 @@ void VISE_CALL on_tick(void*, double dt)
             g_observing = false;
             if (!g_missing) {
                 logf("core file unavailable (error %lu) at %ls", error, g_core_src.c_str());
-                vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] cannot read the core. Check plugins/modmee_core/modmee_core.dll");
+                vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] cannot read the core. Check plugins/Modmee/modmee_core/modmee_core.dll");
                 g_missing = true;
             }
             if (g_core && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)) {
@@ -278,7 +333,7 @@ void VISE_CALL on_tick(void*, double dt)
                     ++g_failures;
                     g_retry_after = now + (g_failures < 3 ? 2000 : 30000);
                     if (g_failures == 1)
-                        vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] core load failed, retrying. See plugins/modmee.log");
+                        vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] core load failed, retrying. See plugins/Modmee/modmee.log");
                 }
             }
         }
@@ -300,6 +355,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     wchar_t path[MAX_PATH] = {};
     GetModuleFileNameW(self, path, MAX_PATH);
     set_paths(std::filesystem::path(path));
+    migrate_to_modmee_dir();
     const vise::Host api(host);
     if (const auto st = modmee::compat::editor(host); st != VISE_OK) {
         logf("NOT STARTED: incompatible or incomplete VISE host (status %d) - %s.", int(st), vise_text(host).c_str());
@@ -320,7 +376,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_minor = modmee::compat::editor_minor;
     // the log of a version before 0.20.0 goes on under the new name
     if (g_base != L"lucia_mandy" && !std::filesystem::exists(g_dir / (g_base + L".log"), ec))
-        std::filesystem::rename(g_dir / L"lucia_mandy.log", g_dir / (g_base + L".log"), ec);
+        std::filesystem::rename(g_plugins_dir / L"lucia_mandy.log", g_dir / (g_base + L".log"), ec);
     std::filesystem::create_directories(g_core_dir, ec);
     // copies left by an earlier session
     for (const auto& e : std::filesystem::directory_iterator(g_core_dir, ec))

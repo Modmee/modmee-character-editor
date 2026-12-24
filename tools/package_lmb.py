@@ -18,13 +18,13 @@ RUNTIME = (
 ROOT = Path(__file__).resolve().parents[1]
 BINARIES = {
     "modmee.asi": "modmee.asi",
-    "modmee_core.dll": "modmee_core/modmee_core.dll",
-    "character.bin": "modmee_core/character.bin",
-    "modmee_garment.exe": "modmee_core/modmee_garment.exe",
-    "modmee_online.exe": "modmee_core/modmee_online.exe",
+    "modmee_core.dll": "Modmee/modmee_core/modmee_core.dll",
+    "character.bin": "Modmee/modmee_core/character.bin",
+    "modmee_garment.exe": "Modmee/modmee_core/modmee_garment.exe",
+    "modmee_online.exe": "Modmee/modmee_core/modmee_online.exe",
 }
 # Shipped data beside the core: Garment Studio's list of spare host slots (names and hashes, no game data).
-CORE_DATA = {"tools/clothing/app/additem-hosts.txt": "modmee_core/additem-hosts.txt"}
+CORE_DATA = {"tools/clothing/app/additem-hosts.txt": "Modmee/modmee_core/additem-hosts.txt"}
 
 
 def package(build, output, vise=None):

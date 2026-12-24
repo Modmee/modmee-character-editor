@@ -2604,13 +2604,31 @@ void cc_meas_end(const char* why)
         g_cc_note = std::string("Measuring stopped: ") + why + ". The list is as it was.";
         return;
     }
+    // Merge additively: keep every existing default/known slider intact, append only newly discovered IDs,
+    // and sort by id (matching modmee_controls_default*.txt). cc_ctl_load() then places each into its group.
+    std::vector<CcCtl> merged;
+    merged.reserve(g_cc_ctls.size() + g_ccm.out.size());
+    std::unordered_set<uint32_t> known;
+    known.reserve(g_cc_ctls.size() + g_ccm.out.size());
+    for (const auto& existing : g_cc_ctls) {
+        if (known.insert(existing.id).second)
+            merged.push_back(existing);
+    }
+    const size_t kept_existing = merged.size();
+    size_t added_new = 0;
+    for (const auto& c : g_ccm.out) {
+        if (known.insert(c.id).second) {
+            merged.push_back(c);
+            ++added_new;
+        }
+    }
+    std::sort(merged.begin(), merged.end(), [](const CcCtl& a, const CcCtl& b) { return a.id < b.id; });
     if (FILE* f = _wfopen(cc_ctl_file(true).c_str(), L"wb")) {
         fprintf(f, "# Modmee: which body control moves what, measured on this character. id, how far it moves the body in cm (minus: the "
                    "slider runs the other way), body area | name.\n");
-        fprintf(f, "# modmee-measure 2: helper, IK and look-at bones left out; each control set and put back %d times, only what comes and goes "
-                   "with it counts. \"Hidden\": moves nothing visible. Delete the file to use the list that came with the mod.\n",
-                CC_MEAS_ROUNDS);
-        for (const auto& c : g_ccm.out)
+        fprintf(f, "# modmee-measure 2: merged additively (%zu existing kept, %zu new added). Delete the file to use the list that came with the mod.\n",
+                kept_existing, added_new);
+        for (const auto& c : merged)
             fprintf(f, "%08x %.4f %s | %s\n", c.id, c.rev ? -c.effect : c.effect, c.group.c_str(), c.label.c_str());
         fclose(f);
     } else {
@@ -2619,12 +2637,11 @@ void cc_meas_end(const char* why)
         return;
     }
     const double secs = g_now - g_ccm.t0;
-    cc_ctl_load();  // the new list, named by cc_names_apply
+    cc_ctl_load();
     const CcNameCount& n = g_cc_names_n;
     char b[240];
-    snprintf(b, sizeof b, "Measured %zu body controls in %.0f s: %d carry the game's names, %d more named by the body part they move, %d hidden "
-                          "(they move nothing visible), %d unknown (under Unsorted).",
-             g_ccm.dofs.size(), secs, n.game, n.named, n.hidden, n.unknown);
+    snprintf(b, sizeof b, "Scan done in %.0f s: kept %zu existing, added %zu new (%d game-named, %d body-named, %d hidden, %d unknown).",
+             secs, kept_existing, added_new, n.game, n.named, n.hidden, n.unknown);
     g_cc_note = b;
     logf("creator: measure: %s Game delay %d ticks, %d controls not kept by the game, start re-taken %d times.", b, g_ccm.lag, g_ccm.kept_off, g_ccm.rebased);
 }
@@ -2904,6 +2921,7 @@ enum CcAct {
     , A_SHAPES_REFRESH, A_SHAPES_HIDE, A_SHAPES_BLEND, A_SHAPES_APPLY, A_FINISH, A_FINISH_OPEN
     , A_UI3_SLOT  // ui3: a strip place's MORE fold (arg 0 Replace, 1 Rename, 2 Remove, 3 Load a part; the place: g_ui3_slot_more)
     , A_UI3_OUTFIT  // ui3: a saved outfit's MORE fold (arg 0 Replace, 2 Remove, 5 Copy to 1-60; the outfit: g_ui3_outfit_more)
+    , A_RESET_TAB_OP  // Reset tab: 0 Quick Undo, 1 Face, 2 Body, 3 Clothes & acc, 4 Hair/Makeup/Tattoos, 5 Everything (2-press)
     , A_COPY_HEIGHT  // copy modes: "Their height too" under Copy > Body (chip 0 off, 1 on; copy_height)
 };
 struct CcState {
@@ -4037,6 +4055,7 @@ struct PeSession {
 extern bool g_npc_browse;
 constexpr int P_SETTINGS = -20;  // shop-ui: everything of the trainer menu (F4) as rows of the editor
 constexpr int P_OUTFITS = -21;   // shop-ui (12-10): saved outfits (the Clothes and Jewellery pages' picks, one file each)
+constexpr int P_RESET = -23;     // dedicated Reset tab below the main tabs (P_MODELS is -22)
 // ui3 (overhaul 12-19, owner: "make the options streamlined"): the played character's pages in seven groups - Character
 // (who, start from someone, saved characters), Face, Body (parts, fit and motion, more sliders), Hair (makeup, tattoos),
 // Clothes (jewellery and accessories, outfits), Models (its own section: it imports models or clothes) and Settings. Nothing
@@ -4047,17 +4066,20 @@ bool cc_ui3_sub(int pg)
 {
     if (!cc_ui3_on())
         return false;
-    if (pg == P_PEOPLE || pg == P_SAVED || pg == P_EXTRA || pg == P_OUTFITS || pg == P_WD - 1 || pg == P_WD - 2 || pg == P_WD - 4)
+    if (pg == P_SAVED || pg == P_EXTRA || pg == P_OUTFITS || pg == P_WD - 1 || pg == P_WD - 2 || pg == P_WD - 4)
         return true;
     return pg >= 0 && pg < static_cast<int>(g_cc_groups.size()) && g_cc_groups[pg] == CC_UNNAMED;
 }
 std::vector<int> cc_pages()
 {
-    std::vector<int> p{P_WHO, P_PEOPLE};  // ui1: the Character page first, on every kind of visit
-    if (g_npc_browse && !g_pe.on)
+    std::vector<int> p{P_WHO};  // ui1: the Character page first (who to edit + saved characters)
+    if (g_npc_browse && !g_pe.on) {
+        p.push_back(P_PEOPLE);
         return p;
+    }
     if (cc_ui3_on()) {
-        p.push_back(P_SAVED);
+        p.push_back(P_SAVED);   // sub-tab under Character: saved character edits
+        p.push_back(P_PEOPLE);  // top-level Look tab right under Character (shifts everything below down 1)
         if (FS_N > 0)
             p.push_back(P_FACE);
         p.push_back(P_BODY);
@@ -4077,12 +4099,16 @@ std::vector<int> cc_pages()
         p.push_back(P_MODELS);
 #endif
         p.push_back(P_SETTINGS);
+        p.push_back(P_RESET);
         return p;
     }
     if (g_pe.on)
         p.push_back(P_PELOOK);
-    else if (FS_N > 0)
-        p.push_back(P_FACE);
+    else {
+        p.push_back(P_PEOPLE);
+        if (FS_N > 0)
+            p.push_back(P_FACE);
+    }
     // The panel groups each indented tab under the preceding top-level page.
     // Keep the parts contiguous with Body for both players and NPCs.
     p.push_back(P_BODY);
@@ -4107,8 +4133,10 @@ std::vector<int> cc_pages()
     }
     if (unnamed >= 0)
         p.push_back(unnamed);
-    if (!g_pe.on)
+    if (!g_pe.on) {
         p.push_back(P_SETTINGS);  // shop-ui: the trainer menu's pages
+        p.push_back(P_RESET);
+    }
     return p;
 }
 int cc_tab_of(int page)
@@ -10346,6 +10374,15 @@ void su_settings_rows(CcView& v)
     }
     if (all.empty())
         cc_row(v, 4, "Nothing to set here in this build.");
+#ifdef MODMEE_SLIDER_DIAGNOSTICS
+    if (!g_pe.on) {
+        cc_row(v, 2, "Body slider scanner");
+        cc_row(v, 0, g_ccm.st ? "Stop scanning body sliders" : "Scan for new body sliders", A_MEASURE, 0,
+               g_ccm.st ? "Click to stop, or press Esc or B" : jg_any() ? "Bounce off first; keeps defaults & adds new (~8 min)"
+                                                                         : "keeps defaults & adds new sliders (~8 min)",
+               g_ccm.st != 0);
+    }
+#endif
     cc_row(v,4,"Ctrl+K find   F3 number   F6 slider step");
 }
 // a setting chosen: chip = which choice (-1: the next one, or do it)
@@ -11921,15 +11958,9 @@ std::string cd_value()
 // sliders (12-15): the top of More - what the page is, "Measure the body sliders" and "Show all controls"
 void cc_more_top(CcView& v, bool cross)
 {
+    (void)cross;
     cc_row(v, 4, "More: the body controls without a page of their own, by body area from head to feet. Ones nobody could name are "
                  "listed by id under Unsorted; ones that move nothing visible are hidden.");
-#ifdef MODMEE_SLIDER_DIAGNOSTICS
-    if (!cross && !g_pe.on)
-        cc_row(v, 0, g_ccm.st ? "Stop measuring body sliders" : "Measure the body sliders", A_MEASURE, 0,
-               g_ccm.st ? "Click to stop, or press Esc or B" : jg_any() ? "Bounce off first (it keeps the body moving); about 8 min, stand still"
-                                                     : "names them anew: about 8 min, stand still",
-               g_ccm.st != 0);
-#endif
     int hidden = 0;
     for (const auto& c : g_cc_ctls)
         hidden += c.group == CC_UNNAMED && c.dead && !cc_never(c.id);
@@ -12089,28 +12120,37 @@ void cc_defaults(int arg)
 bool g_finish_open=false;
 std::string finish_status();
 namespace surface { int automatic(); }
-void finish_rows(CcView& v) {
-    if (!shape_library::regular()) return;
-    cc_row(v,0,"Proportions and skin",A_FINISH_OPEN,0,g_finish_open?"Collapse":"Expand");
-    if (!g_finish_open) return;
+void finish_emit(CcView& v, int i) {
     const bool male=g_cc_who==PERSCHAR_JASON;
-    for (int i=0;i<finish::Count;++i) {
-        if (male && (i==finish::ChestL || i==finish::ChestR)) continue;
-        if (i==finish::Waist) cc_row(v,2,"Bone proportions");
-        if (i==finish::Tier) cc_row(v,2,"Skin surface");
-        const int x=g_finish.v[i];
-        std::string shown=std::to_string(x)+"%";
-        if (i==finish::Tier) {
-            shown=finish::names[x];
-            if (x==finish::Auto) shown+=std::string(" / ")+finish::names[surface::automatic()];
-        }
-        cc_row_slider(v,finish::labels[i],shown,float(x),float(finish::low(i)),float(finish::high(i,male)),
-            float(finish::normal(i)),x!=finish::normal(i),A_FINISH,i);
-        v.rows.back().transaction=g_cc_who;
+    if (male && (i==finish::ChestL || i==finish::ChestR)) return;
+    const int x=g_finish.v[i];
+    std::string shown=std::to_string(x)+"%";
+    if (i==finish::Tier) {
+        shown=finish::names[x];
+        if (x==finish::Auto) shown+=std::string(" / ")+finish::names[surface::automatic()];
     }
-    const auto status=finish_status();
-    if (!status.empty()) cc_row(v,4,status);
+    cc_row_slider(v,finish::labels[i],shown,float(x),float(finish::low(i)),float(finish::high(i,male)),
+        float(finish::normal(i)),x!=finish::normal(i),A_FINISH,i);
+    v.rows.back().transaction=g_cc_who;
 }
+void finish_group_rows(CcView& v, const std::string& grp) {
+    if (!shape_library::regular()) return;
+    if (grp=="Chest") {
+        finish_emit(v, finish::ChestL);
+        finish_emit(v, finish::ChestR);
+    } else if (grp=="Belly and waist") {
+        finish_emit(v, finish::Waist);
+    } else if (grp=="Hips and butt") {
+        finish_emit(v, finish::HipL);
+        finish_emit(v, finish::HipR);
+    } else if (grp=="Legs") {
+        finish_emit(v, finish::ThighL);
+        finish_emit(v, finish::ThighR);
+        finish_emit(v, finish::CalfL);
+        finish_emit(v, finish::CalfR);
+    }
+}
+void finish_rows(CcView& v) { (void)v; }
 #ifndef MODMEE_CHARACTER
 namespace gtaward {
 constexpr int Check=921, Confirm=922;
@@ -12162,7 +12202,7 @@ void cc_build(CcView& v)
         if (pg == P_WHO)
             name = "Character";  // ui1
         else if (pg == P_PEOPLE) {
-            name = std::to_string(++step) + (cc_people_edit() ? "  Choose who to edit" : "  Someone's look");
+            name = std::to_string(++step) + (cc_people_edit() ? "  Choose who to edit" : cc_ui3_on() ? "  Look" : "  Someone's look");
             ch = !cc_people_edit() && cc_look_now() != -1;
         } else if (pg == P_FACE) {
             name = std::to_string(++step) + "  Face";
@@ -12198,6 +12238,8 @@ void cc_build(CcView& v)
             name = std::to_string(++step) + "  Saved characters";
         else if (pg == P_SETTINGS)
             name = std::to_string(++step) + "  Settings";
+        else if (pg == P_RESET)
+            name = "Reset";
         else {
             const std::string& g = g_cc_groups[pg];
             name = g == CC_UNNAMED ? std::string("More sliders") : " " + g;
@@ -12279,7 +12321,6 @@ void cc_build(CcView& v)
         }
         cc_row(v, 0, held ? "Resume movement" : "Freeze pose", A_FREEZE_POSE, 0,
                held ? "Held until you close F5 or switch characters" : "Hold the preview still while editing", held);
-        cc_defaults_row(v);
         if (g_wear.face.on() && !g_pe.on) {  // Copy face: the way back, and what the sliders do on a copied face
             fc_rows(v, false);
             cc_row(v, 4, "On " + g_wear.face.name + "'s face the jaw, chin, cheek, nose and lip sliders shape that face on " + fc_who() +
@@ -12353,7 +12394,9 @@ void cc_build(CcView& v)
             cc_row(v, 5, CPY_CHIPS, A_COPY_MODE, 0, cc_flags(CPY_N, mode));  // the mode: its pill lit
             cc_row(v, 4, cpy_help());
             cc_row(v, 4, cpy_now_line());
-            if (mode == CPY_BODY)
+            cc_row(v, 0, hv_on() ? "Stop preloading NPCs" : "Preload all NPCs (for fast swaps)", A_READ_ALL, 0,
+                   hv_on() ? hv_status() : g_ol.st != OlState::Off ? std::string("own look first") : hv_counts(), hv_on());
+            if (mode == CPY_BODY || mode == CPY_FACE_BODY)
                 cc_row(v, 7, "Their height too\x1f" "Off|On", A_COPY_HEIGHT, 0, cc_flags(2, g_cfg.copy_height ? 1 : 0));
             if (cpy_skin_row_shown(mode)) {  // bodysteal: how the skin of a copied body or head meets the rest
                 cc_row(v, 7, "Skin match\x1f" "Body to head|Head to body|Off", A_SKIN_MATCH, 0, cc_flags(3, cpy_skin_chip()));
@@ -12365,20 +12408,35 @@ void cc_build(CcView& v)
             cc_row(v, 4, "A person's look goes onto Lucia and Jason only.");
             cc_row(v, 4, "To edit a person of the world instead, press 'Any person' at the top.");
         }
-        cc_row(v, 3, g_cc.search, A_SEARCH, 0, "Search people, e.g. bartender");
         cc_row(v, 7, "Show\x1f" "Everyone|Women|Men", A_FSEX, 0, cc_flags(3, g_cc.f_sex));
         cc_row(v, 7, "Age\x1f" "Any age|Young adult|Middle-aged|Older", A_FAGE, 0, cc_flags(4, g_cc.f_age));
         cc_row(v, 7, "Skin\x1f" "Any skin|White|Latin|Black|East Asian|Middle Eastern|South Asian", A_FSKIN, 0, cc_flags(7, g_cc.f_skin));
-        const auto ppl = cc_face_people();
+        std::vector<int> ppl = cc_face_people();
+        if (cm_here && mode == CPY_WALK) {
+            const auto& hs = cc_people_hashes();
+            std::unordered_set<uint64_t> seen_walks;
+            std::vector<int> unique_ppl;
+            unique_ppl.reserve(ppl.size());
+            for (int i : ppl) {
+                const uint64_t m = static_cast<size_t>(i) < hs.size() ? hs[i] : 0;
+                if (!m) continue;
+                const uint64_t key = (static_cast<uint64_t>(walk::loco_of_model(m)) << 32) | walk::model_style(m);
+                if (!key || seen_walks.insert(key).second)
+                    unique_ppl.push_back(i);
+            }
+            ppl = std::move(unique_ppl);
+        }
         const int leads=cm_here && (mode==CPY_BODY || mode==CPY_ALL) ? body_preset::lead_rows(v,0) : 0;
         if (!g_people.empty() && look == -1 && mode == CPY_ALL)
             cc_row(v, 4, "Using the original look. Select a person below to copy a look.");
         // the character's own part: in Everything their own look (as "Back to the original"); else just that part back
         {
-            static const char* const OWN[CPY_N] = {"look", "clothes", "body", "head", "hair", "makeup and tattoos", "walk"};
+            static const char* const OWN[CPY_N] = {"look", "clothes", "body", "head", "hair", "makeup and tattoos", "walk", "face and body"};
             const std::string& t = mode == CPY_ALL ? std::string() : mode == CPY_CLOTHES ? now.clothes_t : mode == CPY_BODY ? now.body_t
                                  : mode == CPY_HEAD ? now.head_t : mode == CPY_HAIR ? now.hair_t : mode == CPY_WALK ? walk_now_text() : now.makeup_t;
-            const bool own_on = mode == CPY_ALL ? look == -1 : t.rfind(cpy_his() + " own", 0) == 0;
+            const bool own_on = mode == CPY_ALL ? look == -1
+                              : mode == CPY_FACE_BODY ? (now.head_t.rfind(cpy_his() + " own", 0) == 0 && now.body_t.rfind(cpy_his() + " own", 0) == 0)
+                              : t.rfind(cpy_his() + " own", 0) == 0;
             cc_row(v, 6, who + "'s own " + OWN[mode], A_OWN, 0, own_on ? "on now" : mode == CPY_ALL ? "everything back" : std::string("back to ") + cpy_his() + " own", own_on);
         }
         if (mode == CPY_ALL && !cc_other() && !head_on() && g_cfg.enabled && (src_default() || contains(g_src_items, SRC_GLASSES)))
@@ -12390,6 +12448,7 @@ void cc_build(CcView& v)
         if (ppl.size() > 1)
             cc_row(v, 6, std::string("Surprise me: a random person's ") + (cm_here ? CPY_WHAT[mode] : "look"), A_RANDOM_PERSON, 0,
                    "any of the " + std::to_string(ppl.size()) + " below");  // shop-ui: short enough not to be cut
+        cc_row(v, 3, g_cc.search, A_SEARCH, 0, "Search NPCs by name, e.g. bartender");
         snprintf(b, sizeof b, "%zu %s%s", ppl.size(), ppl.size() == 1 ? "person" : "people", hv_on() ? ("   -   " + hv_status()).c_str() : "");
         cc_row(v, 2, b);
         const auto& hashes = cc_people_hashes();
@@ -12407,7 +12466,6 @@ void cc_build(CcView& v)
         // whose look this person of the world gets: a list of its own, apart from the list of who to edit
         v.keys = "Type to search   Up/Down choose   Enter: put that look on   PgUp/PgDn page   Esc or F5 close (back up draft)";
         cc_row(v, 2, "PUT SOMEONE'S LOOK ON " + cc_upper(g_pe.label));
-        cc_defaults_row(v);
         cc_row(v, 4, "The head, hair, skin and clothes of the person you pick go onto " + g_pe.label + ". Apply to all updates every " + g_pe.label + " in the world.");
         cc_row(v, 4, "To edit someone else instead, use '1  Choose who to edit'.");
         if (g_pe.base_ok)
@@ -12441,8 +12499,6 @@ void cc_build(CcView& v)
         // a person of the world: only what is kept for them (their size and body), and an explicit Save
         v.keys = "Up/Down choose   Left/Right move a slider   Delete: back to their own   PgUp/PgDn page   Esc or F5 close (back up draft)";
         cc_row(v, 2, cc_upper(g_pe.label) + " - A PERSON OF THE WORLD");
-        if (g_pe.base_ok)
-            cc_defaults_row(v);
         cc_row(v, 4, "Preview only. Save a character under Saved characters, or use Apply to all to update every " + g_pe.label + ".");
         if (!g_pe.base_ok)
             cc_row(v, 4, "Reading " + g_pe.label + "'s body ...");
@@ -12460,9 +12516,7 @@ void cc_build(CcView& v)
         cc_pose_row(v);
         if (g_cc_who == PERSCHAR_LUCIA || g_cc_who == PERSCHAR_JASON)
             cc_row(v,0,"Body presets",A_BP_OPEN,0,"Keep my head and outfit");
-        finish_rows(v);
         shape_library::rows(v);
-        cc_defaults_row(v);
         cc_row(v, 2, "The whole body");
         const float base = cc_size_base(), size = cc_size_now();
         snprintf(b, sizeof b, "%.3f", size);
@@ -12477,11 +12531,20 @@ void cc_build(CcView& v)
                               std::fabs(m) >= 0.005f, a, 0);
             }
         if (!cross) regional_ui::rows(v);
+        if (shape_library::regular())
+            finish_emit(v, finish::Fit);
+        cc_row(v, 2, "Skin and surface");
         cc_row_skin(v, g_cc_skin, A_SKIN, "as made");
         snprintf(b,sizeof b,"%s %d %%", g_cc_warmth<0 ? "cooler" : "warmer",std::abs(g_cc_warmth));
         cc_row_slider(v,"Skin warmth",g_cc_warmth ? b : "as made",float(g_cc_warmth),-100.f,100.f,0.f,g_cc_warmth!=0,A_WARMTH,0);
         snprintf(b, sizeof b, "%d %%", g_cc_wet);
         cc_row_slider(v, "Wet skin", g_cc_wet ? b : "as the game has it", static_cast<float>(g_cc_wet), 0.f, 100.f, 0.f, g_cc_wet != 0, A_WET, 0);
+        if (shape_library::regular()) {
+            for (int fi : {finish::Tier, finish::Stretch, finish::Cellulite, finish::Tan, finish::Seam})
+                finish_emit(v, fi);
+            if (const auto status=finish_status(); !status.empty())
+                cc_row(v,4,status);
+        }
 #ifdef MODMEE_ANATOMY
         if (!g_pe.on && (g_cc_who == PERSCHAR_LUCIA || g_cc_who == PERSCHAR_JASON)) {  // anatomy customization (anatomy.inc)
             cc_row(v, 2, "Anatomy");
@@ -12549,7 +12612,6 @@ void cc_build(CcView& v)
             su_outfits_scan();
         const int body = wd_clothing_body();
         cc_row(v, 2, "OUTFITS - " + cc_upper(who));
-        cc_defaults_row(v);
         wd_clothes_filter_row(v);
         if (cc_ui3_on())  // ui3 (12-19): a page action, beside Defaults and the filter (under the tiles it read as part of an open tile's MORE)
             cc_row(v, 0, "Surprise me", A_SURPRISE_WD, 3, "a random outfit");
@@ -12590,7 +12652,6 @@ void cc_build(CcView& v)
             cc_row(v, 4, "A person's outfit puts on the clothes they wear that are their own (not in the shops). The rest stays as worn: None on the Clothes page takes a piece off.");
     } else if (g_cc.page == P_EXTRA) {
         cc_pose_row(v);
-        cc_defaults_row(v);
         cc_row(v, 2, "Clothes fit");
         cc_row(v, 7, "Naked while adjusting\x1f" "Off|On", A_NAKED, 0, un_manual_on() ? "01" : "10", un_manual_on());  // shop-ui: an option row
         for (int c = 0; c < CF_N; ++c) {  // clothes fit: centimetres outward (+) or inward (-), 0 is the game's own fit
@@ -12608,6 +12669,26 @@ void cc_build(CcView& v)
         }
         motion_preview::rows(v);
         walk_rows(v);
+    } else if (g_cc.page == P_RESET) {
+        v.keys = "Enter: run   Ctrl+Z / Y: Quick Undo   Esc: close";
+        const std::string rwho = g_cc_who == PERSCHAR_JASON ? "Jason" : "Lucia";
+        cc_row(v, 2, "Quick Undo");
+        cc_row(v, 0, "Undo last change", A_RESET_TAB_OP, 0,
+               g_cc_undo.empty() ? "nothing to undo yet" : (g_cc_undo.back().what.empty() ? "last edit" : g_cc_undo.back().what),
+               !g_cc_undo.empty());
+        cc_row(v, 2, "Reset a section");
+        cc_row(v, 0, "Reset face", A_RESET_TAB_OP, 1,
+               g_wear.face.on() ? "face sliders + take off copied face" : "face sliders back to the game's own");
+        cc_row(v, 0, "Reset body", A_RESET_TAB_OP, 2,
+               body_preset::saved.body ? "body sliders, size, skin + own body back" : "body sliders, size and skin back to default");
+        cc_row(v, 0, "Reset clothes & accessories", A_RESET_TAB_OP, 3,
+               rwho + "'s default outfit (keeps face, body & style)");
+        cc_row(v, 0, "Reset hair, makeup & tattoos", A_RESET_TAB_OP, 4,
+               rwho + "'s own hair, brows, makeup, nails and tattoos");
+        cc_row(v, 2, "Full reset");
+        const bool armed = g_ui3_arm_op == 99 && g_now - g_ui3_arm_t < 4.0;
+        cc_row(v, 0, armed ? "Press again to reset everything" : "Reset everything to original", A_RESET_TAB_OP, 5,
+               armed ? "all sliders, copied parts & outfit" : "press twice within 4 s", armed);
     } else if (g_cc.page == P_SETTINGS) {  // shop-ui: the trainer menu's pages, one row per choice
         su_settings_rows(v);
     } else if (g_cc.page == P_SAVED && g_pe.on) {  // a person of the world: saved characters put on them
@@ -12674,7 +12755,6 @@ void cc_build(CcView& v)
         if (!g_pe.base_ok)
             cc_row(v, 4, "Reading " + g_pe.label + "'s body ...");
         else {
-            cc_defaults_row(v);
             cc_row(v, 0, su_pe_save_text(),
                    A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty);
             SuNames names;
@@ -12699,13 +12779,13 @@ void cc_build(CcView& v)
                 cc_row(v, 4, g_pe.label + "'s body has none of these.");
         }
     } else {
-        if (!cc_page_ctls().empty())
-            cc_defaults_row(v);
         const bool more = g_cc.page >= 0 && g_cc.page < static_cast<int>(g_cc_groups.size()) && g_cc_groups[g_cc.page] == CC_UNNAMED;
         if (more)  // sliders (12-15): say what this page is, and the two tools of it
             cc_more_top(v, cross);
         if (!cross && !cc_page_ctls().empty())  // shop-ui (12-10): every page gets its "Surprise me"
             cc_row(v, 0, "Surprise me", A_SURPRISE_PART, 0, "random sliders on this page");
+        if (g_cc.page >= 0 && g_cc.page < static_cast<int>(g_cc_groups.size()))
+            finish_group_rows(v, g_cc_groups[g_cc.page]);
         SuNames names;  // shop-ui: one name per slider on the page (pairs keep theirs; a repeated name gets a number)
         int section = -1;
         const size_t first = v.rows.size();
@@ -14128,7 +14208,7 @@ bool cc_face_wait()
 void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset)
 {
     if (r.act==A_FINISH && (!shape_library::regular() || r.transaction!=g_cc_who ||
-        g_cc.page!=P_BODY || g_load_screen || g_load_now || !g_subj.on || g_subj.who!=g_cc_who ||
+        (g_cc.page!=P_BODY && g_cc.page<0) || g_load_screen || g_load_now || !g_subj.on || g_subj.who!=g_cc_who ||
         g_doll.st!=CcDoll::On || g_doll.veiled || g_doll.model || cc_face_wait())) return;
     if (r.act == A_FS && cc_face_wait()) return;
     if (r.kind != 1 || g_cc.cmp)
@@ -15194,6 +15274,63 @@ void cc_press_do(const CcRow& r, int chip)
     case A_RESET_ALL:
         cc_reset_all();
         break;
+    case A_RESET_TAB_OP: {
+        const std::string rwho = g_cc_who == PERSCHAR_JASON ? "Jason" : "Lucia";
+        switch (r.arg) {
+        case 0: cc_undo(false); break;
+        case 1:
+            cc_mark(-6);
+            for (int c = 0; c < FS_N; ++c) g_fs_v[c] = 0;
+            g_fs_dirty = true;
+            if (g_wear.face.on()) fc_restore();
+            cc_touch();
+            g_cc_note = "Face reset to " + rwho + "'s own. Undo (Ctrl+Z) goes back.";
+            logf("reset tab: face reset on %s", rwho.c_str());
+            break;
+        case 2:
+            if (const uint64_t had = body_preset::saved.body) {
+                if (body_preset::take_own().empty())
+                    body_preset::own_shape(had);
+            }
+            cc_reset_body();
+            body_preset::match_skin("reset tab body");
+            g_cc_note = "Body reset to " + rwho + "'s own. Undo (Ctrl+Z) goes back.";
+            logf("reset tab: body reset on %s", rwho.c_str());
+            break;
+        case 3: {
+            cc_mark(-4);
+            size_t n = 0;
+            for (int pg_idx : {3, 4})
+                for (int k : WD_PAGES[pg_idx].kinds)
+                    if (cr_apply(k)) ++n;
+            if (n) wd_changed(rwho + "'s clothes and accessories reset to default. Undo (Ctrl+Z) goes back.");
+            else g_cc_note = rwho + "'s clothes and accessories are already at default.";
+            logf("reset tab: clothes reset (%zu kinds) on %s", n, rwho.c_str());
+            break;
+        }
+        case 4: {
+            cc_mark(-4);
+            size_t n = 0;
+            for (int k = 31; k <= 38; ++k)
+                if (cr_apply(k)) ++n;
+            if (n) wd_changed(rwho + "'s hair, makeup and tattoos reset to default. Undo (Ctrl+Z) goes back.");
+            else g_cc_note = rwho + "'s hair, makeup and tattoos are already at default.";
+            logf("reset tab: style reset (%zu kinds) on %s", n, rwho.c_str());
+            break;
+        }
+        case 5:
+            if (g_ui3_arm_op != 99 || g_now - g_ui3_arm_t >= 4.0) {
+                g_ui3_arm_op = 99;
+                g_ui3_arm_t = g_now;
+                g_cc_note = "Press Reset everything again within 4 s to confirm.";
+                break;
+            }
+            g_ui3_arm_op = -1;
+            cc_reset_all();
+            break;
+        }
+        break;
+    }
     case A_REPAIR_BODY:
         story_request(g_cc_who);
         if (g_story_manual == g_cc_who && body_preset::saved.body) { body_preset::select({}); cc_touch(); }

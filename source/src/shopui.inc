@@ -1597,6 +1597,8 @@ const wchar_t* su_tab_glyph(const std::string& raw)
         return L"\U0001F9CD";
     if (has("more") || has("slider"))
         return L"\U0001F39A";
+    if (has("reset") || has("default"))
+        return L"\u21BA";
     return L"●";
 }
 void su_rail(SuDraw& d, const CcView& v, const CcWin& w, int now_tab, float s, float H)

@@ -17,9 +17,9 @@
 // clothes button and the "Experimental - head from" row are gone from the page; their code paths are what the modes use.
 // ------------------------------------------------------------------------------------------------
 bool cc_people_edit();  // creator.inc (below): the page lists who to edit, not whose part to copy
-enum CpyMode { CPY_ALL, CPY_CLOTHES, CPY_BODY, CPY_HEAD, CPY_HAIR, CPY_MAKEUP, CPY_WALK, CPY_N };
-constexpr const char* CPY_CHIPS = "Everything|Clothes|Body|Head|Hair|Makeup & tattoos|Walk";
-constexpr const char* CPY_WHAT[CPY_N] = {"whole look and clothes", "clothes", "body", "head", "hair", "makeup and tattoos", "walking style"};
+enum CpyMode { CPY_ALL, CPY_CLOTHES, CPY_BODY, CPY_HEAD, CPY_HAIR, CPY_MAKEUP, CPY_WALK, CPY_FACE_BODY, CPY_N };
+constexpr const char* CPY_CHIPS = "Everything|Clothes|Body|Head|Hair|Makeup & tattoos|Walk|Face & Body";
+constexpr const char* CPY_WHAT[CPY_N] = {"whole look and clothes", "clothes", "body", "head", "hair", "makeup and tattoos", "walking style", "face and body"};
 // walkstyle.inc: the Walk chip copies just their walk; Everything too
 void walk_copy_person(const CcRow& r, bool with_look);
 void walk_own_press();
@@ -260,6 +260,10 @@ std::string cpy_take_text(int mode, int i, int& budget)
         return s;
     };
     switch (mode) {
+    case CPY_FACE_BODY:
+        if (!body || !sex || (other && !g_cfg.copy_any_sex))
+            return std::string(sex == 2 ? "a man's" : "a woman's") + " face & body - other sex: not offered";
+        return with("face, body and shape (keeps your clothes, hair & makeup)");
     case CPY_ALL:
         return with("head, body, hair + their clothes");
     case CPY_BODY:
@@ -545,6 +549,77 @@ void cpy_everything(const CcRow& r)
     cc_pick_person(r.arg);
 }
 
+// Erase donor head/face/eye/mouth/teeth/tongue/ear bone DOFs from g_cc_over so a copied NPC head
+// keeps its own proportions and aligned eyes/mouth instead of getting scaled by mismatched skeleton DOFs.
+int cpy_strip_head_dofs()
+{
+    auto is_head_ctl = [](const CcCtl& c) {
+        if (c.group == "Neck and head")
+            return true;
+        std::string low = c.label;
+        for (char& ch : low)
+            ch = static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch);
+        static const char* const KEYS[] = {
+            "head", "eye", "eyeball", "eyebrow", "brow", "lid", "lip", "mouth",
+            "jaw", "chin", "cheek", "nose", "teeth", "tongue", "ear rig", "face c"
+        };
+        for (const char* k : KEYS)
+            if (low.find(k) != std::string::npos)
+                return true;
+        return false;
+    };
+    int removed = 0;
+    for (const CcCtl& c : g_cc_ctls) {
+        if (is_head_ctl(c) && g_cc_over.erase(c.id))
+            ++removed;
+    }
+    return removed;
+}
+
+// ---- Face & Body: apply body (body_presets.inc) + head/face (face_copy_ui.inc) only, leaving clothes, hair, makeup,
+// nails and tattoos under in-game and F5 control. Never touches g_full_model or WearSet::kinds[31..38].
+void cpy_face_and_body(const CcRow& r)
+{
+    const std::string who = cpy_who(), his = cpy_his();
+    if (cc_look_now() != -1 && !fc_on_looks()) {
+        g_cc_note = who + " wears a whole look: click '" + who + "'s own look' first so Face & Body keeps " + his + " clothes, hair and makeup editable.";
+        return;
+    }
+    const size_t before = g_cc_undo.size();
+    cpy_body(r);
+    const std::string body_note = g_cc_note;
+    if (g_cc_undo.size() == before)
+        return;  // body copy refused; note already explains why
+    const size_t after_body = g_cc_undo.size();
+    cpy_head(r);
+    bool head_ok = g_cc_undo.size() > after_body;
+    if (!head_ok && fc_pending())
+        head_ok = fc_commit_direct();
+    if (head_ok && after_body > before)
+        g_cc_undo.erase(g_cc_undo.begin() + static_cast<ptrdiff_t>(after_body), g_cc_undo.end());
+    int stripped = 0;
+    if (head_ok) {
+        stripped = cpy_strip_head_dofs();
+        for (int c = 0; c < FS_N; ++c)
+            if (facecopy::copy_key(FS_CTLS[c].key))
+                g_fs_v[c] = 0;
+        g_fs_dirty = true;
+        cc_touch();
+    }
+    const std::string label = r.act == A_NEAREST ? "the nearest person" : r.text;
+    const std::string skin = head_ok ? body_preset::match_skin(("face & body of " + label).c_str()) : std::string();
+    cpy_name_step(g_cc_undo, before, label + "'s face & body");
+    if (head_ok) {
+        g_cc_note = "Copied " + label + "'s face & body onto " + who + " - " + his + " clothes, hair, makeup and tattoos stay editable in game." +
+                    (skin.empty() ? "" : " " + skin) + " Undo (Ctrl+Z) goes back.";
+        logf("copy modes: face & body from %s applied on %s (clothes/hair/makeup/tattoos untouched, stripped %d head/eye/mouth DOFs)",
+             label.c_str(), who.c_str(), stripped);
+    } else {
+        g_cc_note = body_note + " (Head could not be copied: " + g_cc_note + ")";
+        logf("copy modes: face & body from %s applied body only on %s (head skipped)", label.c_str(), who.c_str());
+    }
+}
+
 // a person clicked (a row of the list, The nearest person, or "Surprise me: a random person" with its pick)
 void cpy_press_person(const CcRow& r)
 {
@@ -566,6 +641,9 @@ void cpy_press_person(const CcRow& r)
     const int mode = cpy_mode();
     logf("copy modes: %s of %s asked for on %s", CPY_WHAT[mode], r.act == A_NEAREST ? "the nearest person" : r.text.c_str(), cpy_who().c_str());
     switch (mode) {
+    case CPY_FACE_BODY:
+        cpy_face_and_body(r);
+        break;
     case CPY_ALL:
         cpy_everything(r);
         if (r.act!=A_NEAREST && !lc_unconfirmed()) break;
@@ -649,6 +727,33 @@ void cpy_own()
         logf("copy modes: %s's own %s back", who.c_str(), CPY_WHAT[mode]);
         return;
     }
+    if (mode == CPY_FACE_BODY) {
+        const size_t before = g_cc_undo.size();
+        const uint64_t had = body_preset::saved.body;
+        bool did_body = false, did_head = false;
+        if (had) {
+            if (body_preset::take_own().empty()) {
+                body_preset::own_shape(had);
+                did_body = true;
+            }
+        }
+        if (g_wear.face.on()) {
+            const size_t before_head = g_cc_undo.size();
+            fc_restore();
+            did_head = g_cc_undo.size() > before_head;
+            if (did_body && did_head)
+                g_cc_undo.erase(g_cc_undo.begin() + static_cast<ptrdiff_t>(before_head), g_cc_undo.end());
+        }
+        if (!did_body && !did_head) {
+            g_cc_note = who + " has " + his + " own face and body already.";
+            return;
+        }
+        body_preset::match_skin("own face & body back");
+        cpy_name_step(g_cc_undo, before, who + "'s own face & body back");
+        g_cc_note = who + "'s own face and body are going back on. " + who + "'s clothes, hair, makeup and tattoos stay. Undo (Ctrl+Z) goes back.";
+        logf("copy modes: %s's own face & body back (body=%d head=%d)", who.c_str(), int(did_body), int(did_head));
+        return;
+    }
     if (mode == CPY_BODY) {
         const size_t before = g_cc_undo.size();
         const uint64_t had = body_preset::saved.body;
@@ -702,6 +807,7 @@ void cpy_set_mode(int chip)
         "Copy hair: clicking a person puts on their hairstyle, hair colour, beard and eyebrows only.",
         "Copy makeup and tattoos: clicking a person puts on their makeup, nails and tattoos only.",
         "Copy walk: clicking a person gives their walking style only - walking, running and jumping. Fighting stays yours.",
+        "Copy face & body: clicking a person copies only their face and body. Your clothes, hair, makeup and tattoos stay editable in game.",
     };
     g_cc_note = m == CPY_BODY && g_cfg.copy_height ? "Copy body: clicking a person puts on their body and height only." : SAY[m];
     logf("copy modes: mode %d (%s)", m, CPY_WHAT[m]);
@@ -711,6 +817,7 @@ std::string cpy_help()
 {
     const std::string who = cpy_who(), his = cpy_his();
     switch (cpy_mode()) {
+    case CPY_FACE_BODY: return "Click a person: " + who + " gets their face and body only. Clothes, hair, makeup and tattoos stay editable in game.";
     case CPY_ALL: return "Click a person: " + who + " gets their whole look - head, body, hair, makeup - and their clothes. " + who + "'s own clothes come off.";
     case CPY_CLOTHES: return "Click a person: " + who + " wears their clothes and accessories. Everything else stays " + his + " own.";
     case CPY_BODY: return "Click a person: " + who + (g_cfg.copy_height ? " gets their body and height. " : " gets their body. ") + who + "'s head, hair and clothes stay.";
@@ -790,7 +897,7 @@ void cpy_gain_press(int chip)
 // is copied. A press: modmee.ini skin_match, then the tones of what is worn now matched again - one Undo step.
 bool cpy_skin_row_shown(int mode)
 {
-    return mode == CPY_BODY || mode == CPY_HEAD || (body_preset::saved.body && body_preset::saved.who == g_cc_who) || g_wear.face.on() ||
+    return mode == CPY_FACE_BODY || mode == CPY_BODY || mode == CPY_HEAD || (body_preset::saved.body && body_preset::saved.who == g_cc_who) || g_wear.face.on() ||
            g_cc_zone[0] || g_cc_zone[1] || g_cc_zone[2];
 }
 int cpy_skin_chip() { return g_cfg.skin_match == 1 ? 0 : g_cfg.skin_match == 2 ? 1 : 2; }

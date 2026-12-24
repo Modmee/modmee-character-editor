@@ -13,7 +13,8 @@ try {
     await post('error',JSON.stringify({error:'WebGL2 is unavailable. Check hardware acceleration in Edge or Chrome.'}));
     throw error;
 }
-renderer.setSize(384,384);
+const RENDER_SIZE=Math.max(192,Math.min(512,Number(new URLSearchParams(location.search).get('size'))||192));
+renderer.setSize(RENDER_SIZE,RENDER_SIZE);
 renderer.setClearColor(0,0);
 const scene=new T.Scene();
 scene.add(new T.HemisphereLight(0xfff7ed,0xcddafa,1.58));
@@ -25,7 +26,15 @@ const canvas=document.createElement('canvas');
 canvas.width=canvas.height=192;
 const ctx=canvas.getContext('2d',{willReadFrequently:true});
 const V=T.Vector3;
+// Bounded LRU caches prevent re-fetching and re-parsing shared GLBs and texture blobs across variants.
+const GLB_CACHE=new Map(), GLB_LIMIT=24;
+const IMG_CACHE=new Map(), IMG_LIMIT=64;
 async function getGLB(file){
+    if(GLB_CACHE.has(file)){
+        const cached=GLB_CACHE.get(file);
+        GLB_CACHE.delete(file);GLB_CACHE.set(file,cached);
+        return cached;
+    }
     const raw=await (await fetch(file)).arrayBuffer();
     const dv=new DataView(raw);
     if(dv.getUint32(0,true)!==0x46546c67)throw Error('bad glb '+file);
@@ -39,12 +48,24 @@ async function getGLB(file){
         return new T.BufferAttribute(data,k,!!a.normalized);
     };
     const bones=doc.skins?.[0]?.joints.map(i=>doc.nodes[i].name)||[];
-    return {doc,attr,bones,file};
+    const out={doc,attr,bones,file};
+    GLB_CACHE.set(file,out);
+    if(GLB_CACHE.size>GLB_LIMIT)GLB_CACHE.delete(GLB_CACHE.keys().next().value);
+    return out;
 }
 async function image(path){
-    const r=await fetch(path);
-    if(!r.ok)throw Error(path);
-    const im=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    let blob;
+    if(IMG_CACHE.has(path)){
+        blob=IMG_CACHE.get(path);
+        IMG_CACHE.delete(path);IMG_CACHE.set(path,blob);
+    }else{
+        const r=await fetch(path);
+        if(!r.ok)throw Error(path);
+        blob=await r.blob();
+        IMG_CACHE.set(path,blob);
+        if(IMG_CACHE.size>IMG_LIMIT)IMG_CACHE.delete(IMG_CACHE.keys().next().value);
+    }
+    const im=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
     const tex=new T.Texture(im);
     tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;
     return tex;
