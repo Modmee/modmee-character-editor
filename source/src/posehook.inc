@@ -100,7 +100,7 @@ struct StHook {
     uint64_t tramp;           // address of tramp_code (for the stub's indirect call)
     RUNTIME_FUNCTION rf;
     uint8_t unwind[12];
-    uint8_t stub[0x60];
+    alignas(0x1000) uint8_t stub[0x60];
     uint8_t tramp_code[0x40];
 };
 constexpr size_t ST_PATCH_LEN = 19;  // 8 pushes + sub rsp: whole instructions, nothing position-dependent
@@ -199,10 +199,7 @@ std::string st_write_booked(const StWrite& w, Hook* hk)
 // the first `guard` bytes. Nothing in the held part allocates or takes a lock.
 // `was`: only while these n bytes are still there.
 //
-// 0.42.3: several places go in with one hold. Holding the game costs 35 to 65 ms (195 to 210 threads, five runs of
-// 23 December), and opening F5 held it twice in one picture, the first standing lift three times.
-// The threads are asked for one by one from our own process: the older way (hooks_together=0) takes a picture of every thread of
-// every program on the PC and walks through all of it.
+// 0.42.3: several places go in with one hold using the documented Win32 thread snapshot API.
 double st_ms()
 {
     LARGE_INTEGER c, f;
@@ -210,43 +207,7 @@ double st_ms()
     return c.QuadPart * 1000.0 / f.QuadPart;
 }
 constexpr size_t ST_THREADS_MAX = 1024;
-bool st_threads_own(std::vector<HANDLE>& th)
-{
-    using Next = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
-    static const auto next = reinterpret_cast<Next>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread")));
-    if (!next)
-        return false;
-    constexpr LONG NO_MORE = static_cast<LONG>(0x8000001A);
-    const DWORD me = GetCurrentThreadId();
-    HANDLE last = nullptr, mine = nullptr;
-    LONG r = 0;
-    while (th.size() < ST_THREADS_MAX) {
-        HANDLE h = nullptr;
-        r = next(GetCurrentProcess(), last, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &h);
-        if (r < 0 || !h)
-            break;
-        last = h;
-        const DWORD id = GetThreadId(h);
-        if (id && id != me)
-            th.push_back(h);
-        else if (id == me && !mine)
-            mine = h;  // never held; the handle is only needed to ask for the next one
-        else {
-            r = -1;  // a thread without a number, or ours twice: not to be trusted
-            th.push_back(h);
-            break;
-        }
-    }
-    if (mine)
-        CloseHandle(mine);
-    if (r == NO_MORE && mine && !th.empty())
-        return true;
-    for (HANDLE h : th)
-        CloseHandle(h);
-    th.clear();
-    return false;
-}
-bool st_threads_all(std::vector<HANDLE>& th)  // as up to 0.42.2
+bool st_threads_all(std::vector<HANDLE>& th)
 {
     const DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -269,8 +230,7 @@ void st_patch_hold(StWrite* w, size_t count)
     const double t0 = st_ms();
     std::vector<HANDLE> th;
     th.reserve(ST_THREADS_MAX);
-    const bool own = g_cfg.hooks_together && st_threads_own(th);
-    if (!own && !st_threads_all(th)) {
+    if (!st_threads_all(th)) {
         for (size_t k = 0; k < count; ++k)
             if (w[k].result == -2)
                 w[k].result = -1;
@@ -331,8 +291,7 @@ void st_patch_hold(StWrite* w, size_t count)
     }
     let_go.resume();  // before the log: a held thread may own its lock
     const double t2 = st_ms();
-    logf("hooks: %zu of %zu places written with one hold of %zu threads: %.1f ms held, %.1f ms to list them (%s)", written, count, th.size(), t2 - t1, t1 - t0,
-         own ? "our own" : "the PC's");
+    logf("hooks: %zu of %zu places written with one hold of %zu threads: %.1f ms held, %.1f ms to list them", written, count, th.size(), t2 - t1, t1 - t0);
 }
 // Writes them all; a place a thread stands in is tried again, up to `tries` holds.
 void st_patch_all(StWrite* w, size_t count, int tries = 20)
@@ -394,7 +353,7 @@ StHook* st_hook_find()
         return h;
     return st_hook_registered("MOTES_STUDIO_HOOK", 0x314B485345544F4DULL);
 }
-// A page for code within reach of a five-byte jump at `target`, or null.
+// Two pages (RW data page + RX stub page) within reach of a five-byte jump at `target`, or null.
 void* st_page_near(uintptr_t target)
 {
     constexpr uintptr_t reach = 0x7FF00000, grain = 0x10000;
@@ -404,8 +363,8 @@ void* st_page_near(uintptr_t target)
         for (uintptr_t a = from; a < to && VirtualQuery(reinterpret_cast<const void*>(a), &m, sizeof m);) {
             const uintptr_t end = reinterpret_cast<uintptr_t>(m.BaseAddress) + m.RegionSize;
             const uintptr_t at = (a + grain - 1) & ~(grain - 1);
-            if (m.State == MEM_FREE && at + 0x1000 <= std::min(end, to))
-                if (void* p = VirtualAlloc(reinterpret_cast<void*>(at), 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))
+            if (m.State == MEM_FREE && at + 0x2000 <= std::min(end, to))
+                if (void* p = VirtualAlloc(reinterpret_cast<void*>(at), 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))
                     return p;
             if (end <= a)
                 break;

@@ -83,7 +83,7 @@ struct SkHook {
     uint64_t tramp;  // address of tramp_code (the stub jumps through it)
     RUNTIME_FUNCTION rf;
     alignas(4) uint8_t unwind[16];
-    uint8_t stub[0x60];
+    alignas(0x1000) uint8_t stub[0x60];
     uint8_t tramp_code[0x40];
 };
 SkHook* g_skh = nullptr;

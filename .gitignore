@@ -1,6 +1,12 @@
 # Generated locally. No wardrobe cards or exported game files in releases.
+/.vscode/
+/.kilo/
+/.agents/
 **/modmee_thumbs/
 **/LocalCards/
 *.msc
 *.glb
 __pycache__/
+/build/
+/out/
+SECURITY-AUDIT.txt

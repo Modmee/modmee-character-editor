@@ -27,7 +27,7 @@ struct EntrySeen {
     steady::Jump jump;  // Over, Front
     uint8_t now[24] = {};
 };
-constexpr size_t ENTRY_TRAMP2 = 0x800;  // where in the stub's page the second way into the routine is put (entry_plan "again")
+constexpr size_t ENTRY_TRAMP2 = 0x1800;  // where in the stub's RX page the second way into the routine is put (entry_plan "again")
 
 // OUT: the routine's first WHOLE bytes with a jump to STUB in them. FOUND: what is there now; OTHER: how many bytes of that are
 // another mod's jump (0: none). Returns how many bytes change hands, 0: the stub is out of a five-byte jump's reach.
@@ -180,9 +180,14 @@ std::string entry_plan(EntryWrite& w, Hook*& hk, const Site& s, const char* env,
         if (g_entry_again[w.target] >= 3)
             return "another mod keeps taking Modmee's jump out";
         if (memcmp(hk->saved, e.now, whole) != 0) {  // it led on into the mod that is gone: the routine itself comes next now
+            uint8_t* const code = reinterpret_cast<uint8_t*>(hk) + 0x1000;
             uint8_t* const way = reinterpret_cast<uint8_t*>(hk) + ENTRY_TRAMP2;
+            DWORD old = 0;
+            if (!VirtualProtect(code, 0x1000, PAGE_READWRITE, &old))
+                return "could not make the stub page writable";
             memcpy(way, e.now, whole);
             entry_go(way + whole, w.target + whole);
+            VirtualProtect(code, 0x1000, PAGE_EXECUTE_READ, &old);
             FlushInstructionCache(GetCurrentProcess(), way, whole + 14);
             memcpy(hk->saved, e.now, whole);
             InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&hk->tramp), static_cast<LONG64>(reinterpret_cast<uintptr_t>(way)));
@@ -213,13 +218,19 @@ std::string entry_plan(EntryWrite& w, Hook*& hk, const Site& s, const char* env,
             hk = nullptr;  // built for other first bytes and never put in place
         if (!hk) {
             auto* h = static_cast<Hook*>(w.front && e.jump.len == 5 ? st_page_near(w.target)
-                                                                    : VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+                                                                    : VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
             if (!h)
                 return "no memory for the stub";
             build(h);
             if (w.front)
                 entry_go(h->tramp_code, e.jump.to);
-            FlushInstructionCache(GetCurrentProcess(), h, 0x1000);
+            DWORD old = 0;
+            uint8_t* const code = reinterpret_cast<uint8_t*>(h) + 0x1000;
+            if (!VirtualProtect(code, 0x1000, PAGE_EXECUTE_READ, &old)) {
+                VirtualFree(h, 0, MEM_RELEASE);
+                return "could not make the stub executable";
+            }
+            FlushInstructionCache(GetCurrentProcess(), code, 0x1000);
             if (!RtlAddFunctionTable(&h->rf, 1, reinterpret_cast<DWORD64>(h)))
                 logf("%s: could not register the stub's unwind data (continuing)", what);
             char v[40];

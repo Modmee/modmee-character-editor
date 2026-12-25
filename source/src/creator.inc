@@ -5076,7 +5076,7 @@ struct CvHook {
     uint32_t installed;
     RUNTIME_FUNCTION rf;
     uint8_t unwind[8];
-    uint8_t stub[0x80];
+    alignas(0x1000) uint8_t stub[0x80];
 };
 constexpr uint64_t CV_MAGIC = 0x4d4f444d43414d31ULL;
 const Site S_CAM_FINAL_SET{0x05DB2BD0, {0x48, 0x89, 0xca, 0x48, 0x8d, 0x0d, 0x66, 0xa3, 0x27, 0x04, 0xe9, 0xd1, 0xcc, 0x5f, 0xff, 0xcc}};
@@ -5322,7 +5322,7 @@ std::string cv_hook_plan(StWrite& w)
         return "the game's camera routine is not what this build expects";
     const uintptr_t target = g_base + S_CAM_FINAL_SET.rva;
     if (!g_cvh) {
-        auto* h = static_cast<CvHook*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        auto* h = static_cast<CvHook*>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
         if (!h)
             return "no memory for the stub";
         memset(h, 0, sizeof *h);
@@ -5354,7 +5354,12 @@ std::string cv_hook_plan(StWrite& w)
         h->rf.BeginAddress = static_cast<DWORD>(reinterpret_cast<uintptr_t>(h->stub) - base);
         h->rf.EndAddress = static_cast<DWORD>(reinterpret_cast<uintptr_t>(q) - base);
         h->rf.UnwindData = static_cast<DWORD>(reinterpret_cast<uintptr_t>(h->unwind) - base);
-        FlushInstructionCache(GetCurrentProcess(), h, 0x1000);
+        DWORD old = 0;
+        if (!VirtualProtect(h->stub, 0x1000, PAGE_EXECUTE_READ, &old)) {
+            VirtualFree(h, 0, MEM_RELEASE);
+            return "could not make the stub executable";
+        }
+        FlushInstructionCache(GetCurrentProcess(), h->stub, 0x1000);
         if (!RtlAddFunctionTable(&h->rf, 1, static_cast<DWORD64>(base)))
             logf("editor view: could not register the stub's unwind data (continuing)");
         char v[40];
@@ -5409,7 +5414,7 @@ std::string cv_hook2_plan(StWrite& w)
         return "the game's picture routine is not what this build expects";
     const uintptr_t target = g_base + S_CAM_TO_VIEW.rva;
     if (!g_cvh2) {
-        auto* h = static_cast<CvHook*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        auto* h = static_cast<CvHook*>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
         if (!h)
             return "no memory for the stub";
         memset(h, 0, sizeof *h);
@@ -5434,7 +5439,12 @@ std::string cv_hook2_plan(StWrite& w)
         put({0x48, 0xB8}), imm(cp);                 // mov rax, the copy routine
         put({0xFF, 0xD0});                          // call rax
         put({0xFF, 0x25, 0, 0, 0, 0}), imm(target + 15);  // back into the game's routine
-        FlushInstructionCache(GetCurrentProcess(), h, 0x1000);
+        DWORD old = 0;
+        if (!VirtualProtect(h->stub, 0x1000, PAGE_EXECUTE_READ, &old)) {
+            VirtualFree(h, 0, MEM_RELEASE);
+            return "could not make the stub executable";
+        }
+        FlushInstructionCache(GetCurrentProcess(), h->stub, 0x1000);
         char v[40];
         snprintf(v, sizeof v, "%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(h)));
         SetEnvironmentVariableA("MODMEE_CAM_HOOK2", v);

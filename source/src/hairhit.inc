@@ -46,7 +46,7 @@ struct HhHook {
     uint64_t tramp;
     RUNTIME_FUNCTION rf;
     uint8_t unwind[16];
-    uint8_t stub[0x70];
+    alignas(0x1000) uint8_t stub[0x70];
     uint8_t tramp_code[0x40];
 };
 HhHook* g_hh_hook = nullptr;   // the capsule test's

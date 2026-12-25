@@ -53,7 +53,7 @@ struct GtHook {
     uint64_t tramp;      // address of tramp_code (for the stub's indirect jump)
     RUNTIME_FUNCTION rf;
     uint8_t unwind[16];
-    uint8_t stub[0x60];
+    alignas(0x1000) uint8_t stub[0x60];
     uint8_t tramp_code[0x40];
 };
 GtHook* g_gt_hook = nullptr;
