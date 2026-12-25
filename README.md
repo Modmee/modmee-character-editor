@@ -11,6 +11,18 @@
 
 **Want to film your characters?** [**Modmee Director**](https://github.com/Modmee/modmee-director) is our movie editor for the story mode of GTA VI. Record a scene, go back into it and look at it from any side, set your cameras, cut it, and save it as a film with sound. With Modmee 0.43.0 or newer, people keep the faces and bodies you gave them. It is a mod of its own and an **experimental pre-release**: expect bugs, and read on its page what does not work yet.
 
+## Experimental 0.43.1-rc.1 · Three fixes on top of 0.43.0
+
+**[Download the experiment](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.1-rc.1)** · [Latest stable](https://github.com/Modmee/modmee-character-editor/releases/latest)
+
+**Experimental, not tried in the game yet.** Back up your saves first. It installs like 0.43.0, with its own setup, and has no new switches. The character tools of 0.43.0 go with it. The rest of this page describes 0.43.0.
+
+- **A saved character of yourself keeps what you gave it, also under another look.** If somebody else's look was on when you put a saved character of yourself on in F5, closing F5 undid the clothes you had picked for it, a copied face and a removed tattoo. Older than 0.43.0.
+- **Look service, two looks on one person.** A second look on the same Jason or Lucia no longer keeps face sliders of the first one, also after a refused look. Only other mods, such as a movie editor, use the service (`look_service=1`). New in 0.43.0.
+- **Look service, a refused request.** The other mod now gets the reason, for example the adult check, instead of "they are gone again". New in 0.43.0.
+
+The source of this version also has a fix for imported characters: they read a `modmee.ini` saved as UTF-16 the way the editor does (`lookup_front`, `hidden_drives`). It comes with the next character tools, not with this download.
+
 ## 0.43.0 · Saved looks and F5 on Linux
 
 **[Download the Universal ZIP for Windows x64](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.0/ModmeeCharacterEditor-0.43.0-Universal.zip)** · [Release notes and checksum](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.0) · [Install or upgrade](#install)
@@ -491,7 +503,7 @@ This is a test build. Keep a separate save. The editor uses existing profiles an
 - Setup names a file that is missing or blocked: most often a virus scanner took it. Please leave your scanner on and do not force it. Tell us in [#116](https://github.com/Modmee/modmee-character-editor/issues/116) what the scanner calls the file. Its history shows the name. Setup goes on without `modmee_garment.exe`, and says what does not work then. For every other file it stops.
 - "The files that belong to setup are not here": the ZIP was only opened, not unpacked. Right-click it, choose **Extract All** and start setup from the new folder.
 
-To undo, close the game and reopen the same installer. Choose the same folder and **Undo last install**. Backups are under `Modmee-backups`. **Recover** resumes an interrupted rollback. A file that is simply missing is put back. A file that you changed later is never overwritten: setup stops and names it. To go back all the same, move it to another folder and start setup again. Two files do not come back: setup keeps no copy of `modmee_garment.exe` and `modmee_online.exe` from the versions up to 0.42.9. It says so, and F5 of that version says that a file is missing. Without these copies the setup of an older version cannot undo its own update either. To go back to an older version, install it from its own ZIP. The complete source of this version is on its release page and here on GitHub, under the tag of its number. The ZIP does not hold it.
+To undo, close the game and reopen the same installer. Choose the same folder and **Undo last install**. Backups are under `Modmee-backups`. **Recover** resumes an interrupted rollback. A file that is simply missing is put back. A file that you changed later is never overwritten: setup stops and names it. To go back all the same, move it to another folder and start setup again. Two files do not come back: setup keeps no copy of `modmee_garment.exe` and `modmee_online.exe` from the versions up to 0.43.0. It says so, and F5 of that version says that a file is missing. Without these copies the setup of an older version cannot undo its own update either. To go back to an older version, install it from its own ZIP. The complete source of this version is on its release page and here on GitHub, under the tag of its number. The ZIP does not hold it.
 
 When **Recover** cannot go back, setup offers to move the backup of the stopped operation to `Modmee-backups-old`. It deletes nothing, and **Install Modmee** works again after that.
 

@@ -1,4 +1,4 @@
-# Models and Custom clothing (0.43.0)
+# Models and Custom clothing (0.43.1-rc.1)
 
 **F5 → Clothes → Custom clothing** imports your own garment, fits it to Lucia or Jason, lets you adjust and recolour it with a private preview, saves it by name and puts it on — all inside F5. Inspired by [Vice City Studio](https://github.com/DVS-code/Vice-City-Studio) by DVS-code ([notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.0/NOTICE-vicecitystudio.md)). The importers for clothes and characters also build on [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT, `NOTICE-vicepeds.md`).
 
