@@ -3019,6 +3019,7 @@ enum CcAct {
     A_PE_SIZE, A_PE_CTL, A_PE_SAVE, A_PE_RESET, A_PE_LOOK, A_PE_SKIN,  // a person of the world in the editor: sliders, Save, Reset, their look
     A_WD_KIND, A_WD_PIECE, A_WD_NONE, A_WD_OWN, A_WD_RESET, A_WD_ALL, A_WD_JUMP,  // the wardrobe pages (wear_ui.inc)
     A_PE_SLOT, A_PE_SLOT_NEW,
+    A_PE_SAVE_ONE,  // one_person.inc: Save for this person only
     A_SETTING,  // shop-ui: a row of the Settings page (the trainer menu's pages in the editor)  // a person of the world: a saved character put on them, they saved as a character
     A_SURPRISE_WD, A_SURPRISE_PART, A_SURPRISE_ALL,  // shop-ui (12-10): "Surprise me" on a wardrobe page, a body part page, the whole character
     A_OUTFIT, A_OUTFIT_NEW,  // shop-ui (12-10): a saved outfit put on, the outfit worn now saved
@@ -4232,6 +4233,7 @@ float cc_rand(float lo, float hi)
 // ---- the pages -------------------------------------------------------------------------------------
 // A person of the world in the editor (12-09 rebuild): see pe_begin below.
 struct PeSession {
+    uint64_t one = 0;    // the saved change in the editor is this one person's (one_person.inc)
     std::string variant; // framed full look, independent of the per-model cache
     uint32_t kit=0;
     float variant_size=0;
@@ -5579,6 +5581,7 @@ struct CcNpc {
     uintptr_t ptr = 0;        // "Person nearby": the very person picked (0: picked from the list)
     uint32_t worn_kit = 0;    // the outfit `worn` is from (0: a saved record from before 0.42.0, which does not tell)
     bool checked = false;  // the adult check passed already (a saved record, or the person in the world); else it is made on the copy
+    uint64_t one = 0;      // "Person nearby": which head is theirs (one_person.inc)
     int passed = 0;        // "Person nearby": so many stood closer and could not be checked as adults (F5 says so)
 } g_npc;
 // The pieces that make the body (heads, upper and lower body): the same in a and b, and b has some.
@@ -5606,6 +5609,7 @@ const std::vector<Item>& npc_own() { return npc_worn_foreign() ? g_npc.fresh : g
 uint32_t npc_own_kit() { return g_npc.worn_kit && !npc_worn_foreign() ? g_npc.worn_kit : g_npc.fresh_kit; }
 bool g_npc_browse = false;  // the list of everyone is open to pick a person of the world
 struct NpcEdit {
+    uint64_t one = 0;    // only for whoever of the model has this head (0: everyone; one_person.inc)
     std::string variant; // framed full look, independent of the per-model cache
     std::vector<Item> variant_outfit;
     uint32_t kit=0;
@@ -5798,6 +5802,7 @@ struct PgSeen {
     uint64_t lo = 0, hi = 0;
     int ok = 0;  // 1 adult, -1 refused
     float own = 0;
+    uint64_t one = 0;        // which head is theirs (one_person.inc)
     std::vector<Item> face;  // their own head and eyes, as the game last gave them (pg_face, #118)
     uint32_t kit = 0;        // the outfit of the game's these come from (0: not known)
     int face_tries = 0;      // put-ons for a face that is gone, in a row (a helmet may hide the head for good)
@@ -6065,6 +6070,8 @@ bool npc_read(const std::filesystem::path& f, NpcEdit& e)
             continue;
         if (sscanf(line, "model %llx", &m) == 1)
             e.model = m;
+        else if (sscanf(line, "one %llx", &m) == 1)
+            e.one = m;
         else if (sscanf(line, "look %llx", &m) == 1)
             e.look = m;
         else if (sscanf(line, "size %f", &v) == 1)
@@ -6087,6 +6094,7 @@ bool npc_read(const std::filesystem::path& f, NpcEdit& e)
     }
     return e.model != 0;
 }
+#include "one_person.inc"
 void npc_load_all()
 {
     g_npc_loaded = true;
@@ -6098,10 +6106,11 @@ void npc_load_all()
     std::error_code ec;
     for (auto it = std::filesystem::directory_iterator(g_dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
         const std::wstring n = it->path().filename().wstring();
-        if (n.rfind(L"modmee_npc_", 0) != 0 || it->path().extension() != L".txt")
+        const bool single = n.rfind(L"modmee_one_", 0) == 0;
+        if ((!single && n.rfind(L"modmee_npc_", 0) != 0) || it->path().extension() != L".txt")
             continue;
         NpcEdit e;
-        if (!npc_read(it->path(), e) || model_child(e.model))
+        if (!npc_read(it->path(), e) || model_child(e.model) || single != (e.one != 0))
             continue;
         if (e.look && e.variant.empty()) {  // the look's person: their record, adult-checked again now; nothing is taken from one that fails
             const GroupOwn own(e.look);  // (#51)
@@ -6163,7 +6172,8 @@ void pe_begin()
     g_pe.model = g_npc.model, g_pe.who = g_npc.who, g_pe.label = g_npc.label.empty() ? std::string("This person") : g_npc.label;
     g_pe.t0 = g_now;
     for (const NpcEdit& e : g_npc_edits)
-        if (e.model == g_pe.model) {
+        if (&e == one_edit(g_pe.model, g_npc.one)) {
+            g_pe.one = e.one;
             for (const auto& [id, v] : e.ctl)
                 g_pe.over[id] = v;
             g_pe.size = e.size;
@@ -6194,7 +6204,7 @@ void pe_begin()
 // the file fails. The loader only reads .txt files, never the staging file.
 bool pe_persist(const NpcEdit& e, const std::string& label, bool clear)
 {
-    const auto file = npc_file(e.model);
+    const auto file = e.one ? one_file(e.model, e.one) : npc_file(e.model);
     if (clear)
         return DeleteFileW(file.c_str()) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
     auto tmp = file;
@@ -6204,6 +6214,8 @@ bool pe_persist(const NpcEdit& e, const std::string& label, bool clear)
         return false;
     fprintf(f,"%s\n",modmee::Document::header);
     fprintf(f, "model %016llx\nlabel %s\nsize %.4f\n", static_cast<unsigned long long>(e.model), label.c_str(), e.size);
+    if (e.one)
+        fprintf(f, "one %016llx\n", static_cast<unsigned long long>(e.one));
     if (!e.variant.empty()) {
         fprintf(f,"variant 1\n");
         for (size_t p=0;p<e.variant.size();) {
@@ -6229,7 +6241,7 @@ bool pe_persist(const NpcEdit& e, const std::string& label, bool clear)
     return false;
 }
 // Save: what differs from their own goes to modmee_npc_<model>.txt and onto everyone of that model in the world.
-bool pe_apply_all(int session)
+bool pe_apply_all(int session, bool single = false)
 {
     PeSession& s = g_pe;
     if (!s.on || !s.model || !g_cc.open || g_subj.on || session != s.session || session <= 0 || !s.dirty || g_npc.model != s.model)
@@ -6242,7 +6254,11 @@ bool pe_apply_all(int session)
         g_cc_note = "That person cannot be edited: adults only.";
         return false;
     }
-    if (s.apply_until < g_now) {
+    if (single && !g_npc.one) {
+        g_cc_note = "Stand near the person and choose The nearest person first.";
+        return false;
+    }
+    if (!single && s.apply_until < g_now) {
         s.apply_until = g_now + 4;
         g_cc_note = "Update every " + s.label + " in the world? Press Apply to all again to confirm.";
         return false;
@@ -6250,8 +6266,9 @@ bool pe_apply_all(int session)
     s.apply_until = -1;
     NpcEdit e;
     e.model = s.model;
+    e.one = single ? g_npc.one : 0;
     e.size = s.size > s.own + 0.002f ? std::clamp(s.size, std::max(s.own, CC_MIN_SIZE), CC_MAX_SIZE) : 0.f;
-    e.skin = std::clamp(s.skin, -100, 100);
+    e.skin = single ? 0 : std::clamp(s.skin, -100, 100);  // the tone is the game's per model: never for one person
     for (const auto& [id, v] : s.over)
         if (pe_offered(id) && std::isfinite(v) && std::fabs(v - pe_base_val(id)) > 2e-3f)
             e.ctl.emplace_back(id, v);
@@ -6273,8 +6290,10 @@ bool pe_apply_all(int session)
     {  // what the people of this model in the world wore of the old record comes off them again (their own pieces back)
         const NpcEdit* was = nullptr;
         for (const NpcEdit& x : g_npc_edits)
-            if (x.model == e.model)
+            if (x.model == e.model && x.one == e.one)
                 was = &x;
+        if (single && !was)
+            was = one_edit(e.model, 0);  // they wore everyone's until now
         std::vector<Item> old;
         if (was && was->look && was->look != e.look)
             old = was->look_items;
@@ -6295,7 +6314,7 @@ bool pe_apply_all(int session)
         } else {
             npc_restore_drop(e.model);
             NpcRestore r;
-            r.model = e.model, r.old = old, r.own = *own, r.only = only, r.until = g_now + 180.0;
+            r.model = e.model, r.old = single ? std::vector<Item>{} : old, r.own = *own, r.only = single ? g_npc.ptr : only, r.until = g_now + 180.0;
             r.kit = own == &g_npc.fresh ? g_npc.fresh_kit : g_npc.worn_kit;
             g_npc_restore.push_back(std::move(r));
             logf("person edit: %s - %s of model %016llx in the world get their own %zu pieces back (%s)", s.label.c_str(),
@@ -6303,8 +6322,9 @@ bool pe_apply_all(int session)
                  static_cast<unsigned long long>(e.model), own->size(), own == &g_npc.fresh ? "as a fresh copy of them wears them" : "from their record");
         }
     }
-    g_npc_edits.erase(std::remove_if(g_npc_edits.begin(), g_npc_edits.end(), [&](const NpcEdit& x) { return x.model == e.model; }), g_npc_edits.end());
+    g_npc_edits.erase(std::remove_if(g_npc_edits.begin(), g_npc_edits.end(), [&](const NpcEdit& x) { return x.model == e.model && x.one == e.one; }), g_npc_edits.end());
     s.dirty = false;
+    s.one = clear ? 0 : e.one;
     if (clear) {
         ++g_npc_gen;
         s.saved = false;
@@ -6315,6 +6335,12 @@ bool pe_apply_all(int session)
     e.gen = ++g_npc_gen;
     g_npc_edits.push_back(e);
     s.saved = true;
+    if (single) {
+        g_cc_note = "Saved for this person only. They get it whenever they are around.";
+        logf("person edit: %s saved for one person (model %016llx, head %016llx) - %zu body controls, %zu wardrobe kinds", s.label.c_str(),
+             static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.one), e.ctl.size(), e.wear.kinds.size());
+        return true;
+    }
     g_cc_note = "Saved: every " + s.label + " in the world gets this" + (e.look ? " - the look of " + s.look_label + " and the body." : " body.");
     logf("person edit: %s saved (model %016llx) - look %016llx, %zu body controls, size %.3f, skin tone %d %% and %zu wardrobe kinds for everyone of this model in"
          " the world", s.label.c_str(), static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), e.ctl.size(), e.size, e.skin,
@@ -8108,12 +8134,12 @@ void npc_world_tick()
                     }
                 }
                 if (sn.ok > 0)
-                    sn.face = pg_face(worn), sn.kit = equipped_outfit(h);
+                    sn.face = pg_face(worn), sn.one = one_head(worn), sn.kit = equipped_outfit(h);
                 float pm[16];
                 if (sn.ok > 0 && safe_read(p + 0x40, pm, sizeof pm) && std::isfinite(pm[7]) && std::fabs(pm[7]) < 0.3f)
                     sn.own = 1.f + pm[7];
             }
-            if (sn.ok <= 0)
+            if (sn.ok <= 0 || one_edit(e.model, sn.one) != &saved)
                 continue;
             pg_hold_own(e, sn, own_held);
             if (sn.look != e.look || sn.gen != e.gen) {  // a new Save (a look, their own again, the wardrobe): asked anew
@@ -8532,6 +8558,7 @@ bool npc_pick()
     g_npc = CcNpc{};
     g_npc.model = m, g_npc.who = npc_who(m), g_npc.worn = worn, g_npc.checked = true, g_npc.ptr = p, g_npc.passed = refused;
     g_npc.worn_kit = equipped_outfit(g);
+    g_npc.one = one_of(p, g, worn);
     g_npc.label = "Person";
     for (const auto& pr : g_people)
         if (vise::game::model_hash64(pr.first.c_str()) == m) {
@@ -9391,6 +9418,7 @@ void cc_doll_tick()
                 d.mir = 1;  // the person's own pieces go onto the copy (not what is left of someone's look)
             g_cc.page = P_BODY, g_cc.sel = 0, g_cc.top = 0;
             g_cc_note = g_pe.label + ": preview only. Recovery copies keep edited drafts. Apply to all updates matching NPCs.";
+            one_room_open();
             if (g_npc.variant) variants::attach();
         } else if (d.ptr && d.who) {
             copy_warm::came(d);
@@ -10566,6 +10594,7 @@ void su_prev_back(const char* why);  // (below)
 extern bool g_su_reselect;
 void cc_who_ask(int who)
 {
+    g_one_room = false;
     if (!sharing::guard()) return;
     su_prev_back("another character chosen");  // shop-ui: while the set it was made on is still the one in place
     if (who == 3) {  // anyone: the list of everybody opens
@@ -10691,6 +10720,7 @@ void cc_row(CcView& v, int kind, std::string text, int act = A_NONE, int arg = 0
     r.act = act, r.arg = arg;
     r.on = on;
 }
+#include "one_person_ui.inc"
 // clothmesh.inc: no shape is written while the editor works on another body than the played one's
 bool cm_rest() { return g_bs_on || g_pe.on || (g_subj.on && g_subj.cross); }
 #include "npc_variant_menu.inc"
@@ -12448,8 +12478,8 @@ bool cc_has_search(const CcView& v)  // the page shows a search box: typing goes
     return std::any_of(v.rows.begin(), v.rows.end(), [](const CcRow& r) { return r.kind == 3; });
 }
 // shop-ui: the person's Save row, short enough for the panel (the old line was cut: "Nothing to save: Person is as the game made...")
-std::string su_pe_save_text() { return g_pe.dirty ? (g_pe.apply_until >= g_now ? "Confirm update for every " : "Apply to all: ") + g_pe.label : g_pe.saved ? std::string("Applied") : std::string("No changes"); }
-std::string su_pe_save_value() { return g_pe.dirty ? std::string() : g_pe.saved ? "every " + g_pe.label + " has it" : std::string("as the game made them"); }
+std::string su_pe_save_text() { return g_pe.dirty ? (g_pe.apply_until >= g_now ? "Confirm update for every " : "Apply to all: ") + g_pe.label : g_pe.saved ? std::string(g_pe.one ? "Saved for this person" : "Applied") : std::string("No changes"); }
+std::string su_pe_save_value() { return g_pe.dirty ? std::string() : g_pe.saved ? (g_pe.one ? std::string("only they have it") : "every " + g_pe.label + " has it") : std::string("as the game made them"); }
 // shop-ui: the names of a page's sliders, one each. Pair labels are reserved; a guessed name seen twice gets a number that
 // no other slider of the page is called by ("Look target 6").
 struct SuNames {
@@ -13044,7 +13074,7 @@ void cc_build(CcView& v)
         cc_row(v, 4, "To edit someone else instead, use '1  Choose who to edit'.");
         if (g_pe.base_ok)
             cc_row(v, 0, su_pe_save_text(),
-                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty);
+                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty), one_row(v);
         cc_row(v, 3, g_cc.search, A_SEARCH, 0, "Search whose look, e.g. bartender");
         cc_row(v, 7, "Age\x1f" "Any age|Young adult|Middle-aged|Older", A_FAGE, 0, cc_flags(4, g_cc.f_age));
         cc_row(v, 7, "Skin\x1f" "Any skin|White|Latin|Black|East Asian|Middle Eastern|South Asian", A_FSKIN, 0, cc_flags(7, g_cc.f_skin));
@@ -13080,7 +13110,7 @@ void cc_build(CcView& v)
             cc_row(v, 4, "Reading " + g_pe.label + "'s body ...");
         else {
             cc_row(v, 0, su_pe_save_text(),
-                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty);
+                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty), one_row(v);
             cc_row(v, 2, "The whole body");
             const float lo = std::max(g_pe.own, CC_MIN_SIZE), now = g_pe.size > 0 ? g_pe.size : g_pe.own;
             snprintf(b, sizeof b, "%.3f", now);
@@ -13252,7 +13282,7 @@ void cc_build(CcView& v)
                      "A woman's goes on women, a man's on men.");
         if (g_pe.base_ok)
             cc_row(v, 0, su_pe_save_text(),
-                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty);
+                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty), one_row(v);
         else
             cc_row(v, 4, "Reading " + g_pe.label + "'s body ...");
         if (page_reading(g_pe_slots_look))
@@ -13311,7 +13341,7 @@ void cc_build(CcView& v)
         else {
             cc_defaults_row(v);
             cc_row(v, 0, su_pe_save_text(),
-                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty);
+                   A_PE_SAVE, g_pe.session, su_pe_save_value(), g_pe.dirty), one_row(v);
             SuNames names;
             for (const CcCtl* c : cc_page_ctls())
                 if (!cc_hidden(*c) && pe_offered(c->id))
@@ -15473,6 +15503,9 @@ void cc_press_do(const CcRow& r, int chip)
         break;
     case A_PE_SAVE:
         pe_apply_all(r.arg);
+        break;
+    case A_PE_SAVE_ONE:
+        pe_apply_all(r.arg, true);
         break;
     case A_PE_SLOT:
         pe_put_saved(r.arg);

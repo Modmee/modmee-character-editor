@@ -75,7 +75,7 @@ bool read(vise::NativeHandle h,uintptr_t p,uint64_t m,Look& out)
     x.controls=read_body(p);
     x.hairRead=hc_variant_ids(p,x.hair);
     if (g_pe.on && p==cc_doll_ptr()) x.skin=g_pe.skin;
-    else for (const auto& edit:g_npc_edits) if (edit.model==m) x.skin=edit.skin;
+    else for (const auto& edit:g_npc_edits) if (edit.model==m && !edit.one) x.skin=edit.skin;
     float mat[16];
     if (safe_read(p+0x40,mat,sizeof mat) && std::isfinite(mat[7]) &&
         std::fabs(mat[7]-mat[11])<1e-5f && std::fabs(mat[7])<0.3f) x.size=1.f+mat[7];

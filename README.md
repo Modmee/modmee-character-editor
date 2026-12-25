@@ -11,6 +11,10 @@
 
 **Want to film your characters?** [**Modmee Director**](https://github.com/Modmee/modmee-director) is our movie editor for the story mode of GTA VI. Record a scene, go back into it and look at it from any side, set your cameras, cut it, and save it as a film with sound. With Modmee 0.43.0 or newer, people keep the faces and bodies you gave them. It is a mod of its own and an **experimental pre-release**: expect bugs, and read on its page what does not work yet.
 
+## Next · Dress one person and keep it
+
+- **Changing room, for one person.** Pick somebody standing near you with **Choose another character**, then **Changing room** on the **Character** page. It opens the clothes page for that person. **Save for this person only** keeps their clothes, hair and body, and puts them back on when you meet that person again. Other people of the same model stay as they are. A person is told apart by their model and head, so two people who share both also share the look. Skin tone is not kept, because the game holds it for the whole model. Not tried in the game yet.
+
 ## 0.43.1 · Saved characters of yourself keep their clothes
 
 **[Download the Universal ZIP for Windows x64](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.1/ModmeeCharacterEditor-0.43.1-Universal.zip)** · [Release notes and checksum](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.1) · [Install or upgrade](#install)

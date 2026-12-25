@@ -2598,10 +2598,10 @@ void gt_person_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t t
     uint64_t m = 0;
     if (!rd(ped + 0x20, arch) || arch < 0x10000 || !rd(arch + 0x60, m) || !m || model_child(m))
         return;
-    const NpcEdit* e = nullptr;
-    for (const auto& x : g_npc_edits)
-        if (x.model == m)
-            e = &x;
+    const auto known = g_pg_seen.find(ped);  // (someone not checked yet is left to the tick below)
+    const NpcEdit* e = one_edit(m, known != g_pg_seen.end() ? known->second.one : 0);
+    if (!e && known == g_pg_seen.end())
+        e = one_any(m);
     NpcEdit part;
     if (e && scene) {
         part = pg_scene_part(*e);
