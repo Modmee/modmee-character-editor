@@ -11,12 +11,13 @@ EXPORTS = {
     "character.bin": HOST | {"modmee_character_" + n for n in
         ("leads_v1", "prepare_v1", "ready_v1", "retire_v1", "status_v1", "step", "view_step_v1")},
 }
-# VS 2022 static CRT, rc.4 Release import tables. Review toolchain changes explicitly.
+# VS 2022/2026 static CRT, Release import tables. Review toolchain changes explicitly.
 COMMON = set("""kernel32.dll user32.dll gdi32.dll ole32.dll oleaut32.dll
 d3d11.dll dwmapi.dll""".split()) | {
     "api-ms-win-core-" + suffix + ".dll" for suffix in """
     heap-l2-1-0 localization-l1-2-0 synch-l1-2-0 synch-l1-1-0 processthreads-l1-1-0
-    string-l1-1-0 file-l1-1-0 file-l1-2-2 file-l2-1-0 processthreads-l1-1-1
+    string-l1-1-0 file-l1-1-0 file-l1-2-0 file-l1-2-2 file-l2-1-0 io-l1-1-0
+    processenvironment-l1-1-0 processthreads-l1-1-1 sysinfo-l1-1-0 sysinfo-l1-2-0
     util-l1-1-0 debug-l1-1-0 errorhandling-l1-1-0 interlocked-l1-1-0
     winrt-l1-1-0 winrt-error-l1-1-1""".split()}
 IMPORTS = {
@@ -26,14 +27,18 @@ IMPORTS = {
     "character.bin": COMMON | {"bcrypt.dll", "api-ms-win-core-sysinfo-l1-1-0.dll",
                                 "api-ms-win-core-rtlsupport-l1-1-0.dll"},
 }
+# Dynamic MSVC CRT (/MD) imports used by the standalone programs (modmee_garment.exe, modmee_online.exe).
+CRT_DLL = {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"} | {
+    "api-ms-win-crt-" + suffix + "-l1-1-0.dll" for suffix in """
+    convert environment filesystem heap locale math runtime stdio string time""".split()}
 PROGRAMS = {"modmee_garment.exe", "modmee_online.exe"}
 for program in PROGRAMS:
     EXPORTS[program] = set()
-# Garment Studio's converter reads files and writes files: no network, no sign-in, no window. Nothing but Kernel32.
-IMPORTS["modmee_garment.exe"] = {"kernel32.dll"}
+# Garment Studio's converter reads files and writes files: no network, no sign-in, no window. Nothing but Kernel32 and the dynamic CRT.
+IMPORTS["modmee_garment.exe"] = {"kernel32.dll"} | CRT_DLL
 # F5 -> Models: the Sketchfab sign-in window (User32, COM), its profile folder (Shell32) and Microsoft's WebView2 loader
 # (Advapi32). No connection of its own (the editor searches and downloads), no sockets, no Credential Manager, no browser start.
-IMPORTS["modmee_online.exe"] = {"kernel32.dll", "ole32.dll", "shell32.dll", "user32.dll", "advapi32.dll"}
+IMPORTS["modmee_online.exe"] = {"kernel32.dll", "ole32.dll", "shell32.dll", "user32.dll", "advapi32.dll"} | CRT_DLL
 NOT_IN_PROGRAMS = {"CredReadW", "CredWriteW", "CredDeleteW", "ShellExecuteW", "ShellExecuteExW"}
 PRODUCT = "Modmee Character Editor"
 # A program that did not change since an older release is not packed anew: the package keeps the file of that release, byte for

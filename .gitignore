@@ -1,24 +1,11 @@
 # Generated locally. No wardrobe cards or exported game files in releases.
 /.vscode/
 /.kilo/
-/.agents/
 **/modmee_thumbs/
 **/LocalCards/
 *.msc
 *.glb
 __pycache__/
-/build/
 /out/
-SECURITY-AUDIT.txt
-howtoRebuild.md
-rebuildRelease.cmd
-rebuildDebug.cmd
-rebuildRelDeb.cmd
-rebuildOgRelease.cmd
-/build-release/
-/build-debug/
-/build-relwithdebinfo/
-build.zip
-debug-build.zip
-deb_online.txt
-debug_online.txt
+/build/
+/build-av-happy-for-reference/
