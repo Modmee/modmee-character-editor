@@ -147,6 +147,7 @@ struct FmHead {
     // A presentation belongs to this stream and actor, including a reset.
     // Dropping the head discards any pending request with it.
     appearance::Presentation display;
+    uintptr_t model = 0;  // last model naming this stream, for renderer handoffs only
 };
 FmHead g_fmh[2];
 const char* FM_WHO[2] = {"Lucia", "Jason"};
@@ -569,10 +570,21 @@ void fm_follow(uintptr_t model, FmRoot& r, std::unordered_set<uint64_t>& seen)
     r.cell = r.object = r.cell2 = r.head = 0;
     r.looked = g_now;
     uint64_t a[128], b[128];
+    // Many objects name the same non-head mesh. Remember only positive
+    // identifications for this walk. Misses and head checks always read live.
+    uint64_t other[16]{};
+    const auto classify = [&](uint64_t v) {
+        if (!v || (v & 0xFFFF)) return 0;
+        auto& known = other[(v >> 16) & 15];
+        if (known == v) return 1;
+        const int kind = fm_blob_kind(v);
+        if (kind == 1) known = v;
+        return kind;
+    };
     seen.insert(model);
     const size_t na = fm_object(model, a);
     for (size_t i = 0; i < na; ++i) {
-        const int kind = fm_blob_kind(a[i]);
+        const int kind = classify(a[i]);
         if (kind == 2) {
             r.cell2 = model + i * 8, r.head = a[i];
             return;
@@ -581,7 +593,7 @@ void fm_follow(uintptr_t model, FmRoot& r, std::unordered_set<uint64_t>& seen)
             continue;
         const size_t nb = fm_object(a[i], b);
         for (size_t k = 0; k < nb; ++k)
-            if (fm_blob_kind(b[k]) == 2) {
+            if (classify(b[k]) == 2) {
                 r.cell = model + i * 8, r.object = a[i], r.cell2 = a[i] + k * 8, r.head = b[k];
                 return;
             }
@@ -662,14 +674,20 @@ uint64_t fm_ped_unknown(uintptr_t ped)
 // list of the pieces they show, 0x50 bytes each with up to three models (one per level of detail, 0x18 apart, the
 // model's address first). A model and what it points to lie in the resource memory, and its vertex blob is one or two
 // steps away. Reads only; game thread. What a model led to is kept (g_fm_roots): asking again takes about ten small reads.
-uintptr_t fm_ped_head(uintptr_t ped)
+uintptr_t fm_ped_head(uintptr_t ped, uintptr_t* named_by = nullptr)
 {
+    if (named_by) *named_by = 0;
     if (!ped || g_fm_ranges.empty())
         return 0;
     const std::vector<uint64_t> el = fm_ped_pieces(ped);
     const auto cnt = static_cast<uint32_t>(el.size() / 10);
-    if (g_fm_roots.size() > 4096)
+    // A short load can finish between mesh ticks. Negative model results
+    // from the old generation must not hide a head at a reused address.
+    static uint32_t roots_load = g_load_over_gen;
+    if (roots_load != g_load_over_gen || g_fm_roots.size() > 4096) {
         g_fm_roots.clear();
+        roots_load = g_load_over_gen;
+    }
     std::unordered_set<uint64_t> seen;
     std::vector<std::pair<uintptr_t, FmRoot*>> none;  // models that led to no head when they were last followed
     for (uint32_t e = 0; e < cnt; ++e)
@@ -686,8 +704,10 @@ uintptr_t fm_ped_head(uintptr_t ped)
                 fm_follow(model, r, seen);
             if (r.head) {
                 r.had = true;
-                if (fm_list(r.head))
+                if (fm_list(r.head)) {
+                    if (named_by) *named_by = model;
                     return r.head;
+                }
                 r.head = 0;
             }
             if (r.looked != g_now)
@@ -698,12 +718,15 @@ uintptr_t fm_ped_head(uintptr_t ped)
     std::partial_sort(none.begin(), none.begin() + std::min<size_t>(none.size(), 6), none.end(),
                       [](const auto& x, const auto& y) { return x.second->looked < y.second->looked; });
     for (size_t i = 0; i < none.size() && i < 6; ++i) {
-        fm_follow(none[i].first, *none[i].second, seen);
         FmRoot& r = *none[i].second;
+        if (r.looked == g_now) continue;  // several LODs can name the same model
+        fm_follow(none[i].first, r, seen);
         if (r.head) {
             r.had = true;
-            if (fm_list(r.head))
+            if (fm_list(r.head)) {
+                if (named_by) *named_by = none[i].first;
                 return r.head;
+            }
             r.head = 0;
         }
     }

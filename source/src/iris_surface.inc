@@ -205,6 +205,7 @@ bool new_drawing(const Eye& eye) {
 struct Drawn {
     uintptr_t ped=0, dh=0, data=0, rows=0;
     uint32_t count=0, items=0;
+    bool complete=false;
     bool operator==(const Drawn&) const = default;
 };
 Drawn drawing(uintptr_t p) {
@@ -215,6 +216,9 @@ Drawn drawing(uintptr_t p) {
     d.data=ptr(d.dh+0x150);
     d.rows=ptr(d.data+48);
     d.count=at<uint32_t>(d.data+28);
+    // The builder can publish the final row count in place, long after
+    // retries ran out. Only a complete row table can pass scan().
+    d.complete=d.rows && d.count && d.count<=128 && at<uint32_t>(d.data+44)==d.count;
     if (const auto list=ptr(d.data+32); list && d.count<=128)
         for (unsigned i=0;i<d.count;++i) d.items=d.items*31+at<uint32_t>(list+272*i+16);
     return d;
@@ -567,7 +571,9 @@ bool prepare(Lease& s,uintptr_t p,uint32_t who,int rgb,bool preview_only=false,b
     return true;
 }
 void step_lease(Lease& s,uintptr_t p) {
-    if (!s.entry || (g_now<s.check && (!s.set || p!=s.eye.ped || !new_drawing(s.eye)))) return;
+    // A different drawing wakes the lease once. While it is incomplete it
+    // keeps differing from s.eye, so honour the short remap retry interval.
+    if (!s.entry || (g_now<s.check && (!s.set || s.missing_until || p!=s.eye.ped || !new_drawing(s.eye)))) return;
     s.check=g_now+(s.set?0.5:0.10);
     auto lose=[&](std::string_view why) { reset(s); again_of(s).why=why; };
     Eye live{};
@@ -577,6 +583,21 @@ void step_lease(Lease& s,uintptr_t p) {
         lose("the character or its copy changed");return;
     }
     const bool preview=&s==&copy;
+    // The game can take control between warming a texture and its first
+    // bind. Wait like a fresh request, retaining the normal warm timeout.
+    if (!preview && !s.set) {
+        if (saved_rgb(s.src.who)!=s.rgb) {
+            lose("the saved colour changed");
+            return;
+        }
+        if (!world_ok(s.src.who)) {
+            if (g_now-s.start>5) {
+                lose("the game is still changing the look");
+                look_due(0);
+            }
+            return;
+        }
+    }
     if (!scan(p,s.src.item,live)) {
         // A replacement can be published in stages. No calls or writes to a
         // missing draw. A new actor, identity or load always ends the lease.

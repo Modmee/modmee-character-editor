@@ -16617,22 +16617,16 @@ void cc_tick()
         }
         if (!model)
             return true;
+        // With sharing enabled the donor shows the same sliders (#55). After the
+        // model check above, a crowd walk could only add a diagnostic in this mode.
+        // Editing a person of the world or opting out still requires the full check.
+        if (g_cfg.face_shared && !g_pe.on)
+            return false;
         const auto me = real_player_ped();
         for (const auto& entry : peds_of_model(model, me)) {
             const uintptr_t p = entry.first;
-            if (!p || p == player_ptr() || p == cc_doll_ptr() || p == real_player_ptr() || fm_ped_head(p) != head)
-                continue;
-            // GUESS face_shared (#55): the person whose look or face is worn came into the world, in their own mission for
-            // instance, and the game draws both with one head. The jaw, chin, cheeks, nose and lips went back to the
-            // game's until that person was gone. Now they stay, and that person shows them too. 0 = as 0.42.6
-            if (!g_cfg.face_shared || g_pe.on)
+            if (p && p != player_ptr() && p != cc_doll_ptr() && p != real_player_ptr() && fm_ped_head(p) == head)
                 return true;
-            static double said = -1e9;
-            if (g_now - said > 60)
-                logf("face mesh: a person of model %016llx is here with the same head - the jaw, chin, cheek, nose and lip sliders stay on and that person shows them too "
-                     "(face_shared, 0.42.7, not tried in the game yet)", static_cast<unsigned long long>(model));
-            said = g_now;
-            return false;
         }
         return false;
     });

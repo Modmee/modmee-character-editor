@@ -91,7 +91,10 @@ int fs_mesh_who(){return g_who_played==0xd058819f?0:1;}
 bool bs_game_switching(){return false;}
 bool mf_editor_open(){return g_subj.on;}
 uintptr_t player_ptr(){return g_subj.ptr;}
-uintptr_t fm_ped_head(uintptr_t){return ready?stream:0;}
+uintptr_t fm_ped_head(uintptr_t,uintptr_t* model=nullptr){
+    if(model)*model=ready?123:0;
+    return ready?stream:0;
+}
 uint64_t fm_ped_unknown(uintptr_t){return 0;}  // tests/face_cost.py runs the real one
 void fm_tick(){} void fm_find_start(bool){}
 void fm_head_route(int,uintptr_t){}

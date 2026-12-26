@@ -64,7 +64,9 @@ int said(const char* what, size_t from = 0) { int n = 0; for (size_t i = from; i
 alignas(16) uint8_t memory[48 << 20];
 size_t used = 0x200;
 uintptr_t room(size_t n) { used = (used + 15) & ~size_t(15); const auto a = uintptr_t(memory) + used; used += n; assert(used < sizeof memory); return a; }
+long iris_reads = 0;
 template<class T> bool rd(uintptr_t a, T& v) {
+    ++iris_reads;
     if (a < uintptr_t(memory) || a + sizeof v > uintptr_t(memory) + sizeof memory) return false;
     memcpy(&v, reinterpret_cast<void*>(a), sizeof v); return true;
 }
@@ -395,6 +397,81 @@ void slow_drawing(uint32_t who) {
     f5(false);
 }
 #ifdef NEW
+// Rebuilding the eyes in place does not change the rows address, clothes or actor.
+// Count only script reads, excluding game setup and our own observations.
+void rebuilding(uint32_t who) {
+    game_starts(who);
+    const int before = writes, loads = tex::loads;
+    build(me, clothes(who, true), own(who), false);
+    iris_reads = 0;
+    for (int i = 0; i < 192; ++i) { g_now += 1./240; iris_live::tick(); }
+    printf("  incomplete rows: 192 frames, %ld reads, %d setters, %d loads\n", iris_reads, writes-before, tex::loads-loads);
+    want(iris_reads < 500 && writes == before && tex::loads == loads, "the partial drawing respects the retry timer");
+    whole(me, true);
+    const double quick = back(me, COLOUR[who], 4);
+    printf("  short redraw recovery %.3f s\n", quick);
+    want(quick >= 0 && quick < .12 && tex::loads == loads, "the existing texture moves to the completed drawing");
+
+    whole(me, false);
+    game_puts(me, own(who));
+    seconds(100);
+    const int idle = writes;
+    want(again_player.ask.tries == 8 && !player.entry, "the unchanged incomplete drawing exhausts the bounded tries");
+    seconds(10);
+    want(writes == idle, "no writes to incomplete rows");
+    whole(me, true);
+    const double late = back(me, COLOUR[who], 5);
+    printf("  same rows after exhaustion: %.3f s, %d setters\n", late, writes-idle);
+    want(late >= 0 && late < 1 && writes == idle+3, "row completion re-arms a fresh checked application");
+}
+void interrupted(uint32_t who) {
+    game_starts(who);
+    build(me, clothes(who, true), own(who));
+    game_puts(me, OTHER);
+    one();
+    game_puts(me, own(who));
+    // A hold begins after the request, while a replacement colour is warming.
+    const int next = 0x101010;
+    saved[who] = next;
+    g_ask = {who, next, true};
+    picture_takes = 1;
+    one();
+    want(player.entry && !player.set && player.rgb == next, "a new colour is pending");
+    held = true;
+    const int before = writes;
+    seconds(2);
+    want(writes == before, "no late bind during a mission hold");
+    held = false;
+    const double s = back(me, next, 5);
+    want(s >= 0 && s < 1 && writes == before+3, "the new colour resumes once after release");
+    // A recycled actor at the same address is not the owner of this lease.
+    put(peds.slots + 4 * who, 0x40001000u | who);
+    build(me, clothes(who, false), own(who));
+    const int was = writes;
+    one();
+    want(writes == was && !player.entry, "no handoff through a reused slot");
+    want(back(me, next, 5) >= 0 && writes == was+3, "fresh ownership checks allow the new instance");
+
+    saved[who] = 0x202020;
+    g_ask = {who, saved[who], true};
+    one();
+    want(player.entry && !player.set, "another colour is warming");
+    const int warm = writes;
+    held = true;
+    seconds(7);
+    want(writes == warm && !player.entry, "a long hold releases the pending binding without a setter");
+    held = false;
+    const double after_hold = back(me, saved[who], 5);
+    want(after_hold >= 0 && after_hold < 1 && writes == warm+3, "a fresh request follows a long hold");
+
+    saved[who] = next;
+    g_ask = {who, next, true};
+    one();
+    const int cancelled = writes;
+    saved.erase(who);
+    seconds(3);
+    want(writes == cancelled && !player.entry && wears(me, own(who)), "a removed colour cannot finish binding");
+}
 // The game takes the colour off every time: a few tries, then quiet, and again only with another look.
 void every_time() {
     game_starts(1);
@@ -478,6 +555,8 @@ int main(int, char** v) {
     const std::map<std::string, void (*)(uint32_t)> each{{"mask", mask}, {"refresh", refresh}, {"dressing", dressing}, {"slow", slow}, {"change", change}, {"tables", tables}, {"anew", anew}, {"preview", preview}, {"apply", apply}, {"slow_picture", slow_picture}, {"slow_drawing", slow_drawing}};
     if (const auto i = each.find(c); i != each.end()) i->second(who);
 #ifdef NEW
+    else if (c == "rebuilding") rebuilding(who);
+    else if (c == "interrupted") interrupted(who);
     else if (c == "every_time") every_time();
     else if (c == "restless") restless();
     else if (c == "final") final_refusal();
@@ -497,6 +576,7 @@ def main():
     from concurrent.futures import ThreadPoolExecutor
     cases = [(c, w) for c in ("mask", "refresh", "dressing", "slow", "change", "tables", "anew", "preview", "apply", "slow_picture", "slow_drawing") for w in (1, 2)]
     if new:
+        cases += [(c, w) for c in ("rebuilding", "interrupted") for w in (1, 2)]
         cases += [(c, 1) for c in ("every_time", "restless", "final", "others", "off")]
     wanted = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="modmee-eye-again-") as tmp:

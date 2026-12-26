@@ -11,7 +11,7 @@ import tempfile
 here = Path(__file__).resolve().parent
 src = here.parent / "source/src"
 sculpt, creator, story = ((src / n).read_text(encoding="utf-8", errors="replace") for n in ("sculpt.inc", "creator.inc", "story_repair.inc"))
-CASES = ("steady", "crowd", "pause", "other head", "look off", "exchange", "dressing", "wheel", "their mission", "many heads")
+CASES = ("steady", "crowd", "pause", "other head", "look off", "exchange", "dressing", "wheel", "their mission", "many heads", "bursts", "missing", "handoff")
 
 
 def part(text, left, right):
