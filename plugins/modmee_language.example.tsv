@@ -5,12 +5,14 @@
 #name: English (copy)
 100% fits the game's window. Smaller leaves more of the picture free, larger is easier to read.	100% fits the game's window. Smaller leaves more of the picture free, larger is easier to read.
 A-Z	A-Z
+Available offline	Available offline
 BODY	BODY
 Back of the head	Back of the head
 Beard and eyebrow colour	Beard and eyebrow colour
 Body	Body
 Body fat (all parts together)	Body fat (all parts together)
 Browse files	Browse files
+Browse online	Browse online
 Build (the body and the clothes together)	Build (the body and the clothes together)
 Butt height	Butt height
 CHOOSE WHO TO EDIT	CHOOSE WHO TO EDIT
@@ -18,6 +20,7 @@ CLEAR	CLEAR
 Cancel	Cancel
 Category	Category
 Character	Character
+Checking offline outfits...	Checking offline outfits...
 Cheek fullness	Cheek fullness
 Cheekbone height	Cheekbone height
 Cheekbones out	Cheekbones out
@@ -28,6 +31,7 @@ Chin size	Chin size
 Chin width	Chin width
 Choose	Choose
 Choose a file to apply it to this person.	Choose a file to apply it to this person.
+Choose an outfit to review   Enter select	Choose an outfit to review   Enter select
 Choose an outfit to review   Enter select   Insert star	Choose an outfit to review   Enter select   Insert star
 Click a person: Jason gets their body and height. Jason's head, hair and clothes stay.	Click a person: Jason gets their body and height. Jason's head, hair and clothes stay.
 Click a person: Lucia gets their body and height. Lucia's head, hair and clothes stay.	Click a person: Lucia gets their body and height. Lucia's head, hair and clothes stay.
@@ -35,13 +39,17 @@ Clothes	Clothes
 Clothes fit	Clothes fit
 Clothes page, Outfits	Clothes page, Outfits
 Confirm	Confirm
+Confirm removal	Confirm removal
 Copy body brings the person's height too.	Copy body brings the person's height too.
 Copy body leaves the height as it is.	Copy body leaves the height as it is.
 Copy body: clicking a person puts on their body and height only.	Copy body: clicking a person puts on their body and height only.
 Copy clothes	Copy clothes
+Could not read offline outfits. The file was left untouched.	Could not read offline outfits. The file was left untouched.
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.
+Could not save offline outfits. The last copy is unchanged.	Could not save offline outfits. The last copy is unchanged.
 Could not save the menu size.	Could not save the menu size.
 Could not save your starred outfits. The list is unchanged.	Could not save your starred outfits. The list is unchanged.
+Could not update offline outfits.	Could not update offline outfits.
 Create preview pictures	Create preview pictures
 Ctrl+C	Ctrl+C
 Ctrl+V	Ctrl+V
@@ -63,6 +71,9 @@ Eye size	Eye size
 Eyes	Eyes
 Eyes apart	Eyes apart
 Face	Face
+GTAFITS   /   OFFLINE	GTAFITS   /   OFFLINE
+GTAFits   /   Offline	GTAFits   /   Offline
+GTAFits offline	GTAFits offline
 Getting ready	Getting ready
 Give it a name	Give it a name
 HAIR COLOUR	HAIR COLOUR
@@ -87,6 +98,7 @@ Jaw width	Jaw width
 Jewellery and accessories	Jewellery and accessories
 Keep	Keep
 Keeps it in Starred	Keeps it in Starred
+Keeps stars and Modmee outfits	Keeps stars and Modmee outfits
 LBRB	LBRB
 LOADING INTO THE EDITOR	LOADING INTO THE EDITOR
 LOOK	LOOK
@@ -100,10 +112,14 @@ Menu size	Menu size
 Motion	Motion
 Mouth width	Mouth width
 Muscle (all parts together)	Muscle (all parts together)
+My Modmee outfits	My Modmee outfits
 NOTHING	NOTHING
 Neck sides	Neck sides
 Next person of this group	Next person of this group
 No clothes or accessories are selected, so there is nothing to keep as an outfit.	No clothes or accessories are selected, so there is nothing to keep as an outfit.
+No complete item list for offline use.	No complete item list for offline use.
+No matching pieces. Showing the last copy.	No matching pieces. Showing the last copy.
+No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.	No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.
 No shared characters in the folder yet.	No shared characters in the folder yet.
 No sliders here for this character.	No sliders here for this character.
 No starred outfits yet. Open another list and click the star on a picture.	No starred outfits yet. Open another list and click the star on a picture.
@@ -117,7 +133,15 @@ Nose width	Nose width
 Not clear what these move	Not clear what these move
 Nothing to set here in this build.	Nothing to set here in this build.
 ORIGINAL	ORIGINAL
+Offline copy. The online outfit may have changed or been removed.	Offline copy. The online outfit may have changed or been removed.
+Offline outfits	Offline outfits
+Offline outfits are full. Remove a copy first.	Offline outfits are full. Remove a copy first.
+Offline outfits changed on disk. Reopen GTAFits to reload.	Offline outfits changed on disk. Reopen GTAFits to reload.
+Offline storage is busy. Try again later.	Offline storage is busy. Try again later.
+Online only	Online only
+Open an outfit online first. A star alone saves only the title and picture name.	Open an outfit online first. A star alone saves only the title and picture name.
 Open shared folder	Open shared folder
+Opened outfits	Opened outfits
 Outfits	Outfits
 People of the world	People of the world
 People's outfits	People's outfits
@@ -131,7 +155,9 @@ Put this one on	Put this one on
 READY	READY
 RECENT	RECENT
 Read everyone once	Read everyone once
+Refresh from GTAFits	Refresh from GTAFits
 Remove	Remove
+Remove offline copy	Remove offline copy
 Remove the star	Remove the star
 Rename	Rename
 Reset	Reset
@@ -148,6 +174,7 @@ Saved characters	Saved characters
 Saved outfits	Saved outfits
 Search	Search
 Search characters - just type	Search characters - just type
+Search offline outfits	Search offline outfits
 Search people's outfits, e.g. hitman	Search people's outfits, e.g. hitman
 Search who to edit, e.g. bartender	Search who to edit, e.g. bartender
 Search whose look, e.g. bartender	Search whose look, e.g. bartender
@@ -160,6 +187,7 @@ Shared characters	Shared characters
 Show last export	Show last export
 Skin tone	Skin tone
 Skin warmth	Skin warmth
+Some choices no longer fit or conflict. Review them before trying on.	Some choices no longer fit or conflict. Review them before trying on.
 Star this outfit	Star this outfit
 Starred	Starred
 Stop looking	Stop looking
@@ -191,6 +219,7 @@ Throat (Adam's apple)	Throat (Adam's apple)
 Tighter or looser around the body.	Tighter or looser around the body.
 To edit someone else instead, use '1  Choose who to edit'.	To edit someone else instead, use '1  Choose who to edit'.
 Tools	Tools
+Updating offline outfits...	Updating offline outfits...
 WEARING	WEARING
 Wait for the selected character to load before editing their face.	Wait for the selected character to load before editing their face.
 Wear	Wear

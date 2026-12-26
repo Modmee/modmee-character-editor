@@ -158,6 +158,8 @@ void hold_adopt(uint64_t,uint16_t,uint32_t,IdOut){}
 bool coll_valid(uint32_t){return false;}
 void coll_release(uint32_t){}
 ''' + extract('constexpr bool CC_WHO_ON', '// Instead:') + extract('void cc_who_ask(', 'void cc_who_tick(') + r'''
+namespace look_mix {bool preview=false;}
+void cc_cmp(bool on){assert(!on);look_mix::preview=false;}
 void depart(){
     auto& d=g_doll;
     bool gone=false, relook=false;
@@ -168,7 +170,7 @@ struct {bool pending;} g_cc_release;
 #include "core/panel_seen.hpp"
 modmee::panel::KeyWaits g_key_waits;  // no release is pending here (steady_release.py plays that)
 bool bs_editor_wait(){return false;}
-void cc_unfreeze_mark_open(){} void cc_cmp(bool){} void ch_begin(){}
+void cc_unfreeze_mark_open(){} void ch_begin(){}
 void cc_cam_close(){g_doll.want=false;}
 int g_game_open_who,g_cc_who,g_game_open_clothes,g_game_open_fit,g_game_open_full,g_full_model,g_game_open_edit,g_full_edit;
 WearSet g_wear;
@@ -691,6 +693,9 @@ void rebuilt_sliders(){
 
 int main(int argc,char** argv){
     assert(argc==3);
+    g_cc.open=false;look_mix::preview=true;depart();
+    assert(!look_mix::preview); // unexpected copy loss restores the story preview before NPC editing
+    g_cc.open=true;
     lists[PERSCHAR_LUCIA]=argv[1];
     lists[PERSCHAR_JASON]=argv[2];
     std::ofstream("npc.txt")<<"original";

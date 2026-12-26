@@ -21,7 +21,7 @@ void cf_fault(){}
 bool g_cf_dirty=false;
 unsigned g_cc_who=1,PERSCHAR_JASON=2;
 struct {bool open=false;} g_cc;
-struct {bool on=false,cross=false,tick=true;uintptr_t ptr=10;unsigned who=1;} g_subj;
+struct {bool on=false,cross=false,tick=true;uintptr_t ptr=10;unsigned who=1;double since=0;} g_subj;
 struct CcDoll {enum {On} st=On;bool veiled=false,mir=false;} g_doll;
 struct {bool on=false;} g_pe,g_su_surp;
 bool g_wear_cross=false,g_bs_on=false,g_load_now=false,g_load_screen=false,g_finish_allowed=true;
@@ -109,6 +109,20 @@ int main(){
         g_now+=2;tick();assert((selection.load()>>1)==finish::Heavy);
     }
     assert(applied==1);
+    for(unsigned who:{1u,2u}){
+        g_cc_who=g_subj.who=who;g_subj.ptr=10;
+        g_cc.open=g_subj.on=false;
+        g_finish.v[finish::Tier]=finish::Heavy;
+        g_finish.v[finish::Tan]=50;
+        tick();int before=applied;
+        requested.store(6);observed.store(current);
+        g_cc.open=g_subj.on=true;tick();
+        assert(!requested.load() && !observed.load() && pendingActor==10);
+        g_now+=.4;tick();g_now+=.4;tick();assert(applied==before+1);
+        g_subj.since+=1;tick();g_now+=.4;tick();assert(applied==before+2);
+        g_cc.open=g_subj.on=false;tick();g_now+=1;tick();assert(applied==before+2);
+    }
+    puts("PASS unchanged skin choice on new F5 copies of both leads, one preview refresh each");
     g_finish.v[finish::Tier]=finish::Smooth;tick();
     available=finish::tags[finish::Smooth];
     during=[](){surface::pause();};

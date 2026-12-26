@@ -3825,6 +3825,31 @@ void tattoo_removal(){
         assert(wd_merge(incoming,g_wear,false)==Outfit({{who,7},extra}));
         wd_press(A_WD_NONE,38,-1);
         assert(g_wear.tattoo_off.empty()&&wd_merge(incoming,g_wear,false)==Outfit({{who,7}}));
+        // The copied body can return with all its native tattoos on every
+        // redraw. None followed by a new design should still hide them.
+        frames(delay);
+        press(extra);frames(85);
+        assert(g_wear.kinds.at(38).size()==1);
+        const Item added=g_wear.kinds.at(38).front();
+        const Outfit changed={{who,7},a,b,{0x6e2a9db7,WD_BASE}};
+        const Outfit only={{who,7},{0x6e2a9db7,WD_BASE},added};
+        assert(wd_exact_same(wd_merge(changed,g_wear,false),only));
+        assert(wd_exact_same(wd_close_list(d),Outfit{{who,7},added}));
+        for(bool alt:{false,true}){
+            FILE* file=tmpfile();assert(file);wd_write(file,g_wear,alt?"x":"");rewind(file);
+            WearSet restored;
+            while(fgets(line,sizeof line,file))assert(wd_read_line(line+int(alt),restored));
+            fclose(file);
+            assert(wd_exact_same(wd_merge(changed,restored,false),only));
+            assert(wd_exact_same(wd_merge(changed,{},false),changed));
+            story_style::Baseline native;
+            native.observe(1,1,{{who,7}});
+            assert(wd_exact_same(native.preview(1,1,changed,only,restored),only));
+        }
+        press(a);frames(85);
+        assert(contains(worn,a.h) && !contains(wd_merge(changed,g_wear,false),b.h));
+        press(a);press(extra);frames(85);
+        assert(wd_tattoos(changed,g_wear).empty());
         su_undo_wd_put(after,owner,cross,off1);
         wd_press(A_WD_OWN,38,-1);assert(g_wear.tattoo_off.empty()&&!g_wear.has(38));
         su_undo_wd_put(after,owner,cross,off1);

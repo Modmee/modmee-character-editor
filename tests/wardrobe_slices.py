@@ -145,6 +145,8 @@ const char* pool_note(){return "ok";}
 const char* pool_hint(){return "";}
 std::string g_pool_found;
 struct {void report(std::ostringstream&)const{}} g_layer_trace; // no wardrobe session in the index fixture
+struct {void report(std::ostringstream&, const void*)const{}} g_native_health;
+struct {const void* get()const{return nullptr;}} g_host;
 std::string diagnostic(){
 ''' + part('editor_tools.inc','    std::ostringstream out;', '    const auto text=out.str();') + r'''
     return out.str();

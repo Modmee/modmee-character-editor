@@ -85,6 +85,7 @@
 #include "core/panel_seen.hpp"
 #include "core/play_wait.hpp"
 #include "vise_compat.hpp"
+#include "vise_health.hpp"
 #include "core/model_motion.hpp"
 #include "core/model_body.hpp"
 #include "core/regional.hpp"
@@ -145,7 +146,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.1"
+#define CORE_VERSION "0.43.3-rc.1"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -241,6 +242,7 @@ constexpr uint32_t SRC_NOISE_LAYER = 0xBDEE046E;  // draws as coloured noise out
 // Logging
 // ------------------------------------------------------------------------------------------------
 vise::Host g_host(nullptr);
+modmee::compat::NativeHealth g_native_health;
 std::filesystem::path g_dir;
 FILE* g_log = nullptr;
 modmee::LogLimit& g_log_limit = *new modmee::LogLimit;  // log_keep() below
@@ -739,7 +741,8 @@ uintptr_t vise_image_base()
 #if VISE_ABI_MINOR >= 2
     vise_target_image_info_v1 image{};
     image.size = sizeof image;
-    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 && g_host.target_image(&image) == VISE_OK &&
+    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 &&
+        g_host.has_capability("target_image") && g_host.target_image(&image) == VISE_OK &&
         image.size >= sizeof image)
         return static_cast<uintptr_t>(image.base_address);
 #endif
@@ -878,7 +881,7 @@ uintptr_t find_image()
 // ------------------------------------------------------------------------------------------------
 bool call(uint64_t hash, vise::NativeCall& nc)
 {
-    return g_host.invoke_native(hash, nc) == VISE_OK;
+    return g_native_health.observe(hash, g_host.invoke_native(hash, nc)) == VISE_OK;
 }
 // True while the screen is black or the loading screen is up. Asked once per tick; changes are logged.
 std::atomic<uint32_t> g_outfit_epoch{0};  // invalidates callbacks across world loads and explicit resets

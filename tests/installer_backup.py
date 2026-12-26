@@ -71,7 +71,7 @@ check(not [n for n, text in code.items() if "trojan" in text.lower()], "the wind
 # A program that the package no longer has (modmee_online.exe since 0.42.5) gets no new ones: its list ends with the last version that had it.
 sys.path.insert(0, str(ROOT / "tools"))
 import package_lmb                      # the packer's own list of the programs
-this = re.search(r'AssemblyInformationalVersion\("([\d.]+)"\)', window).group(1)
+this = re.search(r'AssemblyInformationalVersion\("(\d+\.\d+\.\d+(?:-rc\.\d+)?)"\)', window).group(1)
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 told = re.findall(r"^\*\*New in (\d+\.\d+\.\d+)\*\*$", readme, re.M)
 before = next((v for v in told if v != this), "not in README.md")

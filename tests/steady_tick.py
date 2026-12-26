@@ -81,6 +81,7 @@ bool pad_taken=false,guarded=false,unsaved=false,close_faults=false;
 void cc_pad_toggle(){pad_taken=g_cc.open;}
 void cc_guard(bool on){guarded=on;}
 void cc_menu_controls(){}
+void cc_cam_close(){++ran["camera released"];}
 void cc_toggle(){
     if(g_cc.open){
         if(close_faults)bad_read(0x99);
@@ -198,6 +199,7 @@ int editor(){       // F5 itself, open, wrong in every tick
     clock_ms+=120000;bad="editor open";close_faults=true;
     for(int i=0;i<4;++i)host.tick();
     SAY(!host.dropped && !g_cc.open && !g_ccui.view.open && !pad_taken && !guarded,"a close that fails too leaves F5 on the screen");
+    SAY(ran["camera released"]==1,"failed close left the camera on");
     close_faults=false;bad="";
     for(int i=0;i<200;++i)host.tick();
     key=true;host.tick();SAY(g_cc.open,"F5 does not open again after a close that failed too");

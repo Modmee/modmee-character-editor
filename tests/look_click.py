@@ -119,6 +119,12 @@ void toggle(){  // F5: of cc_toggle the lines that a look tried on lives through
     }
     cc_publish();
 }
+// This fixture only visits Character. Any attempt to start a portrait here is a regression.
+namespace portrait {
+""" + (line((src/"portrait.inc").read_text(), "constexpr int action =") if (src/"portrait.inc").exists() else "") + r"""
+void start(const CcRow&){assert(false);}
+bool active(){return false;}
+}
 void tick(Keys k={},Pad ph={}){  // one tick of the event loop
     std::deque<CcEv> evs;evs.swap(clicks);
     const bool front=true;

@@ -381,6 +381,10 @@ int main(){
         g_cfg.skin_match_gain=0;CHECK(bp::points(head,body)==0);
         g_cfg.skin_match_gain=100;
         CHECK(bp::points(head,bp::Rgb{head.r+5,head.g+5,head.b+5,true})==0);  // a gap of 8 or less: left alone
+        g_cfg.skin_match_gain=140;
+        CHECK(bp::points(head,bp::Rgb{head.r+5,head.g+5,head.b+5,true})<0);
+        CHECK(bp::points(head,head)==0);
+        g_cfg.skin_match_gain=100;
         CHECK(bp::points(bp::Rgb{1,1,1,true},bp::Rgb{255,255,255,true})==-60);  // capped
         CHECK(bp::points(head,bp::Rgb{})==0);  // not measured
     }

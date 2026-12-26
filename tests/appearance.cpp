@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <immintrin.h>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -92,7 +93,16 @@ uintptr_t g_base=0;
 bool site_ok(Site){return true;}
 int st_bone_id(const char*);
 int un_bone_idx(uintptr_t,int n){return n;}
-int fs_parent(const StSkel&,int){return 255;}
+int fs_parent(const StSkel&,int bone){
+    for(auto side:{"l","r"}){
+        const std::string prefix=std::string("skel_")+side+"_";
+        auto id=[&](const char* part){return st_bone_id((prefix+part).c_str());};
+        if(bone==id("upperarm"))return id("clavicle");
+        if(bone==id("forearm"))return id("upperarm");
+        if(bone==id("hand"))return id("forearm");
+    }
+    return 255;
+}
 void st_qrot(const float*, const float*,float*){abort();}
 std::string st_hook_install(){return {};}
 void st_hook_attach(){}
@@ -105,6 +115,8 @@ bool jg_any(){return false;}
 #include "core/body_finish.hpp"
 #include "fit.inc"
 int st_bone_id(const char* name){
+    if(!strcmp(name,"skel_l_clavicle"))return 250;
+    if(!strcmp(name,"skel_r_clavicle"))return 251;
     for(int i=0;i<int(std::size(CF_BONES));i++) if(!strcmp(CF_BONES[i].name,name))return i;
     return -1;
 }

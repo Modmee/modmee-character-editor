@@ -28,7 +28,7 @@ struct Draft {
             for (auto x:items) data+=piece(x);
             data+="\n";
         }
-        for (auto x:wear.tattoo_off) data+="wearoff 38"+piece(x)+"\n";
+        for (auto x:wear.tattoo_off) data+=x.h ? "wearoff 38"+piece(x)+"\n" : "inkonly 38\n";
         data+=look;
         data+="seal "+hex(digest(data))+"\n";
         return data.size()<=ix::MAX_BYTES?data:std::string{};
@@ -69,7 +69,7 @@ struct Draft {
                     auto p=row.find(' ',2);
                     if (p==row.npos || !number(row.substr(2,p-2),a) || !number(row.substr(p+1),b) ||
                         !d.controls.emplace(a,std::bit_cast<float>(b)).second) return false;
-                } else if ((!row.starts_with("wear ") && !row.starts_with("wearoff ")) ||
+                } else if ((!row.starts_with("wear ") && !row.starts_with("wearoff ") && row!="inkonly 38") ||
                     !modmee::Document::wardrobe(row,WD_N) || !wd_read_line(std::string(row).c_str(),d.wear)) return false;
             }
             if (!variants::Look::decode(tail.substr(0,tail.find("seal ")),d.base) || d.encode()!=bytes) return false;
@@ -214,7 +214,7 @@ std::string apply(const Draft& draft)
         if (had && row.empty()) it=s.wear.kinds.erase(it);
         else ++it;
     }
-    std::erase_if(s.wear.tattoo_off,unavailable);
+    std::erase_if(s.wear.tattoo_off,[&](Item x){return x.h && unavailable(x);});
     wd_revision_on();
     s.changed();
     return "Partial NPC preview: "+draft.name+". "+std::to_string(missing)+

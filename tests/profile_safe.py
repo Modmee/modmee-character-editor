@@ -89,6 +89,7 @@ bool room=true;  // modmee_saved takes a new file
 void lc_cancel(){} void fc_cancel(const char*){} void su_prev_back(const char*){} void cc_ctl_load(){} void wd_sex_sync(){}
 struct CcSnap{int skin;};
 CcSnap g_cc_cmp_keep;
+namespace look_mix { bool preview=false; void restored(){assert(false);} }  // mixer preview runs in look_mix.py
 CcSnap cc_snap_take(){return {g_cc_skin};}
 CcSnap cc_snap_base(){return {0};}
 void cc_snap_put(const CcSnap& s,bool){g_cc_skin=s.skin;}
