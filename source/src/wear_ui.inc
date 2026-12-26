@@ -1036,6 +1036,7 @@ void wd_build(CcView& v, int page)
         const bool free = !wd_cut_pending(w);
         cc_row(v, 6, "Follow game hairstyle", A_WD_OWN, 31, free ? "on now" : "Clear hair pick", free);
     }
+    one_row(v);
     cc_defaults_row(v);  // the kind in view goes back to their defaults (was "Give everything on this page back", at the bottom)
     if (page == 3)
         wd_clothes_filter_row(v);

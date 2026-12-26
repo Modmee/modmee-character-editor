@@ -224,6 +224,8 @@ void su_who_build(CcView& v)
         }
         if (hit("The nearest person") || hit("nearest"))
             su_who_card(v, 5, "The nearest person", "Stand within 4 m of them", A_WHO_CARD, 4, false), ++shown;
+        if (hit("Changing room") || hit("nearest") || hit("clothes"))
+            su_who_card(v, 5, "Changing room", "Clothes and body of the person beside you", A_WHO_CARD, 5, false), ++shown;
     }
     // saved characters of the one in the editor (a person: the saved characters that can go on them)
     char b[96];
@@ -292,7 +294,11 @@ void su_who_pick(int a)
         cc_who_ask(3);
         return;
     }
-    logf("ui1: Character page - %s chosen", a == 1 ? "Lucia" : a == 2 ? "Jason" : a == 3 ? "any person" : "the nearest person");
+    logf("ui1: Character page - %s chosen", a == 1 ? "Lucia" : a == 2 ? "Jason" : a == 3 ? "any person" : a == 5 ? "the changing room" : "the nearest person");
+    if (a == 5) {
+        one_room();
+        return;
+    }
     cc_who_ask(a);
 }
 // any colour's presets (the swatch row): one press sets the colour, strength and brightness, any colour on

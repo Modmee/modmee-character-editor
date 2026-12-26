@@ -1136,7 +1136,7 @@ void sk_wants(std::vector<SkWant>& w)
             add(c.model, c.pct, c.zones);
     // Unsaved skin edits belong only to the editor copy. Never publish them by model.
     for (const NpcEdit& e : g_npc_edits)
-        if (e.skin && !model_child(e.model))
+        if (e.skin && !e.one && !model_child(e.model))
             add(e.model, e.skin);
     for (const auto& [m, p] : g_sk_test)
         add(m, p);
