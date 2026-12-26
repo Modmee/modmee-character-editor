@@ -322,6 +322,7 @@ Auburn	적갈색
 Auto	자동
 Auto-fit layers up to 4 extra pieces. More layers can lower FPS.	추가 아이템을 최대 4개까지 겹쳐 입도록 자동으로 맞춥니다. 레이어가 많으면 FPS가 낮아질 수 있습니다.
 Auto-rig unskinned	스키닝되지 않은 부위 자동 리깅
+Available offline	오프라인 사용 가능
 Avatar	아바타
 Avatar exceeds the 96 MiB limit.	아바타가 96 MiB 한도를 초과했습니다.
 Avatar or violent use not explicitly permitted.	아바타 사용 또는 폭력적 표현이 명시적으로 허용되지 않았습니다.
@@ -483,6 +484,7 @@ Breasts: round and high-set	가슴: 둥글고 높은 위치
 Breasts: smaller	가슴: 작게
 Browse Models	모델 둘러보기
 Browse files	파일 찾아보기
+Browse online	온라인 둘러보기
 Browse outfits	복장 둘러보기
 Browse, capture or import	둘러보기, 캡처 또는 가져오기
 Build (the body and the clothes together)	체격(몸과 옷을 함께 조절)
@@ -701,6 +703,7 @@ Checking	확인 중
 Checking appearance ...	외모 확인 중 ...
 Checking compatible adults...	호환되는 성인 인물 확인 중...
 Checking layers before applying. Close again to skip the wait.	적용 전에 레이어를 확인 중입니다. 기다리지 않으려면 다시 닫으십시오.
+Checking offline outfits...	오프라인 복장 확인 중...
 Checking the colour layers on this item...	이 아이템의 색상 레이어를 확인하는 중...
 Checking the selected person.	선택한 인물을 확인하고 있습니다.
 Checking the wrist preview again.	손목 미리보기를 다시 확인하고 있습니다.
@@ -748,6 +751,7 @@ Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc o
 Choose a slot to free	비울 슬롯 선택
 Choose all but bodies	체형을 제외하고 모두 선택
 Choose an available character.	사용할 수 있는 캐릭터를 선택하십시오.
+Choose an outfit to review   Enter select	검토할 복장 선택   Enter 선택
 Choose at least one mesh.	메시를 하나 이상 선택하십시오.
 Choose from 0 people of the world	인물 목록을 불러오는 중
 Choose from 2198 people of the world	거리의 인물 2,198명 중 선택
@@ -817,6 +821,7 @@ Colours sent. Check the export tool for the output file.	색상을 전송했습�
 Compact	간략히
 Confirm	확인
 Confirm GTA wardrobe save	GTA 옷장 저장 확인
+Confirm removal	삭제 확인
 Confirm within 6 seconds. Changing the outfit cancels. Custom dyes and body edits stay in Modmee.	6초 안에 확인하십시오. 복장을 바꾸면 취소됩니다. 사용자 지정 염색과 체형 변경은 Modmee에만 유지됩니다.
 Confirm you may adapt this whole model for gameplay. Existing slots stay intact.	이 모델 전체를 게임용으로 수정할 권한이 있는지 확인하십시오. 기존 슬롯은 그대로 유지됩니다.
 Confirmation expired or changed. Check the slot again.	확인 시간이 지났거나 내용이 변경되었습니다. 슬롯을 다시 확인하십시오.
@@ -863,6 +868,7 @@ Could not export. Check the GLB session.	내보내지 못했습니다. GLB 세�
 Could not make a backup folder. Nothing changed.	백업 폴더를 만들 수 없습니다. 변경된 사항은 없습니다.
 Could not put the module back. Nothing changed.	모듈을 복원할 수 없습니다. 변경된 사항은 없습니다.
 Could not reach Sketchfab. Check your network, and that no firewall blocks the game.	Sketchfab에 연결할 수 없습니다. 네트워크를 확인하고 방화벽이 게임을 차단하지 않는지 확인하십시오.
+Could not read offline outfits. The file was left untouched.	오프라인 복장을 읽지 못했습니다. 파일은 그대로 유지됩니다.
 Could not read the complete character. Nothing changed.	캐릭터 정보를 전부 읽을 수 없어 변경하지 않았습니다.
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	즐겨찾기한 의상을 읽을 수 없습니다. modmee_gtafits_stars.txt 파일은 그대로 유지됩니다.
 Could not rename. The original file is unchanged.	이름을 변경하지 못했습니다. 원본 파일은 그대로입니다.
@@ -870,6 +876,7 @@ Could not save	저장 실패
 Could not save diagnostics.	진단 정보를 저장할 수 없습니다.
 Could not save favorites. Your list is unchanged.	즐겨찾기를 저장할 수 없어 기존 목록을 유지했습니다.
 Could not save modmee_iris.tsv.	modmee_iris.tsv를 저장할 수 없습니다.
+Could not save offline outfits. The last copy is unchanged.	오프라인 복장을 저장하지 못했습니다. 이전 사본은 그대로 유지됩니다.
 Could not save picture settings.	화면 설정을 저장할 수 없습니다.
 Could not save the body swap setting.	체형 바꾸기 설정을 저장할 수 없습니다.
 Could not save the clothing filter.	의상 필터를 저장할 수 없습니다.
@@ -881,6 +888,7 @@ Could not save the time setting.	시간 설정을 저장할 수 없습니다.
 Could not save this character.	이 캐릭터를 저장하지 못했습니다.
 Could not save your starred outfits. The list is unchanged.	즐겨찾기한 의상을 저장할 수 없습니다. 목록은 변경되지 않았습니다.
 Could not start the request. Try again.	요청을 시작할 수 없습니다. 다시 시도하십시오.
+Could not update offline outfits.	오프라인 복장을 업데이트하지 못했습니다.
 Couple outfit. Pieces tagged for this character are selected. Choose shared pieces.	커플 복장입니다. 이 캐릭터 전용 항목은 이미 선택되어 있습니다. 공용 항목을 선택하십시오.
 Coverall	일체형 작업복
 Coveralls	작업복
@@ -1099,10 +1107,13 @@ GTA slot changed. Nothing written.	GTA 슬롯이 변경되어 저장하지 않�
 GTA wardrobe write not verified. Check the slot. No automatic retry.	GTA 옷장에 저장되었는지 확인할 수 없습니다. 슬롯을 확인하십시오. 자동으로 다시 시도하지 않습니다.
 GTAFITS	GTAFITS
 GTAFITS   /   BROWSE OUTFITS	GTAFITS   /   복장 둘러보기
+GTAFITS   /   OFFLINE	GTAFITS   /   오프라인
 GTAFITS   /   REVIEW	GTAFITS   /   검토
 GTAFits	GTAFits
 GTAFits   /   Browse outfits	GTAFits   /   복장 둘러보기
+GTAFits   /   Offline	GTAFits   /   오프라인
 GTAFits   /   Review	GTAFits   /   검토
+GTAFits offline	GTAFits 오프라인
 GTAFits outfit	GTAFits 복장
 Game files	게임 파일
 Game files not set up: garments can be fitted, previewed and saved. Wearing them needs the game files.	게임 파일이 설정되지 않았습니다. 의상을 맞추고 미리 보고 저장할 수 있습니다. 착용하려면 게임 파일이 필요합니다.
@@ -1429,6 +1440,7 @@ Keep people tags sorted and unique	인물 태그를 정렬하고 중복 제거
 Keep shop haircuts and tattoos	미용실 머리와 문신 유지
 Keep this body	현재 체형 유지
 Keep this framing	현재 구도 유지
+Keeps stars and Modmee outfits	즐겨찾기와 Modmee 복장 유지
 Keeps your head, hair, makeup, edits and outfit.	머리, 헤어스타일, 메이크업, 수정 사항과 복장을 유지합니다.
 Kept	유지됨
 Kind	종류
@@ -1734,12 +1746,16 @@ Moves nothing visible	눈에 띄는 변화 없음
 Much more	매우 강하게
 Mullet fit	멀릿 헤어 맞춤
 Muscle (all parts together)	전신 근육량
+My Modmee outfits	내 Modmee 복장
 NAILS	네일
 NECK	목
 NECKLACES	목걸이
 NEWEST	최신순
 NO COMPATIBLE ITEMS	호환되는 항목 없음
+No complete item list for offline use.	오프라인에서 사용할 전체 항목 목록이 없습니다.
 No face sliders or copied face here. A base look needs All.	얼굴 조절값이나 복사한 얼굴이 없습니다. 기본 외모를 불러오려면 ‘전체’를 선택하세요.
+No matching pieces. Showing the last copy.	일치하는 항목이 없습니다. 이전 사본을 표시합니다.
+No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.	아직 오프라인 복장이 없습니다. 내 Modmee 복장을 확인하거나 다시 시도하여 온라인에서 복장을 여십시오.
 No saved pieces in this section. Choose another look.	이 항목에 저장된 아이템이 없습니다. 다른 외모를 선택하세요.
 No shift. Try More for a small gap.	변경 없음. 약간의 차이가 있다면 강도를 높여 보세요.
 NOD	끄덕이기
@@ -1996,6 +2012,11 @@ Off in modmee.ini (walk_style=0): the game's own walk.	modmee.ini에서 꺼짐(w
 Off keeps saved pictures and blocks new captures. On lets the editor take pictures from the game window.	끄면 저장된 사진은 유지되며 새 사진은 촬영할 수 없습니다. 켜면 편집기가 게임 창에서 사진을 촬영할 수 있습니다.
 Off uses the game's clothing slots and keeps saved picks. Experimental layers may clip during movement and lower FPS.	끄면 게임의 의상 슬롯을 사용하며 저장한 선택은 유지됩니다. 실험 기능인 레이어는 움직일 때 서로 뚫고 보일 수 있고 FPS가 낮아질 수 있습니다.
 Off: a person's look goes on without its freckles, moles and age spots there. Lucia's and Jason's own are not touched.	끄면 해당 부위의 주근깨, 점, 검버섯을 제외하고 인물의 외모를 적용합니다. 루시아와 제이슨의 고유한 피부 특징은 그대로 유지됩니다.
+Offline copy. The online outfit may have changed or been removed.	오프라인 사본입니다. 온라인 복장이 변경되었거나 삭제되었을 수 있습니다.
+Offline outfits	오프라인 복장
+Offline outfits are full. Remove a copy first.	오프라인 복장 목록이 가득 찼습니다. 사본을 먼저 삭제하십시오.
+Offline outfits changed on disk. Reopen GTAFits to reload.	디스크의 오프라인 복장이 변경되었습니다. GTAFits를 다시 열어 불러오십시오.
+Offline storage is busy. Try again later.	오프라인 저장소가 사용 중입니다. 잠시 후 다시 시도하십시오.
 Older	노년
 On	켜기
 On Jason now - head: his own, body: his own, hair: his own, makeup: his own, clothes: his own.	현재 제이슨의 두상, 체형, 헤어, 메이크업, 의상은 모두 기본 상태입니다.
@@ -2008,6 +2029,7 @@ One click or Enter switches. What you changed on the one in the editor stays on 
 One moment: the game is still loading its colours.	색상을 불러오는 중입니다. 잠시만 기다려 주십시오.
 One per category. An extra layer may lower FPS.	카테고리마다 하나씩 선택합니다. 레이어를 추가하면 FPS가 낮아질 수 있습니다.
 One undo step	한 번에 실행 취소
+Online only	온라인 전용
 Only adults' faces can be copied.	성인의 얼굴만 복사할 수 있습니다.
 Only for the character you play now.	현재 플레이 중인 캐릭터에만 적용됩니다.
 Only matching cuts are shown. Changing the filter keeps your current outfit.	조건에 맞는 의상 디자인만 표시합니다. 필터를 바꿔도 현재 복장은 유지됩니다.
@@ -2015,10 +2037,12 @@ Only use a separately acquired file you own or have permission to modify and use
 Open Any person and choose the NPC first. Import previews the file on their copy.	먼저 ‘모든 인물’을 열고 NPC를 선택하십시오. 가져오기를 누르면 해당 NPC의 사본에 파일을 적용해 미리 볼 수 있습니다.
 Open Any person and choose the NPC, then preview the file from the shared folder.	‘모든 인물’에서 NPC를 선택한 뒤 공유 폴더의 파일을 미리 보십시오.
 Open Models on the regular Lucia or Jason in free roam.	자유 모드에서 기본 루시아 또는 제이슨으로 모델 메뉴를 여십시오.
+Open an outfit online first. A star alone saves only the title and picture name.	먼저 온라인에서 복장을 여십시오. 즐겨찾기만 하면 제목과 사진 파일 이름만 저장됩니다.
 Open shared folder	공유 폴더 열기
 Open sketchfab.com/settings/password in your browser and copy your API token there.	브라우저에서 sketchfab.com/settings/password를 열고 API 토큰을 복사하십시오.
 Open this on Lucia or Jason in free roam.	자유 모드에서 루시아나 제이슨으로 플레이할 때 여십시오.
 Open with a controller	컨트롤러로 열기
+Opened outfits	열어 본 복장
 Opens a sign-in window	로그인 창 열기
 Opens browser	브라우저 열기
 Original	원본
@@ -2237,6 +2261,7 @@ Redo	다시 실행
 Redone.	다시 실행했습니다.
 Redone. Only the look stays: the one before is of somebody who is not on the list.	다시 실행했습니다. 외모만 그대로 남습니다. 이전 외모의 인물이 목록에 없습니다.
 Reduce the whole model to 65,535 triangles and 128 MiB or less before converting.	변환 전에 전체 모델을 삼각형 65,535개 이하, 용량 128 MiB 이하로 줄이십시오.
+Refresh from GTAFits	GTAFits에서 새로 고침
 Refresh outfits	복장 새로고침
 Refresh shape library	형태 라이브러리 새로 고침
 Refreshing saved outfits...	저장한 복장 목록 새로 고치는 중...
@@ -2248,6 +2273,7 @@ Remove	제거
 Remove API token	API 토큰 제거
 Remove from game	게임에서 제거
 Remove game layers	게임 레이어 제거
+Remove offline copy	오프라인 사본 삭제
 Remove one to import another character.	다른 캐릭터를 가져오려면 하나를 제거하십시오.
 Removed · frees after restart	제거됨 · 재시작 후 비워짐
 Removed. Restart the game to free this slot. Its files move to modmee_characters\removed then.	제거했습니다. 게임을 재시작하면 이 슬롯이 비워지고 파일은 modmee_characters\removed로 이동합니다.
@@ -2547,6 +2573,7 @@ SHORTS	반바지
 SHOW	표시
 SKETCHFAB DOWNLOADS	Sketchfab 다운로드
 Saving...	저장 중...
+Search offline outfits	오프라인 복장 검색
 Skin match is off. Head and body keep their own tones.	피부색 맞춤이 꺼져 있어 머리와 몸이 각자의 피부색을 유지합니다.
 SKIN SURFACE	피부 표면
 SKIN TONE	피부색
@@ -2781,6 +2808,7 @@ Socks: Lucia's own	루시아 기본 양말
 Socks: the game's own colour	양말 기본 색상
 Solo	단독
 Solo preview hides outer layers while browsing.	단독 미리보기는 둘러보는 동안 겉옷을 숨깁니다.
+Some choices no longer fit or conflict. Review them before trying on.	일부 선택 항목이 더 이상 맞지 않거나 서로 충돌합니다. 입어 보기 전에 확인하십시오.
 Some clothing could not be indexed. See Saved characters for diagnostics.	일부 의상을 목록에 추가하지 못했습니다. '저장된 캐릭터'에서 진단 정보를 확인하십시오.
 Some proportions are unavailable on this body. Try the original look.	이 몸에서는 일부 비율을 조정할 수 없습니다. 원래 외형으로 돌아가 보세요.
 Someone's look	다른 인물의 외모
@@ -3127,6 +3155,7 @@ Up/Down choose   Left/Right move a slider   Delete: back to their own   PgUp/PgD
 Up/Down choose. Enter highlights without activating.	위/아래로 선택합니다. Enter를 누르면 활성화하지 않고 강조 표시만 합니다.
 Up/Down or Tab: choose   Left/Right: kinds   Enter: pick   PgUp/PgDn page   Esc or F5 close	Up/Down 또는 Tab: 이동   Left/Right: 종류 변경   Enter: 선택   PgUp/PgDn 페이지 이동   Esc 또는 F5 닫기
 Up/Down select   Left/Right switch   Enter accept   Type a search or choose a preset	위/아래 선택   좌/우 전환   Enter 확인   검색어 입력 또는 프리셋 선택
+Updating offline outfits...	오프라인 복장 업데이트 중...
 Upper	상체
 Upper arm	위팔
 Upper arm, left back	왼쪽 위팔 뒤쪽

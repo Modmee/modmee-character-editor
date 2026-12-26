@@ -11,7 +11,8 @@ struct Pick {
 struct Screen {
     bool open=false,loading=false,studio=false;   // studio: FurrVI Studio's saved looks (furrvi_studio.inc)
     int filter=0,page=0,saved=1,lead=0;
-    std::string detail,error,query;
+    bool local=false,stale=false,confirm=false,refreshing=false;
+    std::string detail,error,query,listError;
     std::vector<size_t> hits;
     uint64_t photoDue=0;
     std::vector<Card> cards;
@@ -140,7 +141,7 @@ void match(){
 }
 void jump(int sel=1){++revision;++g_cc.top;g_cc.sel=sel;}
 // Starred outfits (#93, Yeager28): number, title and picture name of each in modmee_gtafits_stars.txt, beside the wardrobe's
-// favorites. The list opens without the site. A review, and a picture not seen yet, come from it as in the other lists.
+// favorites. Only reviews already opened have item details in the separate offline library.
 using Stars=modmee::gtafits::Stars;
 constexpr int kStarred=3;  // the list after Latest, Jason and Lucia
 Stars stars;
@@ -182,6 +183,7 @@ void starredCards(){
     ui.page=std::min(ui.page,ui.hits.empty()?0:int((ui.hits.size()-1)/pageSize));
     ++revision;
 }
+#include "gtafits_offline.inc"
 void studioClose();
 // furrvi_workshop.inc: opens a FurrVI Studio project or a VicePeds character in the importer (none: the player chooses the
 // file there). The answer: what to say about it.
@@ -200,22 +202,29 @@ void close(){
 }
 void photos(){
     ui.photoDue=0;
+    if(ui.filter==kOffline||!ui.error.empty())return;
     // The site's lists end after 60 outfits, Starred does not: a long one lets go of the pictures of its other pages.
     if(std::count_if(ui.cards.begin(),ui.cards.end(),[](const Card& c){return !!c.photo;})>60)
         for(size_t n=0;n<ui.hits.size();++n)if(n/pageSize!=size_t(ui.page))ui.cards[ui.hits[n]].photo.reset();
     Job j;
     for(size_t n=ui.page*pageSize;n<ui.hits.size()&&n<(ui.page+1)*pageSize;++n){
         auto& card=ui.cards[ui.hits[n]];
-        if(!card.photo&&!card.file.empty())j.photos.push_back(card);
+        if(!card.photo&&!card.file.empty()&&!(ui.filter==kStarred&&offline::find(card.id)))j.photos.push_back(card);
     }
     if(!j.photos.empty())gtafits::start(std::move(j));
 }
-void request(std::string id={}){
+void request(std::string id={},bool refresh=false){
     ui.photoDue=0;
-    const bool starred=loadStars();
+    ui.local=ui.stale=ui.confirm=false;ui.refreshing=refresh&&!id.empty();
+    if(id.empty())ui.listError.clear();else if(ui.detail.empty())ui.listError=ui.error;
+    if(id.empty()&&ui.filter==kOffline){
+        gtafits::cancel();ui.loading=false;ui.detail.clear();ui.outfit={};ui.picks.clear();ui.error.clear();
+        ui.page=0;ui.query.clear();g_cc.search.clear();offlineCards();jump();return;
+    }
+    const bool starred=ui.filter!=kOffline&&loadStars();
     if(id.empty()){
-        if(ui.filter!=kStarred||!starred)ui.cards.clear();
-        ui.hits.clear();ui.page=0;
+        if(!refresh&&(ui.filter!=kStarred||!starred))ui.cards.clear();
+        ui.hits=matches(ui.cards,{});ui.page=0;
         g_cc.search.clear();ui.query.clear();
     }
     ui.detail=id;ui.outfit={};ui.picks.clear();ui.error.clear();
@@ -227,7 +236,10 @@ void request(std::string id={}){
         return;
     }
     ui.loading=gtafits::start({ui.filter,id});
-    if(!ui.loading)ui.error="Could not start outfit reader.";
+    if(!ui.loading){
+        ui.error="Could not start outfit reader.";
+        if(const auto r=offline::find(id))openCopy(*r);
+    }
     jump();
 }
 void receive(Result r){
@@ -238,14 +250,29 @@ void receive(Result r){
     }
     if(!ui.loading)return;
     ui.loading=false;ui.error=r.error;
-    if(!ui.error.empty()){++revision;return;}
+    const auto old=offline::find(ui.detail);
+    if(ui.error.empty()&&!ui.detail.empty()&&(r.outfit.id!=ui.detail||
+       (old&&(!offline::valid(r.outfit)||(ui.refreshing&&old->outfit.lead!=r.outfit.lead)))))
+        ui.error="Outfit changed. Please retry.";
+    if(!ui.error.empty()){
+        if(old)openCopy(*old);
+        ++revision;return;
+    }
     if(ui.detail.empty()){
         ui.cards=std::move(r.cards);ui.hits=matches(ui.cards,ui.query);++revision;
         photos();
-    }else if(r.outfit.id==ui.detail){
+    }else{
         ui.outfit=std::move(r.outfit);
-        match();
-    }else ui.error="Outfit changed. Please retry.";
+        if(ui.refreshing)matchReview();else match();
+        if(old&&canReview()&&std::none_of(ui.picks.begin(),ui.picks.end(),[](const Pick& p){return p.arg>=0;})){
+            if(ui.refreshing){
+                ui.error="No matching pieces. Showing the last copy.";
+                openCopy(*old);
+            }
+            return;
+        }
+        remember(offline::Op::Visit);
+    }
 }
 std::string clipboard(){
     if(!OpenClipboard(nullptr))return {};
@@ -310,13 +337,18 @@ void apply(){
 bool rows(CcView& v){
     if(!ui.open)return false;
     if(ui.studio)return studio::rows(v);
+    if(offline::poll()){
+        if(ui.detail.empty()&&ui.filter==kOffline)offlineCards();
+        if(!ui.detail.empty()&&!ui.loading&&!ui.error.empty()&&!ui.outfit.lead)
+            if(const auto old=offline::find(ui.detail))openCopy(*old);
+    }
     if(ui.detail.empty()&&ui.query!=g_cc.search){
         ui.query=g_cc.search;
         ui.hits=matches(ui.cards,ui.query);
         ui.page=0;
         ++revision;
         // Never cancel a pending list fetch. Delay thumbnails during rapid typing.
-        if(!ui.loading){
+        if(!ui.loading&&ui.filter!=kOffline){
             gtafits::cancel();
             ui.photoDue=GetTickCount64()+220;
         }
@@ -324,27 +356,61 @@ bool rows(CcView& v){
     if(ui.photoDue&&GetTickCount64()>=ui.photoDue)photos();
     Result r;while(gtafits::poll(r))receive(std::move(r));
     bool detail=!ui.detail.empty();
-    v.fitsList=(detail?-1:1)*(1+ui.filter*100+ui.page);
+    const bool localList=ui.filter==kOffline;
+    v.fitsList=(detail?-1:1)*((localList?53000:1+ui.filter*100)+ui.page);
     v.keys=detail?"Choose an outfit to review   Enter select   Undo reverts a try-on":"Choose an outfit to review   Enter select   Insert star";
+    if(localList&&!detail)v.keys="Choose an outfit to review   Enter select";
     size_t first=v.rows.size();
     if(!detail){
-        cc_row(v,2,"GTAFits   /   Browse outfits");
-        cc_row(v,7,"Show\x1f" "Latest|Jason|Lucia|Starred",Filter,0,cc_flags(4,ui.filter));
-        cc_row(v,3,g_cc.search,A_SEARCH,0,"Search titles in this feed");
-        if(!ui.loading)cc_row(v,0,"Paste outfit link",Paste,0,"gtafits.com");
+        // The reader reports the same unavailability for a refused list and a lost
+        // connection. Keep that error visible and put both local routes above search.
+        const bool unavailable=ui.filter<kStarred&&!ui.error.empty()&&ui.cards.empty();
+        const auto& saved=offline::state.saved;
+        const auto routes=[&]{
+            if(!localList)cc_row(v,0,"Offline outfits",Filter,kOffline,saved?
+                std::to_string(saved->items.size())+" / "+std::to_string(offline::limit):"Opened outfits");
+            cc_row(v,0,"My Modmee outfits",Close,kOwned);
+        };
+        if(localList){
+            cc_row(v,2,"GTAFits   /   Offline");
+            cc_row(v,0,"Browse online",Filter,kBrowse);
+            cc_row(v,3,g_cc.search,A_SEARCH,0,"Search offline outfits");
+            if(ui.cards.empty()&&offline::state.jobs.empty()&&offline::state.error.empty())
+                cc_row(v,4,"Open an outfit online first. A star alone saves only the title and picture name.");
+        }else{
+            cc_row(v,2,"GTAFits   /   Browse outfits");
+            if(unavailable){
+                cc_row(v,4,ui.error);
+                if(!offline::state.jobs.empty())cc_row(v,4,"Checking offline outfits...");
+                else if(saved&&saved->items.empty())
+                    cc_row(v,4,"No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.");
+                routes();
+            }
+            cc_row(v,7,"Show\x1f" "Latest|Jason|Lucia|Starred",Filter,0,cc_flags(4,ui.filter));
+            cc_row(v,3,g_cc.search,A_SEARCH,0,"Search titles in this feed");
+            if(!ui.loading)cc_row(v,0,"Paste outfit link",Paste,0,"gtafits.com");
+        }
+        if(!unavailable)routes();
         cc_row(v,0,"Back to Clothes",Close);
+        if(!unavailable&&!ui.error.empty())cc_row(v,4,ui.error);
         if(!ui.cards.empty()&&ui.hits.empty())
             cc_row(v,4,"0 matches in this feed. Clear the search or choose another feed.");
         if(ui.filter==kStarred&&ui.cards.empty()&&ui.error.empty())
             cc_row(v,4,"No starred outfits yet. Open another list and click the star on a picture.");
-        if(!ui.hits.empty()){
+        if(!ui.loading&&!ui.hits.empty()&&(!localList||offline::state.jobs.empty())){
             size_t pages=(ui.hits.size()+pageSize-1)/pageSize;
             auto total=std::to_string(ui.hits.size())+(ui.query.empty()?" outfits":ui.hits.size()==1?" match":" matches");
             cc_row(v,2,total+"   /   Page "+std::to_string(ui.page+1)+" of "+std::to_string(pages));
             for(size_t n=ui.page*pageSize;n<ui.hits.size()&&n<(ui.page+1)*pageSize;++n){
                 size_t i=ui.hits[n];
                 auto& c=ui.cards[i];
-                cc_row(v,0,c.title,Select,int(i),ui.filter==1?"Jason   /   Review":ui.filter==2?"Lucia   /   Review":"Review outfit");
+                const auto copy=offline::find(c.id);
+                if(localList&&copy){
+                    cc_row(v,0,c.title,Select,int(i),lastSeen(*copy));
+                    v.rows.back().pic=97;continue;
+                }
+                cc_row(v,0,c.title,Select,int(i),copy?"Available offline":ui.filter==kStarred?"Online only":
+                    ui.filter==1?"Jason   /   Review":ui.filter==2?"Lucia   /   Review":"Review outfit");
                 v.rows.back().pic=96;v.rows.back().outfitPhoto=c.photo;
                 const auto id=starId(c.id);
                 v.rows.back().favorite_key=id;v.rows.back().favorite=stars.has(id);
@@ -355,8 +421,15 @@ bool rows(CcView& v){
     }else{
         cc_row(v,2,"GTAFits   /   Review");
         cc_row(v,0,"Back to outfits",Back);
+        if(!ui.error.empty())cc_row(v,4,ui.error);
+        if(!ui.loading&&!ui.outfit.lead)cc_row(v,0,"Offline outfits",Filter,kOffline);
         if(ui.outfit.lead){
-            if(lead()!=ui.lead || (!ui.picks.size() && indexed()&&lead()))match();
+            if(lead()!=ui.lead || (!ui.picks.size() && indexed()&&lead()))matchReview();
+            if(ui.local)cc_row(v,4,"Offline copy. The online outfit may have changed or been removed.");
+            if(ui.stale)cc_row(v,4,"Some choices no longer fit or conflict. Review them before trying on.");
+            if((ui.local||localList)&&offline::state.jobs.empty())cc_row(v,0,"Refresh from GTAFits",Refresh);
+            if(const auto copy=offline::find(ui.detail);localList&&copy&&offline::same(copy->outfit,ui.outfit)&&offline::state.jobs.empty())
+                cc_row(v,0,ui.confirm?"Confirm removal":"Remove offline copy",Back,kRemove,"Keeps stars and Modmee outfits");
             auto& o=ui.outfit;
             cc_row(v,4,std::string(o.lead==3?"Both leads":o.lead==1?"Jason":"Lucia")+"   /   "+o.title);
             if(!compatible())cc_row(v,4,"Wrong lead or body. Switch to the matching character to try this outfit.");
@@ -384,7 +457,7 @@ bool rows(CcView& v){
                 v.rows.back().pic=82;
                 cc_row(v,0,"Save as a Modmee outfit",Save,0,"Clothes page, Outfits");
             }else if(compatible()&&indexed())cc_row(v,4,"No pieces selected.");
-            if(const auto id=starId(o.id)){
+            if(const auto id=starId(o.id);id&&!localList){
                 const bool on=stars.has(id);
                 cc_row(v,0,on?"Remove the star":"Star this outfit",Star,0,on?"In Starred":"Keeps it in Starred");
                 v.rows.back().favorite_key=id;v.rows.back().favorite=on;
@@ -393,8 +466,9 @@ bool rows(CcView& v){
         }
     }
     if(ui.loading)cc_row(v,4,detail?"Loading outfit...":"Loading GTAFits...");
-    if(!ui.error.empty())cc_row(v,4,ui.error);
-    if(!ui.loading&&(!ui.error.empty()||(!detail&&ui.filter!=kStarred)))
+    if(!offline::state.error.empty())cc_row(v,4,offline::state.error);
+    if(!offline::state.jobs.empty()&&(localList||detail))cc_row(v,4,"Updating offline outfits...");
+    if(!ui.loading&&!ui.local&&(!ui.error.empty()||(!detail&&ui.filter!=kStarred&&!localList)))
         cc_row(v,0,detail||ui.filter==kStarred?"Retry":"Refresh outfits",Refresh);
     for(size_t i=first;i<v.rows.size();++i)v.rows[i].transaction=revision;
     return true;
@@ -462,6 +536,7 @@ void setStar(const std::string& id,const std::string& title,const std::string& f
 // True: the row belongs to this page, also when nothing is done.
 bool star(const CcRow& r){
     if(!ui.open||ui.studio||g_cc.page!=P_WD-3)return false;
+    if(ui.filter==kOffline)return true;
     if(!g_cc.open||g_cc.cmp||g_pe.on||g_wear_cross||r.transaction!=revision)return true;
     const auto card=[](const std::string& id)->const Card*{
         for(const auto& c:ui.cards)if(c.id==id)return &c;
@@ -482,38 +557,55 @@ bool press(const CcRow& r,int chip){
     if(!g_cc.open||g_cc.cmp||g_pe.on||g_wear_cross||g_cc.page!=P_WD-3)return true;
     if(r.act==Open){
         if(!ui.open){
-            su_prev_back(r.arg?"FurrVI Studio":"GTAFits");g_cc.search.clear();g_cc_note.clear();
+            su_prev_back(r.arg==1?"FurrVI Studio":"GTAFits");g_cc.search.clear();g_cc_note.clear();
             ui.open=true;ui.studio=r.arg==1;
             if(ui.studio){studio::read();jump();}
-            else request();
+            else {offline::begin();ui.filter=r.arg==2?kOffline:0;request();}
         }
         return true;
     }
     if(!ui.open||r.transaction!=revision)return true;
     if(ui.studio){studio::press(r,chip);return true;}
+    if(r.act!=Back||r.arg!=kRemove)ui.confirm=false;
     switch(r.act){
     case Filter:
-        ui.filter=chip>=0&&chip<4?chip:(ui.filter+1)%4;
+        ui.filter=r.arg==kOffline?kOffline:r.arg==kBrowse?0:chip>=0&&chip<4?chip:(ui.filter+1)%4;
         request();break;
-    case Refresh:request(ui.detail);break;
+    case Refresh:
+        if(!ui.loading&&(ui.filter!=kOffline||!ui.detail.empty()))request(ui.detail,true);
+        break;
     case Page:
-        if(r.arg>=0&&size_t(r.arg)*pageSize<ui.hits.size()){
-            gtafits::cancel();ui.page=r.arg;jump(6);photos();
+        if(!ui.loading&&r.arg>=0&&size_t(r.arg)*pageSize<ui.hits.size()){
+            gtafits::cancel();ui.page=r.arg;jump((ui.filter==kOffline?6:8)+int(!ui.error.empty()));photos();
         }
         break;
     case Paste:{
+        if(ui.filter==kOffline)break;
         auto id=clipboard();
         if(id.empty()){g_cc_note="Copy https://gtafits.com/outfit/ followed by digits only.";break;}
         ui.saved=g_cc.sel;request(id);break;
     }
     case Select:
-        if(r.arg>=0&&std::find(ui.hits.begin(),ui.hits.end(),size_t(r.arg))!=ui.hits.end()){
-            ui.saved=g_cc.sel;request(ui.cards[r.arg].id);
+        if(ui.filter==kOffline&&!offline::state.jobs.empty())break;
+        if(!ui.loading&&r.arg>=0&&std::find(ui.hits.begin(),ui.hits.end(),size_t(r.arg))!=ui.hits.end()){
+            ui.saved=g_cc.sel;ui.listError=ui.error;
+            const auto& id=ui.cards[r.arg].id;
+            const auto copy=offline::find(id);
+            if(copy&&(ui.filter==kOffline||ui.filter==kStarred||!ui.error.empty())){
+                ui.error.clear();openCopy(*copy);jump();
+            }else if(ui.filter!=kOffline)request(id);
         }
         break;
     case Back:
-        gtafits::cancel();ui.loading=false;ui.detail.clear();ui.outfit={};ui.picks.clear();ui.error.clear();
+        if(r.arg==kRemove){
+            if(ui.filter!=kOffline||ui.loading||!offline::state.jobs.empty()||!offline::find(ui.detail))break;
+            if(!ui.confirm){ui.confirm=true;++revision;break;}
+            remember(offline::Op::Remove);
+        }
+        ui.local=ui.confirm=ui.stale=false;
+        gtafits::cancel();ui.loading=false;ui.detail.clear();ui.outfit={};ui.picks.clear();ui.error=ui.listError;
         if(ui.filter==kStarred&&starsRead)starredCards();
+        if(ui.filter==kOffline)offlineCards();
         jump(ui.saved);photos();break;
     case Toggle:
         if(compatible()&&r.arg>=0&&size_t(r.arg)<ui.picks.size()){
@@ -521,13 +613,19 @@ bool press(const CcRow& r,int chip){
             if(p.arg>=0){
                 if(!p.chosen)for(auto& q:ui.picks)if(q.chosen && clash(p.arg,q.arg))q.chosen=false;
                 p.chosen=!p.chosen;++revision;
+                remember(offline::Op::Choose);
             }
         }
         break;
     case Try:apply();break;
     case Save:save();break;
     case Star:star(r);break;
-    case Close:close();jump(0);break;
+    case Close:
+        close();
+#ifdef MODMEE_LOCAL_GARMENTS
+        if(r.arg==kOwned)g_cc.page=P_OUTFITS;
+#endif
+        jump(0);break;
     }
     return true;
 }

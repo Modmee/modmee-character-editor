@@ -1111,6 +1111,7 @@ void wd_build(CcView& v, int page)
             return;
         }
         if(page==3) cc_row(v,0,"GTAFits",gf::Open,0,"Browse outfits");
+        if(page==3) cc_row(v,0,"GTAFits offline",gf::Open,2,"Opened outfits");
         if(page==3 && furrvi_seen().there) cc_row(v,0,furrvi_seen().studio?"FurrVI Studio":"VicePeds characters",gf::Open,1,furrvi_seen().studio?"Saved looks and projects":"Import them");
         iu_rows(v,page);
         ai_rows(v,page,kinds);

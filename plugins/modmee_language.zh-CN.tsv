@@ -143,6 +143,7 @@ Auburn	赤褐色
 Auto	自动
 Auto-fit layers up to 4 extra pieces. More layers can lower FPS.	自动贴合最多 4 件额外衣层。更多衣层可能降低帧率。
 Auto-rig unskinned	自动绑定未蒙皮部分
+Available offline	可离线使用
 Avatar preview unavailable.	头像预览不可用。
 BACK	返回
 BAG	包
@@ -242,6 +243,7 @@ Breasts: round and high-set	胸部：圆润且位置高
 Breasts: smaller	胸部：更小
 Browse Models	浏览模型
 Browse files	浏览文件
+Browse online	在线浏览
 Browse outfits	浏览套装
 Browse, capture or import	浏览、捕捉或导入
 Build (the body and the clothes together)	体型（身体与衣服一起）
@@ -335,6 +337,7 @@ Checking	检查中
 Checking appearance ...	正在检查外观 ...
 Checking compatible adults...	正在检查合适的成年人...
 Checking layers before applying. Close again to skip the wait.	应用前正在检查衣层。再次关闭可跳过等待。
+Checking offline outfits...	正在检查离线服装...
 Checking the colour layers on this item...	正在检查此单品的颜色图层...
 Checking the selected person.	正在检查所选的人。
 Checking the wrist preview again.	正在再次检查手腕预览。
@@ -375,6 +378,7 @@ Choose a saved section first.	请先从已保存的外观中选择一个部分�
 Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	选择构图即可隐藏编辑器。用方向键或右摇杆环绕和缩放，按 Esc 或 B 返回。
 Choose a standalone garment with a known clothing donor in Layered mode.	在分层模式下选择一件有已知服装宿主的独立服装。
 Choose all but bodies	选择除身体外的全部
+Choose an outfit to review   Enter select	选择要审核的服装   Enter 选择
 Choose an outfit to review   Enter select   Undo reverts a try-on	选择要审核的服装   Enter 选择   撤销可还原试穿
 Choose at least one mesh.	请至少选择一个网格。
 Choose nearby adult	选择附近的成年人
@@ -426,6 +430,7 @@ Colour estimates use the stock torso. Check neck fit in preview.	颜色估算基
 Colours & patterns	颜色与图案
 Colours sent. Check the export tool for the output file.	颜色已发送。请在导出工具中查看输出文件。
 Confirm	确认
+Confirm removal	确认移除
 Confirm within 6 seconds. Changing the outfit cancels. Custom dyes and body edits stay in Modmee.	请在 6 秒内确认。更换服装会取消。自定义染色和身体修改会保留在 Modmee 中。
 Confirm you may adapt this whole model for gameplay. Existing slots stay intact.	请确认你有权将此整个模型改编用于游戏。现有槽位不受影响。
 Confirmation expired or changed. Check the slot again.	确认已过期或已更改。请再次检查存档位。
@@ -470,6 +475,7 @@ Could not confirm that person. Stand beside them and try again.	无法确认那�
 Could not confirm the new look. Your previous edits were kept.	无法确认新外观。已保留你之前的修改。
 Could not export. Check the GLB session.	无法导出。请检查 GLB 会话。
 Could not reach Sketchfab. Check your network, and that no firewall blocks the game.	无法连接 Sketchfab。请检查网络，并确认没有防火墙阻止游戏。
+Could not read offline outfits. The file was left untouched.	无法读取离线服装。文件保持不变。
 Could not read the complete character. Nothing changed.	无法读取完整角色。未做任何更改。
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	无法读取你的星标服装。modmee_gtafits_stars.txt 保持不变。
 Could not rename. The original file is unchanged.	无法重命名。原文件未改变。
@@ -477,6 +483,7 @@ Could not save	无法保存
 Could not save diagnostics.	无法保存诊断信息。
 Could not save favorites. Your list is unchanged.	无法保存收藏。你的列表未更改。
 Could not save modmee_iris.tsv.	无法保存 modmee_iris.tsv。
+Could not save offline outfits. The last copy is unchanged.	无法保存离线服装。上次的副本保持不变。
 Could not save picture settings.	无法保存图片设置。
 Could not save the body swap setting.	无法保存身体切换设置。
 Could not save the clothing filter.	无法保存服装筛选设置。
@@ -488,6 +495,7 @@ Could not save the time setting.	无法保存时间设置。
 Could not save this character.	无法保存此角色。
 Could not save your starred outfits. The list is unchanged.	无法保存你的星标服装。列表未更改。
 Could not start the request. Try again.	无法开始请求。请再试一次。
+Could not update offline outfits.	无法更新离线服装。
 Could not verify the player and F5 copy. Reopen F5 on the played character.	无法验证玩家和 F5 副本。请在当前游玩角色上重新打开 F5。
 Couple outfit. Pieces tagged for this character are selected. Choose shared pieces.	情侣套装。已选中为此角色标记的单品。请选择要共享的单品。
 Coverall	连体工作服
@@ -661,10 +669,13 @@ GTA slot shares the active collection. Change outfits first.	GTA 存档位共享
 GTA wardrobe write not verified. Check the slot. No automatic retry.	GTA 衣柜写入未验证。请检查存档位。不会自动重试。
 GTAFITS	GTAFITS
 GTAFITS   /   BROWSE OUTFITS	GTAFits   /   浏览服装
+GTAFITS   /   OFFLINE	GTAFITS   /   离线
 GTAFITS   /   REVIEW	GTAFits   /   审核
 GTAFits	GTAFits
 GTAFits   /   Browse outfits	GTAFits   /   浏览服装
+GTAFits   /   Offline	GTAFits   /   离线
 GTAFits   /   Review	GTAFits   /   审核
+GTAFits offline	GTAFits 离线
 GTAFits outfit	GTAFits 服装
 Game files	游戏文件
 Game files not set up: garments can be fitted, previewed and saved. Wearing them needs the game files.	游戏文件未设置：服装可以适配、预览和保存。穿戴它们需要游戏文件。
@@ -822,6 +833,7 @@ Keep people tags sorted and unique	保持人物标签有序且不重复
 Keep shop haircuts and tattoos	保留商店发型和纹身
 Keep this body	保留当前体型
 Keep this framing	保留当前构图
+Keeps stars and Modmee outfits	保留星标和 Modmee 服装
 Keeps your head, hair, makeup, edits and outfit.	保留你的头部、头发、妆容、修改和服装。
 Kept	已保留
 Kind	种类
@@ -1008,9 +1020,13 @@ Moves nothing visible	没有可见效果
 Much more	多很多
 Mullet fit	鲻鱼头贴合
 Muscle (all parts together)	肌肉（所有部位一起）
+My Modmee outfits	我的 Modmee 服装
 NEWEST	最新
 NO COMPATIBLE ITEMS	没有兼容的单品
+No complete item list for offline use.	没有可离线使用的完整单品列表。
 No face sliders or copied face here. A base look needs All.	没有面部滑块数据或复制的面部。要载入基础外观，请选择“全部”。
+No matching pieces. Showing the last copy.	没有匹配的单品。显示上次的副本。
+No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.	尚无离线服装。请查看“我的 Modmee 服装”，或重试并在线打开一套服装。
 No saved pieces in this section. Choose another look.	这部分没有已保存的单品。请选择其他外观。
 No shift. Try More for a small gap.	未做调整。若仍有轻微色差，请尝试增强。
 NOD	点头
@@ -1139,6 +1155,11 @@ Off in modmee.ini (walk_style=0): the game's own walk.	已在 modmee.ini 中关�
 Off keeps saved pictures and blocks new captures. On lets the editor take pictures from the game window.	关：保留已存图片并阻止新的截图。开：允许编辑器从游戏窗口截图。
 Off uses the game's clothing slots and keeps saved picks. Experimental layers may clip during movement and lower FPS.	关闭时使用游戏的服装槽位并保留已保存的选择。实验性衣层在移动时可能穿模并降低帧率。
 Off: a person's look goes on without its freckles, moles and age spots there. Lucia's and Jason's own are not touched.	关：套用他人外观时不带其雀斑、痣和老年斑。Lucia 和 Jason 自己的不受影响。
+Offline copy. The online outfit may have changed or been removed.	这是离线副本。在线服装可能已更改或移除。
+Offline outfits	离线服装
+Offline outfits are full. Remove a copy first.	离线服装已满。请先移除一个副本。
+Offline outfits changed on disk. Reopen GTAFits to reload.	磁盘上的离线服装已更改。请重新打开 GTAFits 以加载。
+Offline storage is busy. Try again later.	离线存储正忙。请稍后重试。
 Older	老年
 On	开
 On. During a mission time goes on.	已开启。任务期间时间照常流逝。
@@ -1148,6 +1169,7 @@ On: the time of day and its light stand still while the editor is open. Not in m
 One click or Enter switches. What you changed on the one in the editor stays on them.	点击一次或按 Enter 即可切换。你在编辑器中对当前角色的修改会保留在其身上。
 One per category. An extra layer may lower FPS.	每个分类一件。额外衣层可能降低帧率。
 One undo step	可一步撤销
+Online only	仅限在线
 Only adults' faces can be copied.	只能复制成年人的面部。
 Only for the character you play now.	仅限你当前操控的角色。
 Only matching cuts are shown. Changing the filter keeps your current outfit.	只显示匹配的版型。更改筛选不会改变当前服装。
@@ -1155,10 +1177,12 @@ Open Any person and choose the NPC first. Import previews the file on their copy
 Open Any person and choose the NPC, then preview the file from the shared folder.	打开「任意人物」并选择 NPC，然后从共享文件夹预览文件。
 Open F5 on the played story character and wait for the copy to appear.	请在当前游玩的故事角色上打开 F5，等待副本出现。
 Open Models on the regular Lucia or Jason in free roam.	请在自由漫游中使用普通的 Lucia 或 Jason 打开“模型”。
+Open an outfit online first. A star alone saves only the title and picture name.	请先在线打开服装。仅加星标只保存标题和图片文件名。
 Open shared folder	打开共享文件夹
 Open sketchfab.com/settings/password in your browser and copy your API token there.	在浏览器中打开 sketchfab.com/settings/password，并在那里复制你的 API 令牌。
 Open this on Lucia or Jason in free roam.	在自由活动中以 Lucia 或 Jason 打开此界面。
 Open with a controller	用手柄打开
+Opened outfits	已打开的服装
 Original	原始
 Original cut	原始发型
 Original eyes in the editor only	仅在编辑器中使用原始眼睛
@@ -1338,6 +1362,7 @@ Red	红色
 Redone.	已重做。
 Redone. Only the look stays: the one before is of somebody who is not on the list.	已重做。只有外观保持不变：之前的外观属于不在列表中的人。
 Reduce the whole model to 65,535 triangles and 128 MiB or less before converting.	转换前请将整个模型减至 65,535 个三角形和 128 MiB 以内。
+Refresh from GTAFits	从 GTAFits 刷新
 Refresh outfits	刷新套装
 Refresh shape library	刷新体型库
 Refreshing saved outfits...	正在刷新已保存的服装...
@@ -1346,6 +1371,7 @@ Regional muscle	分区肌肉
 Release the wheel or select Preview RGB. Apply saves the colour for when F5 closes.	松开色轮或选择「预览 RGB」。「应用」会保存颜色，在关闭 F5 后生效。
 Remove	移除
 Remove API token	移除 API 令牌
+Remove offline copy	移除离线副本
 Rename	重命名
 Repair	修复
 Repair needs the played story character. Finish the current change and switch Naked off.	修复需要当前操控的剧情角色。请完成当前修改并关闭裸体。
@@ -1408,6 +1434,7 @@ SHOES	鞋子
 SHOW	显示
 SKETCHFAB DOWNLOADS	SKETCHFAB 下载
 Saving...	正在保存…
+Search offline outfits	搜索离线服装
 Skin match is off. Head and body keep their own tones.	肤色匹配已关闭。头部和身体保留各自的肤色。
 SKIN SURFACE	皮肤表面
 SKIRTS	裙子
@@ -1539,6 +1566,7 @@ Snapshot in modmee_variants/	快照位于 modmee_variants/
 Snapshot invalid or could not be written. Existing presets kept.	快照无效或无法写入。现有预设已保留。
 Socks	袜子
 Solo preview hides outer layers while browsing.	单独预览会在浏览时隐藏外层衣物。
+Some choices no longer fit or conflict. Review them before trying on.	部分已选单品不再适用或互相冲突。请在试穿前检查。
 Some clothing could not be indexed. See Saved characters for diagnostics.	部分服装无法编入索引。诊断信息见「已保存角色」。
 Some proportions are unavailable on this body. Try the original look.	当前身体不支持部分比例调整。请尝试恢复原始外观。
 Someone's look	他人外观
@@ -1818,6 +1846,7 @@ Up/Down choose   Left/Right move a slider   Delete: back to their own   PgUp/PgD
 Up/Down choose   Left/Right move a slider   Delete: back to their own   PgUp/PgDn page   Esc or F5 close (discard preview)	上/下 选择   左/右 移动滑块   Delete：回到其自身的值   PgUp/PgDn 翻页   Esc 或 F5 关闭（放弃预览）
 Up/Down choose. Enter highlights without activating.	上/下选择。Enter 只高亮不激活。
 Up/Down or Tab: choose   Left/Right: kinds   Enter: pick   PgUp/PgDn page   Esc or F5 close	上/下或 Tab：选择   左/右：种类   Enter：选取   PgUp/PgDn 翻页   Esc 或 F5 关闭
+Updating offline outfits...	正在更新离线服装...
 Upper	上部
 Upper arm	上臂
 Upper arm, left back	上臂，左后

@@ -41,6 +41,13 @@ FILE* _wfopen(const char* p,const wchar_t* mode);
 void editor_open(){g_cc.open=true;g_cc.page=P_WD-3;}  // (Try and Save ask the wardrobe rig's own editor, the rows below the page's)
 """ + code[at:]
 
+code = code.replace('namespace gf {\nconstexpr int Open=', r"""
+#include "core/file_lane.hpp"
+#define MODMEE_LOCAL_GARMENTS
+constexpr int P_OUTFITS=-21;
+modmee::FileLane g_disk;
+namespace gf {
+constexpr int Open=""", 1)
 code += r"""
 using modmee::gtafits::Stars;
 std::string bytes(const std::filesystem::path& p){std::ifstream f(p,std::ios::binary);return {std::istreambuf_iterator<char>(f),{}};}
@@ -328,7 +335,9 @@ int couples(){
     }
     return 0;
 }
+#include "gtafits_offline_cases.inc"
 int main(int,char** a){
+    struct Stop{~Stop(){g_disk.stop();}} stop;
     g_dir=a[1];
     g_wd_slots_done=true;simulateSlot=true;g_stack_clothes=g_solo_preview=false;
     g_wd_kits.resize(std::size(wd::PIECES));
@@ -336,13 +345,13 @@ int main(int,char** a){
     sex=1;g_cc_who=g_who_played=PERSCHAR_LUCIA;g_pe.on=g_wear_cross=g_subj.cross=false;
     g_subj.on=true;g_subj.real_who=g_cc_who;g_subj.ptr=123;page_cc.page=P_WD-3;g_wear={};
     editor_open();
-    if(starring() || keeping() || couples())return 1;
+    if(starring() || keeping() || couples() || offlinePage())return 1;
     printf("PASS %d checks on the GTAFits page: stars and their file, reviews kept as outfits, couples\n",checks);
 }
 """
 with TemporaryDirectory() as d:
     exe, mod, roaming = Path(d) / 'page', Path(d) / 'mods', Path(d) / 'roaming'
     mod.mkdir()
-    subprocess.run(['clang++', '-std=c++20', '-O0', '-g1', '-fsanitize=address,undefined', '-I', src, '-x', 'c++', '-', '-o', exe],
+    subprocess.run(['clang++', '-std=c++20', '-O0', '-g1', '-fsanitize=address,undefined', '-I', src, '-I', here, '-x', 'c++', '-', '-o', exe],
                    input=code.encode(), check=True)
     subprocess.run([exe, mod], check=True, env={**os.environ, 'APPDATA': str(roaming), 'ASAN_OPTIONS': 'detect_leaks=0', 'UBSAN_OPTIONS': 'halt_on_error=1'})
