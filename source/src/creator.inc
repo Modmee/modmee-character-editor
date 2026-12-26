@@ -339,10 +339,11 @@ CcPlaced cc_save_place(FILE* f, const std::filesystem::path& tmp, const std::fil
     }
     return CcPlaced::Yes;
 }
+namespace look_mix { bool preview = false; void restored(); }
 FILE* cc_save_text = nullptr;  // set (cc_save_lines): cc_save_to writes the lines of the character's own file there, and that is all
 bool cc_save_to(const std::filesystem::path& file, bool slot, bool replace=true)
 {
-    if (lc_unconfirmed()) return false;
+    if (lc_unconfirmed() || look_mix::preview) return false;
     fc_cancel("the character is being saved");  // Copy face: a preview is never written (Keep makes it the character's)
     auto tmp = file;
     tmp += ".pending";
@@ -3051,6 +3052,7 @@ enum CcAct {
     , A_COPY_HEIGHT  // copy modes: "Their height too" under Copy > Body (chip 0 off, 1 on; copy_height)
     , A_COPY_HEAD_BODY  // copy modes: "Their body too" under Copy > Head (chip 0 off, 1 on; copy_head_body)
     , A_SLEEP_IN  // the Outfits page's "Lucia sleeps in": the next saved outfit, after the last one the game's own (sleep_in.inc)
+    , A_LOOK_MIX
 };
 struct CcState {
     bool open = false, loaded = false, cmp = false;
@@ -4220,6 +4222,7 @@ void cc_cmp(bool on)
     } else {
         g_cc.cmp = false;
         cc_snap_put(g_cc_cmp_keep, false);
+        if (look_mix::preview) look_mix::restored();
         g_cc_note.clear();
     }
 }
@@ -4740,6 +4743,7 @@ struct CcSlot {
     int changes = 0;  // sliders moved (body, face, fit, jiggle, size, skin tone)
     int picks = 0;    // wardrobe kinds picked (12-10: the label counted every line of the file, wardrobe lines and all)
     bool face = false;  // Copy face: it has a face to give (a copied face, another person's look or head, or face sliders moved)
+    size_t content = 0;  // mixer: identify the file behind the displayed name, even after Replace
 };
 struct SlotEdit {
     int n = 0;
@@ -4764,6 +4768,7 @@ std::filesystem::path cc_slot_file(int n)
 // What the text of a saved character says. Nothing of the mod is touched: with 40 places this took the game's own thread several
 // milliseconds, every three seconds while a page showed them, so it is done beside the game since 0.42.7 (cc_slots_read).
 struct CcSlotFacts {
+    size_t content = 0;
     std::string look, head, custom, facename, body;  // body: its line
     StreetLook street;
     int changes = 0, picks = 0;
@@ -4773,6 +4778,7 @@ CcSlotFacts cc_slot_facts(const std::string& text)
 {
         PageLines f{text};
         CcSlotFacts s;
+        s.content = std::hash<std::string>{}(text);
         char line[2400];
         while (f.next(line, sizeof line)) {
             street_line(line, s.street);
@@ -4826,6 +4832,7 @@ CcSlot cc_slot_of(const CcSlotText& t)  // script thread: the names of people an
 {
         const CcSlotFacts f = t.facts ? *t.facts : cc_slot_facts(t.text);
         CcSlot s;
+        s.content = f.content;
         s.n = t.n, s.look = f.look, s.head = f.head, s.custom = f.custom, s.changes = f.changes, s.picks = f.picks, s.face = f.face;
         if (!f.body.empty()) s.body = body_preset::parse(f.body.c_str()).body;
         s.label = s.look.empty() ? "own look" : s.look == "?" && g_cfg.street_looks ? street_name(f.street) : s.look;
@@ -9572,6 +9579,7 @@ void cc_doll_tick()
         // Two people of the same model share a who key, but each selection starts a new preview.
         if (!d.want || !g_cc.open || gone || !d.ptr || (d.who && !g_subj.on && !g_pe.on) || g_pe.session < 0 || d.want_who != d.who || relook) {
             editor_pose::stop();
+            if (look_mix::preview) cc_cmp(false);  // unexpected copy loss can precede the next editor tick
             su_prev_back("the copy leaves");  // shop-ui (review): given back while its owner is still in place, before anything is saved
             if (g_pe.on) {  // Closing F5 or changing character never commits a draft to the world.
                 if (g_pe.dirty && g_pe.session>0 && !sharing::guard())
@@ -12756,6 +12764,7 @@ void cc_defaults(int arg)
 }
 #include "editor_tools.inc"
 #include "look_click.inc"  // a click, Enter or A on a saved look of the Character page
+#include "look_mix.inc"
 #include "shape_library.inc"
 #include "regional.inc"
 bool g_finish_open=false;
@@ -12892,6 +12901,7 @@ void cc_build(CcView& v)
     if (std::find(pages.begin(), pages.end(), g_cc.page) == pages.end())
         g_cc.page = pages[0];
     v.tab = cc_tab_of(g_cc.page);
+    look_mix::sync();
     const int look = cc_look_now();
     const std::string who = g_pe.on ? g_pe.label : !cc_other() ? "Lucia" : g_cc_who == PERSCHAR_JASON ? "Jason" : "This character";
     v.base = g_pe.on ? g_pe.label + ": a person of the world" + (g_pe.dirty ? " - private draft" : g_pe.saved ? " - saved" : "")
@@ -12937,6 +12947,7 @@ void cc_build(CcView& v)
             way_back();
         su_who_build(v);  // ui1: the Character page
         if (home3) {
+            look_mix::entry(v);
             cc_row(v, 2, "Start over or repair");
             way_back();
         }
@@ -13323,6 +13334,8 @@ void cc_build(CcView& v)
             cc_row(v, 6, ps.label, A_PE_SLOT, static_cast<int>(i), b);
         }
         ix_rows(v);
+    } else if (g_cc.page == P_SAVED && look_mix::active()) {
+        look_mix::rows(v);
     } else if (g_cc.page == P_SAVED) {
         v.keys = "Enter: load   Ctrl+F: copy face   F2: rename   Ctrl+C: share file   Ctrl+V: import file   Delete: remove";
         cc_slots_page();
@@ -13331,6 +13344,8 @@ void cc_build(CcView& v)
         cc_row(v, 0, "Restore last checked appearance", A_RESTORE_ENTRY, 0, cc_entry().ready() ? "Before F5" : "Unavailable");
         cc_row(v, 0, "Save local diagnostic report", A_LOCAL_REPORT, 0, "No upload");
         cc_row(v, 0, "Save current character", A_SLOT_NEW, 0, "Give it a name");
+        if (std::exchange(look_mix::focus_save, false)) g_cc.sel = static_cast<int>(v.rows.size()) - 1;
+        look_mix::entry(v);
         sharing::rows(v);
         cc_row(v,7,"Load from saved character\x1f" "All|Face|Body|Hair|Clothes|Accessories|Cosmetics",
                A_SAVED_PART,0,cc_flags(saved_part::Count,cc_options().part));
@@ -13470,6 +13485,11 @@ void cc_build(CcView& v)
     v.can_redo = !g_pe.on && !g_cc_redo.empty();
     v.cmp = g_cc.cmp;
     v.can_cmp = !g_pe.on && !(g_subj.on && g_subj.cross);
+    if (look_mix::active()) {
+        v.can_save = v.can_reset = v.can_cmp = v.can_surprise = v.can_undo = v.can_redo = v.cmp = false;
+        v.keys = "Up/Down choose   Enter / A select   Esc / B back";
+        v.grab = -1;
+    }
     if (variants::ui.page==variants::Browser::Preview) v.can_save=v.can_reset=false;
     v.who = (g_npc_browse || g_pe.on) ? 3 : g_who_played == PERSCHAR_LUCIA ? 1 : g_who_played == PERSCHAR_JASON ? 2 : 0;
     v.npc = g_pe.on ? g_pe.label : std::string();
@@ -15884,6 +15904,9 @@ void cc_press_do(const CcRow& r, int chip)
         cycle(cc_options().part,saved_part::Count);
         g_cc_note=std::string("Select a saved character to load: ")+saved_part::labels[cc_options().part];
         break;
+    case A_LOOK_MIX:
+        look_mix::open(r);
+        break;
     case A_KEEP_PART:
         if (g_su_surp.on || g_pe.on || g_cc.page!=P_SAVED) { g_cc_note="Wait for Surprise me to finish."; break; }
         if (chip<0 || (chip==1)!=cc_options().locked(r.arg)) cc_options().toggle(r.arg);
@@ -16555,6 +16578,7 @@ struct CloseAfterClicks {
 } g_close_clicks;
 void cc_tick()
 {
+    look_mix::sync();  // give back the preview before a switch, a save or another wardrobe takes over
     cc_who_sync();
     fc_tick();  // Copy face: a preview left behind (another page, character or body) is given back, before the sets move
     wd_sex_sync();  // the wardrobe set for the body the edited character shows now
@@ -16835,6 +16859,15 @@ void cc_tick()
     uint64_t now_sign = cc_rows_sign();  // rows_once: they go to the screen as they are when nothing below changes a thing
     tk_lap("editor: rows");
     auto row_ok = [&](int i) { return i >= 0 && i < static_cast<int>(now.rows.size()); };
+    if (look_mix::active()) {
+        const bool up = cc_key(VK_UP, kup, true), down = cc_key(VK_DOWN, kdn, true);
+        const bool enter = cc_key(VK_RETURN, kent, false), back = cc_key(VK_ESCAPE, kesc, false);
+        if (look_mix::input(now, evs, front, ph, up, down, enter, back))
+            cc_toggle();
+        else
+            cc_publish();
+        return;
+    }
     if (finder_ui::input(now,evs,front,ph,kent,kesc,kup,kdn)){
         g_cpad.slider_reset={};
         cc_publish();
@@ -16870,7 +16903,7 @@ void cc_tick()
             cc_build(now);
             continue;
         }
-        if (g_cc.cmp)
+        if (g_cc.cmp || look_mix::active())
             continue;  // "before" is held: nothing else
         if (nameAction) continue;
         if (e.type == editor_input::Press && row_ok(e.a) && now.rows[e.a].act == portrait::action) {
@@ -17096,6 +17129,7 @@ void cc_tick()
         su_hc_recent_push(g_hc_keys.t, g_hc_keys.h, g_hc_keys.s, g_hc_keys.v);
         g_hc_keys.dirty = false;
     }
+    if (look_mix::active()) { cc_publish(); return; }  // opened by mouse in this batch
     if (front && g_ccm.st && (bk || (en && row_ok(g_cc.sel) && now.rows[g_cc.sel].act == A_MEASURE))) {
         cc_meas_end("stopped on the panel");
         cc_publish();

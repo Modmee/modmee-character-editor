@@ -58,6 +58,7 @@ A body is copied onto the played character on their own rig only (not a swapped 
 A card switches who is in the editor. A saved character is tried on first: Enter or KEEP keeps it, Esc goes back.	卡片会切换编辑器中的对象。已保存的角色会先试穿：按 Enter 或「保留」保留它，按 Esc 返回。
 A character you saved for Lucia or Jason goes onto	你为 Lucia 或 Jason 保存的角色会套用到
 A click on a piece or Esc pauses. Your outfit stays exactly as it is.	点击任一单品或按 Esc 暂停。你的服装保持原样。
+A diamond marks each changed section. Select a section to change its source.	菱形表示有变化的部分。选择某一部分即可更换来源。
 A person	一个人
 A person of the world - what you change stays on them in the world	世界中的人 - 你的修改会保留在世界中的此人身上
 A person's look	他人外观
@@ -298,6 +299,7 @@ Camera hint only. Walls and people may block the view.	仅为镜头提示。墙�
 Can be put back this session	本次会话中可以放回
 Cancel	取消
 Cancel character switch	取消切换角色
+Cancel mix	取消混搭
 Cancel preview	取消预览
 Cancelled the face preview.	已取消面部预览。
 Cancelled.	已取消。
@@ -369,6 +371,7 @@ Choose a named item in All pieces and press Enter to see its game presets.	在�
 Choose a person first.	请先选择一个人。
 Choose a ready face, fit or body slider.	请选择一个就绪的脸部、体型或身体滑块。
 Choose a saved character. Open world characters in Any person.	选择一个已保存的角色。世界中的角色请在「任意人物」中打开。
+Choose a saved section first.	请先从已保存的外观中选择一个部分。
 Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	选择构图即可隐藏编辑器。用方向键或右摇杆环绕和缩放，按 Esc 或 B 返回。
 Choose a standalone garment with a known clothing donor in Layered mode.	在分层模式下选择一件有已知服装宿主的独立服装。
 Choose all but bodies	选择除身体外的全部
@@ -382,7 +385,9 @@ Choose what to load in 'Load from saved character', then Enter on	在“从已�
 Choose who to edit	选择要编辑的人
 Choppy Mullet fitted for this session.	已为本次游戏适配 Choppy Mullet 发型。
 Chosen for bed. It goes on the next time you go to sleep, without shoes, hats and bags.	已选为睡觉时的服装。下次睡觉时会穿上，不含鞋子、帽子和包。
+Chosen sections replace your edits there. Your body, base look and saved files stay as they are.	所选部分将替换对应的编辑内容。体型、基础外观和已保存的文件保持不变。
 Clean view	隐藏编辑器
+Clear choices	清空选择
 Clear hair pick	清除发型选择
 Cleavage	乳沟
 Cleavage: less	乳沟：更浅
@@ -517,6 +522,7 @@ Dye worn pieces	给已穿单品染色
 EAST ASIAN	东亚裔
 EDITABLE	可编辑
 EDITING	编辑中
+Edit mix	编辑混搭
 Esc / B	Esc / B
 Estimate from another variant.	根据其他变体估算。
 Estimate from the original torso.	根据原始躯干估算。
@@ -808,10 +814,13 @@ Jaw width	下颌宽度
 Jewellery and accessories	首饰与配件
 KEEP	保留
 Keep	保留
+Keep current	保留当前设置
+Keep mix	保留混搭
 Keep my head and outfit	保留我的头部和服装
 Keep or cancel the preview and wait for dressing to finish.	请保留或取消预览，并等待换装完成。
 Keep people tags sorted and unique	保持人物标签有序且不重复
 Keep shop haircuts and tattoos	保留商店发型和纹身
+Keep this body	保留当前体型
 Keep this framing	保留当前构图
 Keeps your head, hair, makeup, edits and outfit.	保留你的头部、头发、妆容、修改和服装。
 Kept	已保留
@@ -919,6 +928,10 @@ Lucia's own look.	Lucia 自己的外观。
 Lucia, the one you play.	Lucia，你正在操控的角色。
 Lucia: what you choose here is hers. You stay Jason.	Lucia：你在这里的选择属于她。你仍然是 Jason。
 MAKEUP & TATTOOS	妆容与纹身
+MAKEUP AND TATTOOS	妆容与纹身
+MIX PREVIEW	混搭预览
+MIX SAVED LOOKS	混搭已保存的外观
+Makeup and tattoos	妆容与纹身
 Match strength is zero. Choose As measured to resume.	匹配强度为零。选择「按测量值」可恢复匹配。
 MEN	男性
 MENU	菜单
@@ -965,6 +978,11 @@ Middle of the back	背部中间
 Middle-aged	中年
 Missing attribution.	缺少署名信息。
 Missing or incomplete saved character. Nothing changed.	已保存角色缺失或不完整。未做任何更改。
+Mix kept. Use Undo to go back or Save current character to make a new copy.	已保留混搭外观。可用“撤销”还原，或用“保存当前角色”另存为新副本。
+Mix looks on Lucia or Jason once their regular body is ready.	请等露西亚或杰森恢复常规身体后再混搭外观。
+Mix preview	混搭预览
+Mix saved looks	混搭已保存的外观
+Mixed look	混搭外观
 Model Data Conditions of Use	模型数据使用条款
 Models	模型
 Modmee Import folder	Modmee 导入文件夹
@@ -992,6 +1010,8 @@ Mullet fit	鲻鱼头贴合
 Muscle (all parts together)	肌肉（所有部位一起）
 NEWEST	最新
 NO COMPATIBLE ITEMS	没有兼容的单品
+No face sliders or copied face here. A base look needs All.	没有面部滑块数据或复制的面部。要载入基础外观，请选择“全部”。
+No saved pieces in this section. Choose another look.	这部分没有已保存的单品。请选择其他外观。
 No shift. Try More for a small gap.	未做调整。若仍有轻微色差，请尝试增强。
 NOD	点头
 NOT SAVED	未保存
@@ -1127,6 +1147,7 @@ On: the character wears the look of the person you picked (page Someone's look).
 On: the time of day and its light stand still while the editor is open. Not in missions and cutscenes. The weather goes on.	开：编辑器打开期间，游戏时间和光照保持不变。任务和过场动画中不会停止。天气仍会变化。
 One click or Enter switches. What you changed on the one in the editor stays on them.	点击一次或按 Enter 即可切换。你在编辑器中对当前角色的修改会保留在其身上。
 One per category. An extra layer may lower FPS.	每个分类一件。额外衣层可能降低帧率。
+One undo step	可一步撤销
 Only adults' faces can be copied.	只能复制成年人的面部。
 Only for the character you play now.	仅限你当前操控的角色。
 Only matching cuts are shown. Changing the filter keeps your current outfit.	只显示匹配的版型。更改筛选不会改变当前服装。
@@ -1232,6 +1253,7 @@ Preview colour	预览颜色
 Preview disabled for this session.	本次游戏已禁用预览。
 Preview garment colour	预览服装颜色
 Preview interrupted or timed out. Previous choice kept.	预览被打断或超时。已保留之前的选择。
+Preview mix	预览混搭
 Preview model unavailable.	预览模型不可用。
 Preview motion	预览动作
 Preview movement resumed.	预览动作已恢复。
@@ -1385,6 +1407,7 @@ SHIRTS	衬衫
 SHOES	鞋子
 SHOW	显示
 SKETCHFAB DOWNLOADS	SKETCHFAB 下载
+Saving...	正在保存…
 Skin match is off. Head and body keep their own tones.	肤色匹配已关闭。头部和身体保留各自的肤色。
 SKIN SURFACE	皮肤表面
 SKIRTS	裙子
@@ -1680,6 +1703,7 @@ There is no sign-in window in this installation (modmee_online.exe). Search work
 There is no sign-in window in this installation. Downloads work with your own Sketchfab API token.	此安装中没有登录窗口。可使用你自己的 Sketchfab API 令牌下载。
 These pieces cannot be combined. Nothing applied.	这些单品无法组合。未应用任何更改。
 These pieces cannot be combined. Nothing saved.	这些单品无法组合。未保存任何内容。
+These pieces conflict or do not fit this body.	这些单品互相冲突或不适合当前体型。
 Thigh	大腿
 Thigh, left back	大腿，左后
 Thigh, left front	大腿，左前
@@ -1692,13 +1716,16 @@ Thighs fat: less	大腿脂肪：更少
 Thighs fat: more	大腿脂肪：更多
 Thighs muscle	大腿肌肉
 This character	此角色
+This copied face could not be verified for this body.	无法验证复制的面部是否适用于当前身体。
 This design has one listed preset. Choose All pieces for other designs.	此款式只有一个列出的预设。选择「全部单品」可查看其他款式。
+This face has an unsupported slider.	这张脸包含不支持的滑块。
 This haircut was made for a different head and may float.	这个发型是为另一种头型设计的，可能会悬空。
 This item has no colour layer of its own. Custom colour for it is a test (garment_any).	此单品没有自己的颜色图层。为它自定义颜色属于测试功能（garment_any）。
 This item has no colour preset of its own. Custom colour for it is a test (garment_any).	此单品没有自己的颜色预设。为它自定义颜色属于测试功能（garment_any）。
 This item takes its colour from a texture other people share. Its stock colours still work.	此单品的颜色来自其他人共用的贴图。原版颜色仍然可用。
 This list picks who is in the editor. Pick anyone in the game: Save keeps a private copy. Only confirmed Apply to all changes the world.	此列表选择编辑器中的对象。可以选游戏中的任何人：「保存」会保留一个私有副本。只有确认的「应用到所有人」才会改变世界。
 This list picks who is in the editor. Pick anyone in the game: what you change (body, size) stays on them in the world.	这个列表决定谁在编辑器中。可以选择游戏中的任何人：你的修改（身体、体型）会保留在世界中的此人身上。
+This look changed or could not be read. Choose it again.	此外观已更改或无法读取。请重新选择。
 This look needs the donor body. Enable body_meshes first.	这个外观需要捐赠者的身体。请先启用 body_meshes。
 This look's sunglasses	此外观的墨镜
 This outfit could not be read. Nothing changed.	无法读取这套服装。未做任何更改。
@@ -1782,6 +1809,7 @@ Unsorted: not known what these move	未分类：不清楚这些会改变什么
 Unsupported or duplicate piece. Use fitted catalogue clothes. See modmee.log for the item.	不支持或重复的单品。请使用已贴合的目录服装。详情见 modmee.log。
 Up / down, Forward / back and Size move them on top of Auto.	「上/下」「前/后」和「大小」在「自动」的基础上再调整。
 Up one folder	上一级文件夹
+Up/Down choose   Enter / A select   Esc / B back	上下键移动   Enter / A 选择   Esc / B 返回
 Up/Down choose   Enter: put that outfit on   Type a name: find a person's outfit   Delete: remove a saved one   Ctrl+Z undo   Esc or F5 close	上/下 选择   Enter：穿上那套服装   输入名称：查找他人的服装   Delete：删除已保存的   Ctrl+Z 撤销   Esc 或 F5 关闭
 Up/Down choose   Enter: put that saved character on   PgUp/PgDn page   Esc or F5 close (discard preview)	上/下 选择   Enter：套用那个已保存的角色   PgUp/PgDn 翻页   Esc 或 F5 关闭（放弃预览）
 Up/Down choose   Left/Right change   Enter: the next choice, or do it   PgUp/PgDn page   Esc or F5 close	上/下 选择   左/右 更改   Enter：下一个选项或执行   PgUp/PgDn 翻页   Esc 或 F5 关闭
