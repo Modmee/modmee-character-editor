@@ -1942,7 +1942,6 @@ moving about (falling, swimming, jumping, climbing)	移动中（下落、游泳�
 names them anew: about 8 min, stand still	重新命名它们：约 8 分钟，保持静止
 nightwear sleepwear nightdress	睡衣 睡裙
 nightwear sleepwear pajamas pyjamas	睡衣 睡裤 睡裙 家居服
-nightwear sleepwear pajamas pyjamas t-shirt t-shirts tshirts tee tees	睡衣 睡裤 睡裙 家居服 T恤 T恤衫 短袖
 no additem.txt in the folder (mkaddon.py makes it)	文件夹中没有 additem.txt（由 mkaddon.py 生成）
 no checked record of this person on this PC yet (Read everyone once on Saved characters)	这台电脑上还没有此人已验证的记录（在“已保存角色”中读取所有人一次）
 no look of the other sex is on any more: the character's own body	不再有异性的外观：角色自身的身体
@@ -2003,3 +2002,1553 @@ with it counts. "Hidden": moves nothing visible. Delete the file to use the list
 worldsmith by worldsmithh	worldsmith（作者：worldsmithh）
 yet. Use 'Read everyone once' on Saved characters, then Copy face again.	尚未。请在“已保存角色”中使用“读取所有人一次”，然后再次“复制面部”。
 yet. Use 'Read everyone once' on Saved characters, then try again.	尚未。请在“已保存角色”中使用“读取所有人一次”，然后重试。
+
+# --- Added Simplified Chinese UI completions for Modmee 0.41.1 - 0.42.9 ---
+0 PEOPLE	0 位角色
+0 pieces	0 件
+0/8 SLOTS USED	已用槽位 0/8
+0/8 imported character slots used	已使用 0/8 个导入角色槽位
+1 piece	1 件
+1 removed. Restart the game to free their slots, then import.	已移除 1 个。请重启游戏释放槽位后再导入。
+1 slots free after a restart. Restart the game, then import your file.	重启后将释放 1 个槽位。请重启游戏后再导入文件。
+1/8 SLOTS USED	已用槽位 1/8
+1/8 USED  ·  1 FREE AFTER RESTART	已用 1/8  ·  重启后释放 1 个
+1/8 imported character slots used	已使用 1/8 个导入角色槽位
+10 pieces	10 件
+100 pieces	100 件
+11 pieces	11 件
+12 pieces	12 件
+13 pieces	13 件
+14 pieces	14 件
+15 pieces	15 件
+16 pieces	16 件
+17 pieces	17 件
+18 pieces	18 件
+19 pieces	19 件
+2 pieces	2 件
+2 removed. Restart the game to free their slots, then import.	已移除 2 个。请重启游戏释放槽位后再导入。
+2 slots free after a restart. Restart the game, then import your file.	重启后将释放 2 个槽位。请重启游戏后再导入文件。
+2/8 SLOTS USED	已用槽位 2/8
+2/8 USED  ·  1 FREE AFTER RESTART	已用 2/8  ·  重启后释放 1 个
+2/8 USED  ·  2 FREE AFTER RESTART	已用 2/8  ·  重启后释放 2 个
+2/8 imported character slots used	已使用 2/8 个导入角色槽位
+20 pieces	20 件
+21 pieces	21 件
+22 pieces	22 件
+23 pieces	23 件
+24 pieces	24 件
+25 pieces	25 件
+26 pieces	26 件
+27 pieces	27 件
+28 pieces	28 件
+29 pieces	29 件
+3 pieces	3 件
+3 removed. Restart the game to free their slots, then import.	已移除 3 个。请重启游戏释放槽位后再导入。
+3 slots free after a restart. Restart the game, then import your file.	重启后将释放 3 个槽位。请重启游戏后再导入文件。
+3/8 SLOTS USED	已用槽位 3/8
+3/8 USED  ·  1 FREE AFTER RESTART	已用 3/8  ·  重启后释放 1 个
+3/8 USED  ·  2 FREE AFTER RESTART	已用 3/8  ·  重启后释放 2 个
+3/8 USED  ·  3 FREE AFTER RESTART	已用 3/8  ·  重启后释放 3 个
+3/8 imported character slots used	已使用 3/8 个导入角色槽位
+30 pieces	30 件
+31 pieces	31 件
+32 pieces	32 件
+33 pieces	33 件
+34 pieces	34 件
+35 pieces	35 件
+36 pieces	36 件
+37 pieces	37 件
+38 pieces	38 件
+39 pieces	39 件
+4 pieces	4 件
+4 removed. Restart the game to free their slots, then import.	已移除 4 个。请重启游戏释放槽位后再导入。
+4 slots free after a restart. Restart the game, then import your file.	重启后将释放 4 个槽位。请重启游戏后再导入文件。
+4/8 SLOTS USED	已用槽位 4/8
+4/8 USED  ·  1 FREE AFTER RESTART	已用 4/8  ·  重启后释放 1 个
+4/8 USED  ·  2 FREE AFTER RESTART	已用 4/8  ·  重启后释放 2 个
+4/8 USED  ·  3 FREE AFTER RESTART	已用 4/8  ·  重启后释放 3 个
+4/8 USED  ·  4 FREE AFTER RESTART	已用 4/8  ·  重启后释放 4 个
+4/8 imported character slots used	已使用 4/8 个导入角色槽位
+40 pieces	40 件
+41 pieces	41 件
+42 pieces	42 件
+43 pieces	43 件
+44 pieces	44 件
+45 pieces	45 件
+46 pieces	46 件
+47 pieces	47 件
+48 pieces	48 件
+49 pieces	49 件
+5 pieces	5 件
+5 removed. Restart the game to free their slots, then import.	已移除 5 个。请重启游戏释放槽位后再导入。
+5 slots free after a restart. Restart the game, then import your file.	重启后将释放 5 个槽位。请重启游戏后再导入文件。
+5/8 SLOTS USED	已用槽位 5/8
+5/8 USED  ·  1 FREE AFTER RESTART	已用 5/8  ·  重启后释放 1 个
+5/8 USED  ·  2 FREE AFTER RESTART	已用 5/8  ·  重启后释放 2 个
+5/8 USED  ·  3 FREE AFTER RESTART	已用 5/8  ·  重启后释放 3 个
+5/8 USED  ·  4 FREE AFTER RESTART	已用 5/8  ·  重启后释放 4 个
+5/8 USED  ·  5 FREE AFTER RESTART	已用 5/8  ·  重启后释放 5 个
+5/8 imported character slots used	已使用 5/8 个导入角色槽位
+50 pieces	50 件
+51 pieces	51 件
+52 pieces	52 件
+53 pieces	53 件
+54 pieces	54 件
+55 pieces	55 件
+56 pieces	56 件
+57 pieces	57 件
+58 pieces	58 件
+59 pieces	59 件
+6 pieces	6 件
+6 removed. Restart the game to free their slots, then import.	已移除 6 个。请重启游戏释放槽位后再导入。
+6 slots free after a restart. Restart the game, then import your file.	重启后将释放 6 个槽位。请重启游戏后再导入文件。
+6/8 SLOTS USED	已用槽位 6/8
+6/8 USED  ·  1 FREE AFTER RESTART	已用 6/8  ·  重启后释放 1 个
+6/8 USED  ·  2 FREE AFTER RESTART	已用 6/8  ·  重启后释放 2 个
+6/8 USED  ·  3 FREE AFTER RESTART	已用 6/8  ·  重启后释放 3 个
+6/8 USED  ·  4 FREE AFTER RESTART	已用 6/8  ·  重启后释放 4 个
+6/8 USED  ·  5 FREE AFTER RESTART	已用 6/8  ·  重启后释放 5 个
+6/8 USED  ·  6 FREE AFTER RESTART	已用 6/8  ·  重启后释放 6 个
+6/8 imported character slots used	已使用 6/8 个导入角色槽位
+60 pieces	60 件
+61 pieces	61 件
+62 pieces	62 件
+63 pieces	63 件
+64 pieces	64 件
+65 pieces	65 件
+66 pieces	66 件
+67 pieces	67 件
+68 pieces	68 件
+69 pieces	69 件
+7 pieces	7 件
+7 removed. Restart the game to free their slots, then import.	已移除 7 个。请重启游戏释放槽位后再导入。
+7 slots free after a restart. Restart the game, then import your file.	重启后将释放 7 个槽位。请重启游戏后再导入文件。
+7/8 SLOTS USED	已用槽位 7/8
+7/8 USED  ·  1 FREE AFTER RESTART	已用 7/8  ·  重启后释放 1 个
+7/8 USED  ·  2 FREE AFTER RESTART	已用 7/8  ·  重启后释放 2 个
+7/8 USED  ·  3 FREE AFTER RESTART	已用 7/8  ·  重启后释放 3 个
+7/8 USED  ·  4 FREE AFTER RESTART	已用 7/8  ·  重启后释放 4 个
+7/8 USED  ·  5 FREE AFTER RESTART	已用 7/8  ·  重启后释放 5 个
+7/8 USED  ·  6 FREE AFTER RESTART	已用 7/8  ·  重启后释放 6 个
+7/8 USED  ·  7 FREE AFTER RESTART	已用 7/8  ·  重启后释放 7 个
+7/8 imported character slots used	已使用 7/8 个导入角色槽位
+70 pieces	70 件
+71 pieces	71 件
+72 pieces	72 件
+73 pieces	73 件
+74 pieces	74 件
+75 pieces	75 件
+76 pieces	76 件
+77 pieces	77 件
+78 pieces	78 件
+79 pieces	79 件
+8 pieces	8 件
+8 removed. Restart the game to free their slots, then import.	已移除 8 个。请重启游戏释放槽位后再导入。
+8 slots free after a restart. Restart the game, then import your file.	重启后将释放 8 个槽位。请重启游戏后再导入文件。
+8/8 SLOTS USED	已用槽位 8/8
+8/8 USED  ·  1 FREE AFTER RESTART	已用 8/8  ·  重启后释放 1 个
+8/8 USED  ·  2 FREE AFTER RESTART	已用 8/8  ·  重启后释放 2 个
+8/8 USED  ·  3 FREE AFTER RESTART	已用 8/8  ·  重启后释放 3 个
+8/8 USED  ·  4 FREE AFTER RESTART	已用 8/8  ·  重启后释放 4 个
+8/8 USED  ·  5 FREE AFTER RESTART	已用 8/8  ·  重启后释放 5 个
+8/8 USED  ·  6 FREE AFTER RESTART	已用 8/8  ·  重启后释放 6 个
+8/8 USED  ·  7 FREE AFTER RESTART	已用 8/8  ·  重启后释放 7 个
+8/8 USED  ·  8 FREE AFTER RESTART	已用 8/8  ·  重启后释放 8 个
+8/8 imported character slots used	已使用 8/8 个导入角色槽位
+80 pieces	80 件
+81 pieces	81 件
+82 pieces	82 件
+83 pieces	83 件
+84 pieces	84 件
+85 pieces	85 件
+86 pieces	86 件
+87 pieces	87 件
+88 pieces	88 件
+89 pieces	89 件
+9 pieces	9 件
+90 pieces	90 件
+91 pieces	91 件
+92 pieces	92 件
+93 pieces	93 件
+94 pieces	94 件
+95 pieces	95 件
+96 pieces	96 件
+97 pieces	97 件
+98 pieces	98 件
+99 pieces	99 件
+Choose an outfit to review   Enter select   Insert star	选择要预览的套装   Enter 选择   Insert 收藏
+Click a person: Jason gets their body and height. Jason's head, hair and clothes stay.	点击人物：杰森套用其体型与身高。保留杰森的头部、发型和服装。
+Click a person: Lucia gets their body and height. Lucia's head, hair and clothes stay.	点击人物：露西亚套用其体型与身高。保留露西亚的头部、发型和服装。
+Clothes page, Outfits	服装页，套装
+In Starred	已在收藏中
+Keeps it in Starred	保留在已收藏中
+No starred outfits yet. Open another list and click the star on a picture.	暂无已收藏的套装。请打开其他列表并点击图片上的星标。
+Remove the star	取消收藏
+STARRED	已收藏
+Save as a Modmee outfit	保存为 Modmee 套装
+Star this outfit	收藏此套装
+Starred	已收藏
+Their height too	同时套用其身高
++   Import local file	+   导入本地文件
+A cache folder is a link.	缓存文件夹为链接。
+A self-contained binary GLB or VRM is required. Archives are not opened.	需要独立的二进制 GLB 或 VRM 文件，不支持打开压缩包。
+ACCESSORIES - JASON	配饰 - 杰森
+ACCESSORIES - LUCIA	配饰 - 露西亚
+ALL ITEMS	全部物品
+ANY PERSON	任意人物
+ARMOR	护甲
+ARMS	手臂
+Accept terms and preview avatar	接受条款并预览虚拟形象
+All armor off	关闭全部护甲
+All bags off	关闭全部背包
+All beard colour off	关闭全部胡须颜色
+All beard off	关闭全部胡须
+All bikini off	关闭全部比基尼
+All bodysuits off	关闭全部连体衣
+All bracelets off	关闭全部手链
+All bras off	关闭全部文胸
+All categories	全部分类
+All chest hair off	关闭全部胸毛
+All coveralls off	关闭全部连体工装
+All dresses off	关闭全部连衣裙
+All eyebrows off	关闭全部眉毛
+All glasses off	关闭全部眼镜
+All gloves off	关闭全部手套
+All grills off	关闭全部牙饰
+All hair colour off	关闭全部发色
+All hairstyle off	关闭全部发型
+All hats off	关闭全部帽子
+All headphones off	关闭全部耳机
+All helmets off	关闭全部头盔
+All hoodies off	关闭全部连帽衫
+All jackets off	关闭全部夹克
+All leggings off	关闭全部打底裤
+All makeup off	关闭全部妆容
+All masks off	关闭全部面具
+All nails off	关闭全部美甲
+All necklaces off	关闭全部项链
+All other off	关闭全部其他
+All outfits off	关闭全部套装
+All pants off	关闭全部裤装
+All piercings off	关闭全部穿孔饰品
+All rings off	关闭全部戒指
+All shirts off	关闭全部衬衫
+All shoes off	关闭全部鞋子
+All shorts off	关闭全部短裤
+All skirts off	关闭全部半身裙
+All socks off	关闭全部袜子
+All sweatshirts off	关闭全部卫衣
+All tattoos off	关闭全部纹身
+All tops off	关闭全部上衣
+All vests off	关闭全部马甲
+All watches off	关闭全部手表
+Approve in your browser, then return to Models. You have two minutes.	请在浏览器中批准授权，然后返回“模型”。有效期为两分钟。
+Armor: Jason's original	护甲：杰森原版
+Armor: Jason's own	护甲：杰森自带
+Armor: Lucia's original	护甲：露西亚原版
+Armor: Lucia's own	护甲：露西亚自带
+Armor: the game's own colour	护甲：游戏原色
+Avatar	虚拟形象
+Avatar exceeds the 96 MiB limit.	虚拟形象超出 96 MiB 上限。
+Avatar or violent use not explicitly permitted.	未明确允许用于虚拟形象或暴力用途。
+BASE COLOUR	基础色
+BEARD	胡须
+BEARD & BROWS	胡须与眉毛
+BEARD COLOUR	胡须颜色
+BELLY	腹部
+BIKINI	比基尼
+BODY - JASON	身体 - 杰森
+BODY - LUCIA	身体 - 露西亚
+BRACELETS	手链
+Back to Custom clothing	返回自定义服装
+Back to characters	返回角色列表
+Back to items	返回物品列表
+Back to model	返回模型
+Back to results	返回结果
+Back to search	返回搜索
+Back to the original Jason	恢复为原版杰森
+Back to the original Lucia	恢复为原版露西亚
+Bags	背包
+Bags: Jason's original	背包：杰森原版
+Bags: Jason's own	背包：杰森自带
+Bags: Lucia's original	背包：露西亚原版
+Bags: Lucia's own	背包：露西亚自带
+Bags: the game's own colour	背包：游戏原色
+Beard colour: Jason's original	胡须颜色：杰森原版
+Beard colour: Jason's own	胡须颜色：杰森自带
+Beard colour: Lucia's original	胡须颜色：露西亚原版
+Beard colour: Lucia's own	胡须颜色：露西亚自带
+Beard colour: the game's own colour	胡须颜色：游戏原色
+Beard: Jason's original	胡须：杰森原版
+Beard: Jason's own	胡须：杰森自带
+Beard: Lucia's original	胡须：露西亚原版
+Beard: Lucia's own	胡须：露西亚自带
+Beard: the game's own colour	胡须：游戏原色
+Before F5	按 F5 前
+Bikini: Jason's original	比基尼：杰森原版
+Bikini: Jason's own	比基尼：杰森自带
+Bikini: Lucia's original	比基尼：露西亚原版
+Bikini: Lucia's own	比基尼：露西亚自带
+Bikini: the game's own colour	比基尼：游戏原色
+Body and skin	身体与皮肤
+Body preset	身体预设
+Bodysuits	连体衣
+Bodysuits: Jason's original	连体衣：杰森原版
+Bodysuits: Jason's own	连体衣：杰森自带
+Bodysuits: Lucia's original	连体衣：露西亚原版
+Bodysuits: Lucia's own	连体衣：露西亚自带
+Bodysuits: the game's own colour	连体衣：游戏原色
+Bone proportions	骨骼比例
+Bracelets	手链
+Bracelets: Jason's original	手链：杰森原版
+Bracelets: Jason's own	手链：杰森自带
+Bracelets: Lucia's original	手链：露西亚原版
+Bracelets: Lucia's own	手链：露西亚自带
+Bracelets: the game's own colour	手链：游戏原色
+Bras	文胸
+Bras: Jason's original	文胸：杰森原版
+Bras: Jason's own	文胸：杰森自带
+Bras: Lucia's original	文胸：露西亚原版
+Bras: Lucia's own	文胸：露西亚自带
+Bras: the game's own colour	文胸：游戏原色
+By continuing you confirm you have permission to adapt this model for personal use.	继续即表示您确认有权将此模型改编用于个人用途。
+CC0	CC0
+CHARACTER	角色
+CHARACTER 1	角色 1
+CHARACTER 10	角色 10
+CHARACTER 100	角色 100
+CHARACTER 11	角色 11
+CHARACTER 12	角色 12
+CHARACTER 13	角色 13
+CHARACTER 14	角色 14
+CHARACTER 15	角色 15
+CHARACTER 16	角色 16
+CHARACTER 17	角色 17
+CHARACTER 18	角色 18
+CHARACTER 19	角色 19
+CHARACTER 2	角色 2
+CHARACTER 20	角色 20
+CHARACTER 21	角色 21
+CHARACTER 22	角色 22
+CHARACTER 23	角色 23
+CHARACTER 24	角色 24
+CHARACTER 25	角色 25
+CHARACTER 26	角色 26
+CHARACTER 27	角色 27
+CHARACTER 28	角色 28
+CHARACTER 29	角色 29
+CHARACTER 3	角色 3
+CHARACTER 30	角色 30
+CHARACTER 31	角色 31
+CHARACTER 32	角色 32
+CHARACTER 33	角色 33
+CHARACTER 34	角色 34
+CHARACTER 35	角色 35
+CHARACTER 36	角色 36
+CHARACTER 37	角色 37
+CHARACTER 38	角色 38
+CHARACTER 39	角色 39
+CHARACTER 4	角色 4
+CHARACTER 40	角色 40
+CHARACTER 41	角色 41
+CHARACTER 42	角色 42
+CHARACTER 43	角色 43
+CHARACTER 44	角色 44
+CHARACTER 45	角色 45
+CHARACTER 46	角色 46
+CHARACTER 47	角色 47
+CHARACTER 48	角色 48
+CHARACTER 49	角色 49
+CHARACTER 5	角色 5
+CHARACTER 50	角色 50
+CHARACTER 51	角色 51
+CHARACTER 52	角色 52
+CHARACTER 53	角色 53
+CHARACTER 54	角色 54
+CHARACTER 55	角色 55
+CHARACTER 56	角色 56
+CHARACTER 57	角色 57
+CHARACTER 58	角色 58
+CHARACTER 59	角色 59
+CHARACTER 6	角色 6
+CHARACTER 60	角色 60
+CHARACTER 61	角色 61
+CHARACTER 62	角色 62
+CHARACTER 63	角色 63
+CHARACTER 64	角色 64
+CHARACTER 65	角色 65
+CHARACTER 66	角色 66
+CHARACTER 67	角色 67
+CHARACTER 68	角色 68
+CHARACTER 69	角色 69
+CHARACTER 7	角色 7
+CHARACTER 70	角色 70
+CHARACTER 71	角色 71
+CHARACTER 72	角色 72
+CHARACTER 73	角色 73
+CHARACTER 74	角色 74
+CHARACTER 75	角色 75
+CHARACTER 76	角色 76
+CHARACTER 77	角色 77
+CHARACTER 78	角色 78
+CHARACTER 79	角色 79
+CHARACTER 8	角色 8
+CHARACTER 80	角色 80
+CHARACTER 81	角色 81
+CHARACTER 82	角色 82
+CHARACTER 83	角色 83
+CHARACTER 84	角色 84
+CHARACTER 85	角色 85
+CHARACTER 86	角色 86
+CHARACTER 87	角色 87
+CHARACTER 88	角色 88
+CHARACTER 89	角色 89
+CHARACTER 9	角色 9
+CHARACTER 90	角色 90
+CHARACTER 91	角色 91
+CHARACTER 92	角色 92
+CHARACTER 93	角色 93
+CHARACTER 94	角色 94
+CHARACTER 95	角色 95
+CHARACTER 96	角色 96
+CHARACTER 97	角色 97
+CHARACTER 98	角色 98
+CHARACTER 99	角色 99
+CHEEKS	脸颊
+CHEST	胸部
+CHEST HAIR	胸毛
+CHOOSE MESHES	选择模型网格
+CLICK	点击
+CLOSE	关闭
+CLOTHES - JASON	服装 - 杰森
+CLOTHES - LUCIA	服装 - 露西亚
+COMPARE	对比
+COPY EVERYTHING	复制全部
+COPY FROM SOMEONE ONTO JASON	从他人复制到杰森
+COPY FROM SOMEONE ONTO LUCIA	从他人复制到露西亚
+COPY LOOK	复制外观
+COPY MAKEUP AND TATTOOS	复制妆容与纹身
+Cached attribution changed. Check the matching credit file.	缓存的署名信息已变更，请检查对应的署名文件。
+Cached model changed. Check the matching Sketchfab hash folder.	缓存的模型已变更，请检查对应的 Sketchfab 哈希文件夹。
+Cancel   Esc	取消   Esc
+Cancel sign-in	取消登录
+Cancelling...	正在取消...
+Cannot stage the model.	无法暂存该模型。
+Casual	休闲
+Centre	居中
+Character or clothing	角色或服装
+Characters	角色
+Check the Sketchfab cache (64 entries max).	请检查 Sketchfab 缓存（最多 64 项）。
+Chest hair: Jason's original	胸毛：杰森原版
+Chest hair: Jason's own	胸毛：杰森自带
+Chest hair: Lucia's original	胸毛：露西亚原版
+Chest hair: Lucia's own	胸毛：露西亚自带
+Chest hair: the game's own colour	胸毛：游戏原色
+Choose a route to accept these terms. Keep credit with the adaptation. Standalone GLB only.	请选择路径以接受这些条款。改编时请保留署名。仅限独立 GLB 文件。
+Choose a search or enter a keyword.	请选择搜索项或输入关键词。
+Choose a slot to free	选择要释放的槽位
+Choose an available character.	选择一个可用角色。
+Choose from 0 people of the world	从 0 位人物中选择
+Choose from 2198 people of the world	从 2198 位人物中选择
+Choose meshes	选择模型网格
+Classic	经典
+Click a person: Jason gets their body. Jason's head, hair and clothes stay.	点击人物：杰森套用其体型。保留杰森的头部、发型和服装。
+Click a person: Jason gets their hairstyle, hair colour, beard and eyebrows. Nothing else changes.	点击人物：杰森套用其发型、发色、胡须和眉毛，其他不变。
+Click a person: Jason gets their head and face. Jason's hair, makeup, body and clothes stay.	点击人物：杰森套用其头部和面部。保留杰森的发型、妆容、体型和服装。
+Click a person: Jason gets their makeup, nails and tattoos. Nothing else changes.	点击人物：杰森套用其妆容、美甲和纹身，其他不变。
+Click a person: Jason gets their whole look - head, body, hair, makeup - and their clothes. Jason's own clothes come off.	点击人物：杰森套用其完整外观（头部、体型、发型、妆容）及服装，并脱下杰森原有服装。
+Click a person: Jason walks, runs and jumps like them. Fighting, aiming and weapons stay his.	点击人物：杰森套用其行走、奔跑和跳跃动作。保留其格斗、瞄准和武器动作。
+Click a person: Jason wears their clothes and accessories. Everything else stays his own.	点击人物：杰森穿戴其服装与配饰，其他均保持杰森原有设置。
+Click a person: Lucia gets their body. Lucia's head, hair and clothes stay.	点击人物：露西亚套用其体型。保留露西亚的头部、发型和服装。
+Click a person: Lucia gets their hairstyle, hair colour, beard and eyebrows. Nothing else changes.	点击人物：露西亚套用其发型、发色、胡须和眉毛，其他不变。
+Click a person: Lucia gets their head and face. Lucia's hair, makeup, body and clothes stay.	点击人物：露西亚套用其头部和面部。保留露西亚的发型、妆容、体型和服装。
+Click a person: Lucia gets their makeup, nails and tattoos. Nothing else changes.	点击人物：露西亚套用其妆容、美甲和纹身，其他不变。
+Click a person: Lucia gets their whole look - head, body, hair, makeup - and their clothes. Lucia's own clothes come off.	点击人物：露西亚套用其完整外观（头部、体型、发型、妆容）及服装，并脱下露西亚原有服装。
+Click a person: Lucia walks, runs and jumps like them. Fighting, aiming and weapons stay her.	点击人物：露西亚套用其行走、奔跑和跳跃动作。保留其格斗、瞄准和武器动作。
+Click a person: Lucia wears their clothes and accessories. Everything else stays her own.	点击人物：露西亚穿戴其服装与配饰，其他均保持露西亚原有设置。
+Close   Esc	关闭   Esc
+Clothing collection	服装合集
+Collapse	折叠
+Compact	紧凑
+Confirm GTA wardrobe save	确认保存 GTA 衣柜
+Cosmetics	美妆饰品
+Could not clear the removal mark.	无法清除移除标记。
+Could not make a backup folder. Nothing changed.	无法创建备份文件夹，未作任何更改。
+Could not put the module back. Nothing changed.	无法恢复该模块，未作任何更改。
+Coveralls	连体工装
+Coveralls: Jason's original	连体工装：杰森原版
+Coveralls: Jason's own	连体工装：杰森自带
+Coveralls: Lucia's original	连体工装：露西亚原版
+Coveralls: Lucia's own	连体工装：露西亚自带
+Coveralls: the game's own colour	连体工装：游戏原色
+Creator or vendor restrictions. Preview unavailable.	受创作者或平台限制，无法预览。
+Credit the creator, Sketchfab and any changes	请注明创作者、Sketchfab 来源及任何修改
+Direct downloads need sign-in. This build has no verified registration.	直接下载需要登录。当前版本未包含已验证的注册信息。
+Downloads are disabled by the creator.	创作者已禁用下载。
+Dresses	连衣裙
+Dresses: Jason's original	连衣裙：杰森原版
+Dresses: Jason's own	连衣裙：杰森自带
+Dresses: Lucia's original	连衣裙：露西亚原版
+Dresses: Lucia's own	连衣裙：露西亚自带
+Dresses: the game's own colour	连衣裙：游戏原色
+EARS	耳朵
+ENGLISH	英语
+EYEBROWS	眉毛
+EYES	眼睛
+Edit story character	编辑剧情角色
+Editable	可编辑
+Empty	空
+Enter / A	Enter / A
+Esc	Esc
+Esc / B	Esc / B
+Expand	展开
+Expected a Hub VRM or standalone Sketchfab GLB.	需要 Hub VRM 或独立的 Sketchfab GLB 文件。
+External content is disabled.	外部内容已禁用。
+Eyebrows: Jason's original	眉毛：杰森原版
+Eyebrows: Jason's own	眉毛：杰森自带
+Eyebrows: Lucia's original	眉毛：露西亚原版
+Eyebrows: Lucia's own	眉毛：露西亚自带
+Eyebrows: the game's own colour	眉毛：游戏原色
+FACE - JASON	面部 - 杰森
+FACE - LUCIA	面部 - 露西亚
+FEET	脚部
+FILTER	筛选
+FIT & MOTION	贴合与动作
+FULL CHARACTER	完整角色
+Fantasy	奇幻
+Favorites	收藏
+Favorites in other categories	其他分类中的收藏
+Finishing sign-in...	正在完成登录...
+Fit across layers	跨图层贴合
+Formal	正装
+Frees after restart	重启后释放
+Frees at next game start	下次启动游戏时释放
+Front	正面
+Full VRM, GLB or glTF	完整 VRM、GLB 或 glTF
+Full look	完整外观
+GLB exceeds the 96 MiB limit.	GLB 文件超出 96 MiB 上限。
+GLOVES	手套
+GRILLS	牙饰
+Glasses: Jason's original	眼镜：杰森原版
+Glasses: Jason's own	眼镜：杰森自带
+Glasses: Lucia's original	眼镜：露西亚原版
+Glasses: Lucia's own	眼镜：露西亚自带
+Glasses: the game's own colour	眼镜：游戏原色
+Gloves: Jason's original	手套：杰森原版
+Gloves: Jason's own	手套：杰森自带
+Gloves: Lucia's original	手套：露西亚原版
+Gloves: Lucia's own	手套：露西亚自带
+Gloves: the game's own colour	手套：游戏原色
+Grills	牙饰
+Grills: Jason's original	牙饰：杰森原版
+Grills: Jason's own	牙饰：杰森自带
+Grills: Lucia's original	牙饰：露西亚原版
+Grills: Lucia's own	牙饰：露西亚自带
+Grills: the game's own colour	牙饰：游戏原色
+HAIR - JASON	发型 - 杰森
+HAIR - LUCIA	发型 - 露西亚
+HAIR AND BEARD	发型与胡须
+HAIR AND BEARD - JASON	发型与胡须 - 杰森
+HAIR AND BEARD - LUCIA	发型与胡须 - 露西亚
+HAIR COLOUR - JASON	发色 - 杰森
+HAIR COLOUR - LUCIA	发色 - 露西亚
+HAIRSTYLE	发型
+HATS	帽子
+HEAD AND NECK	头颈部
+HEADPHONES	耳机
+HEIGHT AND BUILD	身高与体型
+HELMETS	头盔
+HIPS	臀部
+Hair colour: Jason's original	发色：杰森原版
+Hair colour: Jason's own	发色：杰森自带
+Hair colour: Lucia's original	发色：露西亚原版
+Hair colour: Lucia's own	发色：露西亚自带
+Hair colour: the game's own colour	发色：游戏原色
+Hairstyle: Jason's original	发型：杰森原版
+Hairstyle: Jason's own	发型：杰森自带
+Hairstyle: Lucia's original	发型：露西亚原版
+Hairstyle: Lucia's own	发型：露西亚自带
+Hairstyle: the game's own colour	发型：游戏原色
+Hats	帽子
+Hats: Jason's original	帽子：杰森原版
+Hats: Jason's own	帽子：杰森自带
+Hats: Lucia's original	帽子：露西亚原版
+Hats: Lucia's own	帽子：露西亚自带
+Hats: the game's own colour	帽子：游戏原色
+Headphones: Jason's original	耳机：杰森原版
+Headphones: Jason's own	耳机：杰森自带
+Headphones: Lucia's original	耳机：露西亚原版
+Headphones: Lucia's own	耳机：露西亚自带
+Headphones: the game's own colour	耳机：游戏原色
+Helmets	头盔
+Helmets: Jason's original	头盔：杰森原版
+Helmets: Jason's own	头盔：杰森自带
+Helmets: Lucia's original	头盔：露西亚原版
+Helmets: Lucia's own	头盔：露西亚自带
+Helmets: the game's own colour	头盔：游戏原色
+Hide	隐藏
+Hide list	隐藏列表
+Hold	按住
+Hoodies	连帽衫
+Hoodies: Jason's original	连帽衫：杰森原版
+Hoodies: Jason's own	连帽衫：杰森自带
+Hoodies: Lucia's original	连帽衫：露西亚原版
+Hoodies: Lucia's own	连帽衫：露西亚自带
+Hoodies: the game's own colour	连帽衫：游戏原色
+Hub search needs sign-in. This build has no verified registration.	Hub 搜索需要登录。当前版本未包含已验证的注册信息。
+Hub search requires sign-in. Avatars are preview only.	Hub 搜索需要登录。虚拟形象仅供预览。
+Humanoid	人形
+IMPORTED	已导入
+IMPORTED CHARACTER   /   SLOT 0	已导入角色   /   槽位 0
+IMPORTED CHARACTER   /   SLOT 1	已导入角色   /   槽位 1
+IMPORTED CHARACTER   /   SLOT 2	已导入角色   /   槽位 2
+IMPORTED CHARACTER   /   SLOT 3	已导入角色   /   槽位 3
+IMPORTED CHARACTER   /   SLOT 4	已导入角色   /   槽位 4
+IMPORTED CHARACTER   /   SLOT 5	已导入角色   /   槽位 5
+IMPORTED CHARACTER   /   SLOT 6	已导入角色   /   槽位 6
+IMPORTED CHARACTER   /   SLOT 7	已导入角色   /   槽位 7
+IMPORTED CHARACTER   /   SLOT 8	已导入角色   /   槽位 8
+IMPORTED CHARACTERS	已导入角色
+IRIS	虹膜
+Import	导入
+Import a garment as a layer to adjust its fit separately.	将服装作为图层导入，以便单独调整其贴合度。
+Import as character lets you choose one to replace.	导入为角色可让您选择一个角色进行替换。
+Import as clothing	导入为服装
+Import clothing	导入服装
+Import local file	导入本地文件
+Imported presets	已导入预设
+In the editor now - own look	当前在编辑器中 - 自有外观
+In the editor now - someone's look	当前在编辑器中 - 他人外观
+In use right now. Switch back to your own body to remove it.	当前正在使用。请切换回自己的体型后再移除。
+Incomplete	不完整
+Incomplete GLB.	GLB 文件不完整。
+Incomplete glTF archive.	glTF 压缩包不完整。
+Installing	正在安装
+Invalid GLB chunks.	无效的 GLB 数据块。
+Invalid VRoid cursor.	无效的 VRoid 游标。
+Invalid VRoid pagination link.	无效的 VRoid 分页链接。
+Invalid avatar coordinates.	无效的虚拟形象坐标。
+Invalid avatar triangles.	无效的虚拟形象三角面。
+Invalid cache entry.	无效的缓存条目。
+Invalid cursor.	无效的游标。
+Invalid download hash.	无效的下载哈希。
+Invalid model selection.	无效的模型选择。
+JASON	杰森
+JASON'S SAVED CHARACTERS	杰森已保存的角色
+JAW AND CHIN	下颌与下巴
+JEWELLERY AND ACCESSORIES	珠宝与配饰
+JEWELLERY AND ACCESSORIES - JASON	珠宝与配饰 - 杰森
+JEWELLERY AND ACCESSORIES - LUCIA	珠宝与配饰 - 露西亚
+Jackets	夹克
+Jackets: Jason's original	夹克：杰森原版
+Jackets: Jason's own	夹克：杰森自带
+Jackets: Lucia's original	夹克：露西亚原版
+Jackets: Lucia's own	夹克：露西亚自带
+Jackets: the game's own colour	夹克：游戏自带配色
+Jason - Full look	杰森 - 完整外观
+Jason / Check free slot	杰森 / 查看空余槽位
+Jason's	杰森的
+Jason's original	杰森原版
+Jason's original outfit	杰森原版套装
+Jason's own armor	杰森自带护甲
+Jason's own bags	杰森自带背包
+Jason's own beard	杰森自带胡须
+Jason's own beard colour	杰森自带胡须颜色
+Jason's own bikini	杰森自带比基尼
+Jason's own body	杰森自带身体
+Jason's own bodysuits	杰森自带连体衣
+Jason's own bracelets	杰森自带手链
+Jason's own bras	杰森自带文胸
+Jason's own chest hair	杰森自带胸毛
+Jason's own clothes	杰森自带服装
+Jason's own coveralls	杰森自带连体工装
+Jason's own dresses	杰森自带连衣裙
+Jason's own eyebrows	杰森自带眉毛
+Jason's own glasses	杰森自带眼镜
+Jason's own gloves	杰森自带手套
+Jason's own grills	杰森自带牙饰
+Jason's own hair	杰森自带头发
+Jason's own hair colour	杰森自带发色
+Jason's own hairstyle	杰森自带发型
+Jason's own hats	杰森自带帽子
+Jason's own head	杰森自带头部
+Jason's own headphones	杰森自带耳机
+Jason's own helmets	杰森自带头盔
+Jason's own hoodies	杰森自带连帽衫
+Jason's own jackets	杰森自带夹克
+Jason's own leggings	杰森自带打底裤
+Jason's own look	杰森自带外观
+Jason's own makeup	杰森自带妆容
+Jason's own makeup and tattoos	杰森自带妆容与纹身
+Jason's own masks	杰森自带面具
+Jason's own nails	杰森自带美甲
+Jason's own necklaces	杰森自带项链
+Jason's own other	杰森自带其他
+Jason's own outfit	杰森自带套装
+Jason's own outfits	杰森自带套装
+Jason's own pants	杰森自带长裤
+Jason's own piercings	杰森自带穿环
+Jason's own rings	杰森自带戒指
+Jason's own shirts	杰森自带衬衫
+Jason's own shoes	杰森自带鞋子
+Jason's own shorts	杰森自带短裤
+Jason's own skirts	杰森自带半身裙
+Jason's own socks	杰森自带袜子
+Jason's own sweatshirts	杰森自带卫衣
+Jason's own tattoos	杰森自带纹身
+Jason's own tops	杰森自带上衣
+Jason's own vests	杰森自带背心
+Jason's own walk	杰森自带步态
+Jason's own watches	杰森自带手表
+Keep it	保留
+LANGUAGE	语言
+LEGGINGS	打底裤
+LEGS	腿部
+LIPS	嘴唇
+LOCAL FILES	本地文件
+LOCAL IMPORT	本地导入
+LOOK 1	外观 1
+LOOK 2	外观 2
+LOOK 3	外观 3
+LOOK 4	外观 4
+LOOK 5	外观 5
+LOOK 6	外观 6
+LOOK 7	外观 7
+LOOK 8	外观 8
+LOWER HAIR	下部毛发
+LUCIA	露西亚
+LUCIA'S SAVED CHARACTERS	露西亚的已保存角色
+Language packs found: 1	已找到语言包：1
+Language packs found: 2	已找到语言包：2
+Language packs found: 3	已找到语言包：3
+Language packs found: 4	已找到语言包：4
+Language packs found: 5	已找到语言包：5
+Language packs found: 6	已找到语言包：6
+Language packs found: 7	已找到语言包：7
+Language packs found: 8	已找到语言包：8
+Language packs found: 9	已找到语言包：9
+Large	大
+Latest	最新
+Layered	分层
+Left	左
+Leggings: Jason's original	打底裤：杰森原版
+Leggings: Jason's own	打底裤：杰森自带
+Leggings: Lucia's original	打底裤：露西亚原版
+Leggings: Lucia's own	打底裤：露西亚自带
+Leggings: the game's own colour	打底裤：游戏自带配色
+Letters	字母
+Licence unavailable	许可证不可用
+Limited	受限
+Linked credit file refused.	关联的署名文件被拒绝。
+Listing changed. Search again to review.	列表已变更，请重新搜索以查看。
+Live	实时
+Local file / independently acquired	本地文件 / 独立获取
+Look 1	外观 1
+Look 2	外观 2
+Look 3	外观 3
+Look 4	外观 4
+Look 5	外观 5
+Look 6	外观 6
+Look 7	外观 7
+Look 8	外观 8
+Low poly	低模
+Lucia - Full look	露西亚 - 完整外观
+Lucia / Check free slot	露西亚 / 查看空余槽位
+Lucia's	露西亚的
+Lucia's original	露西亚原版
+Lucia's original outfit	露西亚原版套装
+Lucia's own armor	露西亚自带护甲
+Lucia's own bags	露西亚自带背包
+Lucia's own beard	露西亚自带胡须
+Lucia's own beard colour	露西亚自带胡须颜色
+Lucia's own bikini	露西亚自带比基尼
+Lucia's own body	露西亚自带身体
+Lucia's own bodysuits	露西亚自带连体衣
+Lucia's own bracelets	露西亚自带手链
+Lucia's own bras	露西亚自带文胸
+Lucia's own chest hair	露西亚自带胸毛
+Lucia's own clothes	露西亚自带服装
+Lucia's own coveralls	露西亚自带连体工装
+Lucia's own dresses	露西亚自带连衣裙
+Lucia's own eyebrows	露西亚自带眉毛
+Lucia's own glasses	露西亚自带眼镜
+Lucia's own gloves	露西亚自带手套
+Lucia's own grills	露西亚自带牙饰
+Lucia's own hair colour	露西亚自带发色
+Lucia's own hairstyle	露西亚自带发型
+Lucia's own hats	露西亚自带帽子
+Lucia's own head	露西亚自带头部
+Lucia's own headphones	露西亚自带耳机
+Lucia's own helmets	露西亚自带头盔
+Lucia's own hoodies	露西亚自带连帽衫
+Lucia's own jackets	露西亚自带夹克
+Lucia's own leggings	露西亚自带打底裤
+Lucia's own look	露西亚自带外观
+Lucia's own makeup	露西亚自带妆容
+Lucia's own makeup and tattoos	露西亚自带妆容与纹身
+Lucia's own masks	露西亚自带面具
+Lucia's own nails	露西亚自带美甲
+Lucia's own necklaces	露西亚自带项链
+Lucia's own other	露西亚自带其他
+Lucia's own outfit	露西亚自带套装
+Lucia's own outfits	露西亚自带套装
+Lucia's own pants	露西亚自带长裤
+Lucia's own piercings	露西亚自带穿环
+Lucia's own rings	露西亚自带戒指
+Lucia's own shirts	露西亚自带衬衫
+Lucia's own shoes	露西亚自带鞋子
+Lucia's own shorts	露西亚自带短裤
+Lucia's own skirts	露西亚自带半身裙
+Lucia's own socks	露西亚自带袜子
+Lucia's own sweatshirts	露西亚自带卫衣
+Lucia's own tattoos	露西亚自带纹身
+Lucia's own tops	露西亚自带上衣
+Lucia's own vests	露西亚自带背心
+Lucia's own walk	露西亚自带步态
+Lucia's own watches	露西亚自带手表
+MAKEUP	妆容
+MAKEUP AND NAILS	妆容与美甲
+MAKEUP AND NAILS - JASON	妆容与美甲 - 杰森
+MAKEUP AND NAILS - LUCIA	妆容与美甲 - 露西亚
+MASKS	面具
+MODMEE   /   CHARACTER	MODMEE   /   角色
+MODMEE   /   LIBRARY	MODMEE   /   资源库
+Makeup: Jason's original	妆容：杰森原版
+Makeup: Jason's own	妆容：杰森自带
+Makeup: Lucia's original	妆容：露西亚原版
+Makeup: Lucia's own	妆容：露西亚自带
+Makeup: the game's own colour	妆容：游戏自带配色
+Masks	面具
+Masks: Jason's original	面具：杰森原版
+Masks: Jason's own	面具：杰森自带
+Masks: Lucia's original	面具：露西亚原版
+Masks: Lucia's own	面具：露西亚自带
+Masks: the game's own colour	面具：游戏自带配色
+Matches in other categories	其他分类中的匹配项
+Models provided by Sketchfab. Choose a preset or type a search. No account needed to browse.	模型由 Sketchfab 提供。请选择预设或输入搜索词，无需账号即可浏览。
+More masks and head wraps (	更多面具与头巾 (
+Move linked entries out of the Sketchfab cache.	将已关联条目移出 Sketchfab 缓存。
+Moves it to a backup folder	将其移至备份文件夹
+NAILS	美甲
+NECK	颈部
+NECKLACES	项链
+NOSE	鼻子
+NOT AVAILABLE	不可用
+Nails: Jason's original	美甲：杰森原版
+Nails: Jason's own	美甲：杰森自带
+Nails: Lucia's original	美甲：露西亚原版
+Nails: Lucia's own	美甲：露西亚自带
+Nails: the game's own colour	美甲：游戏自带配色
+Necklaces	项链
+Necklaces: Jason's original	项链：杰森原版
+Necklaces: Jason's own	项链：杰森自带
+Necklaces: Lucia's original	项链：露西亚原版
+Necklaces: Lucia's own	项链：露西亚自带
+Necklaces: the game's own colour	项链：游戏自带配色
+Never use a Hub app cache. Hub previews cannot be imported.	切勿使用 Hub 应用缓存。Hub 预览内容无法导入。
+Newest	最新
+Next	下一页
+No image	暂无图片
+No imported characters folder.	未找到已导入角色文件夹。
+No matching models on this page.	本页没有匹配的模型。
+No recent picks here. Choose All to browse.	此处暂无最近选择。请选择“全部”进行浏览。
+No slot needed	无需槽位
+No story inventory	无剧情库存
+No supported Hub download licence.	没有受支持的 Hub 下载许可证。
+No upload	未上传
+Nod	点头
+Non-commercial use only	仅限非商业用途
+Not eligible for import.	不符合导入条件。
+OTHER	其他
+OUTFIT 100: MORE	套装 100：更多
+OUTFIT 10: MORE	套装 10：更多
+OUTFIT 11: MORE	套装 11：更多
+OUTFIT 12: MORE	套装 12：更多
+OUTFIT 13: MORE	套装 13：更多
+OUTFIT 14: MORE	套装 14：更多
+OUTFIT 15: MORE	套装 15：更多
+OUTFIT 16: MORE	套装 16：更多
+OUTFIT 17: MORE	套装 17：更多
+OUTFIT 18: MORE	套装 18：更多
+OUTFIT 19: MORE	套装 19：更多
+OUTFIT 1: MORE	套装 1：更多
+OUTFIT 20: MORE	套装 20：更多
+OUTFIT 21: MORE	套装 21：更多
+OUTFIT 22: MORE	套装 22：更多
+OUTFIT 23: MORE	套装 23：更多
+OUTFIT 24: MORE	套装 24：更多
+OUTFIT 25: MORE	套装 25：更多
+OUTFIT 26: MORE	套装 26：更多
+OUTFIT 27: MORE	套装 27：更多
+OUTFIT 28: MORE	套装 28：更多
+OUTFIT 29: MORE	套装 29：更多
+OUTFIT 2: MORE	套装 2：更多
+OUTFIT 30: MORE	套装 30：更多
+OUTFIT 31: MORE	套装 31：更多
+OUTFIT 32: MORE	套装 32：更多
+OUTFIT 33: MORE	套装 33：更多
+OUTFIT 34: MORE	套装 34：更多
+OUTFIT 35: MORE	套装 35：更多
+OUTFIT 36: MORE	套装 36：更多
+OUTFIT 37: MORE	套装 37：更多
+OUTFIT 38: MORE	套装 38：更多
+OUTFIT 39: MORE	套装 39：更多
+OUTFIT 3: MORE	套装 3：更多
+OUTFIT 40: MORE	套装 40：更多
+OUTFIT 41: MORE	套装 41：更多
+OUTFIT 42: MORE	套装 42：更多
+OUTFIT 43: MORE	套装 43：更多
+OUTFIT 44: MORE	套装 44：更多
+OUTFIT 45: MORE	套装 45：更多
+OUTFIT 46: MORE	套装 46：更多
+OUTFIT 47: MORE	套装 47：更多
+OUTFIT 48: MORE	套装 48：更多
+OUTFIT 49: MORE	套装 49：更多
+OUTFIT 4: MORE	套装 4：更多
+OUTFIT 50: MORE	套装 50：更多
+OUTFIT 51: MORE	套装 51：更多
+OUTFIT 52: MORE	套装 52：更多
+OUTFIT 53: MORE	套装 53：更多
+OUTFIT 54: MORE	套装 54：更多
+OUTFIT 55: MORE	套装 55：更多
+OUTFIT 56: MORE	套装 56：更多
+OUTFIT 57: MORE	套装 57：更多
+OUTFIT 58: MORE	套装 58：更多
+OUTFIT 59: MORE	套装 59：更多
+OUTFIT 5: MORE	套装 5：更多
+OUTFIT 60: MORE	套装 60：更多
+OUTFIT 61: MORE	套装 61：更多
+OUTFIT 62: MORE	套装 62：更多
+OUTFIT 63: MORE	套装 63：更多
+OUTFIT 64: MORE	套装 64：更多
+OUTFIT 65: MORE	套装 65：更多
+OUTFIT 66: MORE	套装 66：更多
+OUTFIT 67: MORE	套装 67：更多
+OUTFIT 68: MORE	套装 68：更多
+OUTFIT 69: MORE	套装 69：更多
+OUTFIT 6: MORE	套装 6：更多
+OUTFIT 70: MORE	套装 70：更多
+OUTFIT 71: MORE	套装 71：更多
+OUTFIT 72: MORE	套装 72：更多
+OUTFIT 73: MORE	套装 73：更多
+OUTFIT 74: MORE	套装 74：更多
+OUTFIT 75: MORE	套装 75：更多
+OUTFIT 76: MORE	套装 76：更多
+OUTFIT 77: MORE	套装 77：更多
+OUTFIT 78: MORE	套装 78：更多
+OUTFIT 79: MORE	套装 79：更多
+OUTFIT 7: MORE	套装 7：更多
+OUTFIT 80: MORE	套装 80：更多
+OUTFIT 81: MORE	套装 81：更多
+OUTFIT 82: MORE	套装 82：更多
+OUTFIT 83: MORE	套装 83：更多
+OUTFIT 84: MORE	套装 84：更多
+OUTFIT 85: MORE	套装 85：更多
+OUTFIT 86: MORE	套装 86：更多
+OUTFIT 87: MORE	套装 87：更多
+OUTFIT 88: MORE	套装 88：更多
+OUTFIT 89: MORE	套装 89：更多
+OUTFIT 8: MORE	套装 8：更多
+OUTFIT 90: MORE	套装 90：更多
+OUTFIT 91: MORE	套装 91：更多
+OUTFIT 92: MORE	套装 92：更多
+OUTFIT 93: MORE	套装 93：更多
+OUTFIT 94: MORE	套装 94：更多
+OUTFIT 95: MORE	套装 95：更多
+OUTFIT 96: MORE	套装 96：更多
+OUTFIT 97: MORE	套装 97：更多
+OUTFIT 98: MORE	套装 98：更多
+OUTFIT 99: MORE	套装 99：更多
+OUTFIT 9: MORE	套装 9：更多
+OUTFITS	套装
+OUTFITS - JASON	套装 - 杰森
+OUTFITS - LUCIA	套装 - 露西亚
+OWN LOOK	自带外观
+On Jason now - head: his own, body: his own, hair: his own, makeup: his own, clothes: his own.	杰森当前穿戴 - 头部：自带，身体：自带，发型：自带，妆容：自带，服装：自带。
+On Lucia now - head: her own, body: her own, hair: her own, makeup: her own, clothes: her own.	露西亚当前穿戴 - 头部：自带，身体：自带，发型：自带，妆容：自带，服装：自带。
+One moment: the game is still loading its colours.	请稍候：游戏仍在加载配色。
+Only use a separately acquired file you own or have permission to modify and use here. Keep the creator's credits and terms.	请仅使用您拥有或已获准在此修改和使用的独立获取文件，并保留原作者署名与条款。
+Opens a sign-in window	将打开登录窗口
+Opens browser	将打开浏览器
+Other: Jason's original	其他：杰森原版
+Other: Jason's own	其他：杰森自带
+Other: Lucia's original	其他：露西亚原版
+Other: Lucia's own	其他：露西亚自带
+Other: the game's own colour	其他：游戏自带配色
+Outfits: Jason's original	套装：杰森原版
+Outfits: Jason's own	套装：杰森自带
+Outfits: Lucia's original	套装：露西亚原版
+Outfits: Lucia's own	套装：露西亚自带
+Outfits: the game's own colour	套装：游戏自带配色
+Own look	自带外观
+PANTS	长裤
+PEOPLE	人物
+PICTURES	图片
+PIERCINGS	穿环
+POSE	姿势
+PRESS	按下
+PREVIEW ONLY	仅限预览
+PUBLIC CATALOG	公开目录
+PUT SOMEONE'S LOOK ON JASON	将他人外观应用到杰森
+PUT SOMEONE'S LOOK ON LUCIA	将他人外观应用到露西亚
+Pants: Jason's original	长裤：杰森原版
+Pants: Jason's own	长裤：杰森自带
+Pants: Lucia's original	长裤：露西亚原版
+Pants: Lucia's own	长裤：露西亚自带
+Pants: the game's own colour	长裤：游戏自带配色
+Pick a kind above (Left/Right). Enter adds a piece, again takes it off. It stays in every look and through the story; what you choose in a shop or at a barber's is kept too.	请在上方选择类别（Left/Right）。按 Enter 添加单品，再次按下即可卸下。它在所有外观和剧情中都会保留；您在商店或理发店的选择也会一并保留。
+Pick a kind above (Left/Right). Rest on a piece to try it on, Enter keeps it. It stays in every look and through the story; what you choose in a shop or at a barber's is kept too.	请在上方选择类别（Left/Right）。停留在单品上即可试穿，按 Enter 保留。它在所有外观和剧情中都会保留；您在商店或理发店的选择也会一并保留。
+Pick one to free its slot for your file. Its files move to modmee_characters\removed; nothing is deleted.	请选择一项以腾出槽位给您的文件。其文件将移至 modmee_characters\removed，不会删除任何内容。
+Piercings	穿环
+Piercings: Jason's original	穿环：杰森原版
+Piercings: Jason's own	穿环：杰森自带
+Piercings: Lucia's original	穿环：露西亚原版
+Piercings: Lucia's own	穿环：露西亚自带
+Piercings: the game's own colour	穿环：游戏自带配色
+Poses and angles	姿势与视角
+Press F5 to play. Open it again to keep editing.	按 F5 开始游玩，再次打开即可继续编辑。
+Preview body only. Keep head and outfit.	仅预览身体，保留头部与套装。
+Preview full model	预览完整模型
+Preview limit is 300,000 triangles.	预览上限为 300,000 个三角面。
+Preview studio	预览工作室
+Previous	上一页
+Private previews	私密预览
+Public catalog	公开目录
+RESTORE	恢复
+RINGS	戒指
+Random	随机
+Recent	最近
+Recent in other categories	其他分类中的最近项
+Redo	重做
+Relevant	相关度
+Remove from game	从游戏中移除
+Remove game layers	移除游戏图层
+Remove one to import another character.	请移除一项后再导入其他角色。
+Removed · frees after restart	已移除 · 重启后释放
+Removed. Restart the game to free this slot. Its files move to modmee_characters\removed then.	已移除。重启游戏后将释放此槽位，其文件届时将移至 modmee_characters\removed。
+Repair Jason body	修复杰森身体
+Repair Lucia body	修复露西亚身体
+Replace with this look	替换为此外观
+Replace with what Jason wears now	替换为杰森当前穿戴
+Replace with what Lucia wears now	替换为露西亚当前穿戴
+Restart needed	需要重启
+Restore last checked appearance	恢复上次检查的外观
+Restricted or missing age rating.	年龄分级受限或缺失。
+Retry	重试
+Return to Jason	返回杰森
+Return to Lucia	返回露西亚
+Returning to Models...	正在返回模型列表...
+Rigged	已绑定骨骼
+Right	右
+Rings	戒指
+Rings: Jason's original	戒指：杰森原版
+Rings: Jason's own	戒指：杰森自带
+Rings: Lucia's original	戒指：露西亚原版
+Rings: Lucia's own	戒指：露西亚自带
+Rings: the game's own colour	戒指：游戏自带配色
+Run	奔跑
+SAVED	已保存
+SAVED CHARACTERS  1	已保存角色  1
+SAVED CHARACTERS  10	已保存角色  10
+SAVED CHARACTERS  100	已保存角色  100
+SAVED CHARACTERS  11	已保存角色  11
+SAVED CHARACTERS  12	已保存角色  12
+SAVED CHARACTERS  13	已保存角色  13
+SAVED CHARACTERS  14	已保存角色  14
+SAVED CHARACTERS  15	已保存角色  15
+SAVED CHARACTERS  16	已保存角色  16
+SAVED CHARACTERS  17	已保存角色  17
+SAVED CHARACTERS  18	已保存角色  18
+SAVED CHARACTERS  19	已保存角色  19
+SAVED CHARACTERS  2	已保存角色  2
+SAVED CHARACTERS  20	已保存角色  20
+SAVED CHARACTERS  21	已保存角色  21
+SAVED CHARACTERS  22	已保存角色  22
+SAVED CHARACTERS  23	已保存角色  23
+SAVED CHARACTERS  24	已保存角色  24
+SAVED CHARACTERS  25	已保存角色  25
+SAVED CHARACTERS  26	已保存角色  26
+SAVED CHARACTERS  27	已保存角色  27
+SAVED CHARACTERS  28	已保存角色  28
+SAVED CHARACTERS  29	已保存角色  29
+SAVED CHARACTERS  3	已保存角色  3
+SAVED CHARACTERS  30	已保存角色  30
+SAVED CHARACTERS  31	已保存角色  31
+SAVED CHARACTERS  32	已保存角色  32
+SAVED CHARACTERS  33	已保存角色  33
+SAVED CHARACTERS  34	已保存角色  34
+SAVED CHARACTERS  35	已保存角色  35
+SAVED CHARACTERS  36	已保存角色  36
+SAVED CHARACTERS  37	已保存角色  37
+SAVED CHARACTERS  38	已保存角色  38
+SAVED CHARACTERS  39	已保存角色  39
+SAVED CHARACTERS  4	已保存角色  4
+SAVED CHARACTERS  40	已保存角色  40
+SAVED CHARACTERS  41	已保存角色  41
+SAVED CHARACTERS  42	已保存角色  42
+SAVED CHARACTERS  43	已保存角色  43
+SAVED CHARACTERS  44	已保存角色  44
+SAVED CHARACTERS  45	已保存角色  45
+SAVED CHARACTERS  46	已保存角色  46
+SAVED CHARACTERS  47	已保存角色  47
+SAVED CHARACTERS  48	已保存角色  48
+SAVED CHARACTERS  49	已保存角色  49
+SAVED CHARACTERS  5	已保存角色  5
+SAVED CHARACTERS  50	已保存角色  50
+SAVED CHARACTERS  51	已保存角色  51
+SAVED CHARACTERS  52	已保存角色  52
+SAVED CHARACTERS  53	已保存角色  53
+SAVED CHARACTERS  54	已保存角色  54
+SAVED CHARACTERS  55	已保存角色  55
+SAVED CHARACTERS  56	已保存角色  56
+SAVED CHARACTERS  57	已保存角色  57
+SAVED CHARACTERS  58	已保存角色  58
+SAVED CHARACTERS  59	已保存角色  59
+SAVED CHARACTERS  6	已保存角色  6
+SAVED CHARACTERS  60	已保存角色  60
+SAVED CHARACTERS  61	已保存角色  61
+SAVED CHARACTERS  62	已保存角色  62
+SAVED CHARACTERS  63	已保存角色  63
+SAVED CHARACTERS  64	已保存角色  64
+SAVED CHARACTERS  65	已保存角色  65
+SAVED CHARACTERS  66	已保存角色  66
+SAVED CHARACTERS  67	已保存角色  67
+SAVED CHARACTERS  68	已保存角色  68
+SAVED CHARACTERS  69	已保存角色  69
+SAVED CHARACTERS  7	已保存角色  7
+SAVED CHARACTERS  70	已保存角色  70
+SAVED CHARACTERS  71	已保存角色  71
+SAVED CHARACTERS  72	已保存角色  72
+SAVED CHARACTERS  73	已保存角色  73
+SAVED CHARACTERS  74	已保存角色  74
+SAVED CHARACTERS  75	已保存角色  75
+SAVED CHARACTERS  76	已保存角色  76
+SAVED CHARACTERS  77	已保存角色  77
+SAVED CHARACTERS  78	已保存角色  78
+SAVED CHARACTERS  79	已保存角色  79
+SAVED CHARACTERS  8	已保存角色  8
+SAVED CHARACTERS  80	已保存角色  80
+SAVED CHARACTERS  81	已保存角色  81
+SAVED CHARACTERS  82	已保存角色  82
+SAVED CHARACTERS  83	已保存角色  83
+SAVED CHARACTERS  84	已保存角色  84
+SAVED CHARACTERS  85	已保存角色  85
+SAVED CHARACTERS  86	已保存角色  86
+SAVED CHARACTERS  87	已保存角色  87
+SAVED CHARACTERS  88	已保存角色  88
+SAVED CHARACTERS  89	已保存角色  89
+SAVED CHARACTERS  9	已保存角色  9
+SAVED CHARACTERS  90	已保存角色  90
+SAVED CHARACTERS  91	已保存角色  91
+SAVED CHARACTERS  92	已保存角色  92
+SAVED CHARACTERS  93	已保存角色  93
+SAVED CHARACTERS  94	已保存角色  94
+SAVED CHARACTERS  95	已保存角色  95
+SAVED CHARACTERS  96	已保存角色  96
+SAVED CHARACTERS  97	已保存角色  97
+SAVED CHARACTERS  98	已保存角色  98
+SAVED CHARACTERS  99	已保存角色  99
+SAVED LOOKS	已保存外观
+SAVED LOOKS  0/8	已保存外观  0/8
+SAVED LOOKS  1/8	已保存外观  1/8
+SAVED LOOKS  2/8	已保存外观  2/8
+SAVED LOOKS  3/8	已保存外观  3/8
+SAVED LOOKS  4/8	已保存外观  4/8
+SAVED LOOKS  5/8	已保存外观  5/8
+SAVED LOOKS  6/8	已保存外观  6/8
+SAVED LOOKS  7/8	已保存外观  7/8
+SAVED LOOKS  8/8	已保存外观  8/8
+SAVED OUTFITS  1	已保存套装  1
+SAVED OUTFITS  10	已保存套装  10
+SAVED OUTFITS  100	已保存套装  100
+SAVED OUTFITS  11	已保存套装  11
+SAVED OUTFITS  12	已保存套装  12
+SAVED OUTFITS  13	已保存套装  13
+SAVED OUTFITS  14	已保存套装  14
+SAVED OUTFITS  15	已保存套装  15
+SAVED OUTFITS  16	已保存套装  16
+SAVED OUTFITS  17	已保存套装  17
+SAVED OUTFITS  18	已保存套装  18
+SAVED OUTFITS  19	已保存套装  19
+SAVED OUTFITS  2	已保存套装  2
+SAVED OUTFITS  20	已保存套装  20
+SAVED OUTFITS  21	已保存套装  21
+SAVED OUTFITS  22	已保存套装  22
+SAVED OUTFITS  23	已保存套装  23
+SAVED OUTFITS  24	已保存套装  24
+SAVED OUTFITS  25	已保存套装  25
+SAVED OUTFITS  26	已保存套装  26
+SAVED OUTFITS  27	已保存套装  27
+SAVED OUTFITS  28	已保存套装  28
+SAVED OUTFITS  29	已保存套装  29
+SAVED OUTFITS  3	已保存套装  3
+SAVED OUTFITS  30	已保存套装  30
+SAVED OUTFITS  31	已保存套装  31
+SAVED OUTFITS  32	已保存套装  32
+SAVED OUTFITS  33	已保存套装  33
+SAVED OUTFITS  34	已保存套装  34
+SAVED OUTFITS  35	已保存套装  35
+SAVED OUTFITS  36	已保存套装  36
+SAVED OUTFITS  37	已保存套装  37
+SAVED OUTFITS  38	已保存套装  38
+SAVED OUTFITS  39	已保存套装  39
+SAVED OUTFITS  4	已保存套装  4
+SAVED OUTFITS  40	已保存套装  40
+SAVED OUTFITS  41	已保存套装  41
+SAVED OUTFITS  42	已保存套装  42
+SAVED OUTFITS  43	已保存套装  43
+SAVED OUTFITS  44	已保存套装  44
+SAVED OUTFITS  45	已保存套装  45
+SAVED OUTFITS  46	已保存套装  46
+SAVED OUTFITS  47	已保存套装  47
+SAVED OUTFITS  48	已保存套装  48
+SAVED OUTFITS  49	已保存套装  49
+SAVED OUTFITS  5	已保存套装  5
+SAVED OUTFITS  50	已保存套装  50
+SAVED OUTFITS  51	已保存套装  51
+SAVED OUTFITS  52	已保存套装  52
+SAVED OUTFITS  53	已保存套装  53
+SAVED OUTFITS  54	已保存套装  54
+SAVED OUTFITS  55	已保存套装  55
+SAVED OUTFITS  56	已保存套装  56
+SAVED OUTFITS  57	已保存套装  57
+SAVED OUTFITS  58	已保存套装  58
+SAVED OUTFITS  59	已保存套装  59
+SAVED OUTFITS  6	已保存套装  6
+SAVED OUTFITS  60	已保存套装  60
+SAVED OUTFITS  61	已保存套装  61
+SAVED OUTFITS  62	已保存套装  62
+SAVED OUTFITS  63	已保存套装  63
+SAVED OUTFITS  64	已保存套装  64
+SAVED OUTFITS  65	已保存套装  65
+SAVED OUTFITS  66	已保存套装  66
+SAVED OUTFITS  67	已保存套装  67
+SAVED OUTFITS  68	已保存套装  68
+SAVED OUTFITS  69	已保存套装  69
+SAVED OUTFITS  7	已保存套装  7
+SAVED OUTFITS  70	已保存套装  70
+SAVED OUTFITS  71	已保存套装  71
+SAVED OUTFITS  72	已保存套装  72
+SAVED OUTFITS  73	已保存套装  73
+SAVED OUTFITS  74	已保存套装  74
+SAVED OUTFITS  75	已保存套装  75
+SAVED OUTFITS  76	已保存套装  76
+SAVED OUTFITS  77	已保存套装  77
+SAVED OUTFITS  78	已保存套装  78
+SAVED OUTFITS  79	已保存套装  79
+SAVED OUTFITS  8	已保存套装  8
+SAVED OUTFITS  80	已保存套装  80
+SAVED OUTFITS  81	已保存套装  81
+SAVED OUTFITS  82	已保存套装  82
+SAVED OUTFITS  83	已保存套装  83
+SAVED OUTFITS  84	已保存套装  84
+SAVED OUTFITS  85	已保存套装  85
+SAVED OUTFITS  86	已保存套装  86
+SAVED OUTFITS  87	已保存套装  87
+SAVED OUTFITS  88	已保存套装  88
+SAVED OUTFITS  89	已保存套装  89
+SAVED OUTFITS  9	已保存套装  9
+SAVED OUTFITS  90	已保存套装  90
+SAVED OUTFITS  91	已保存套装  91
+SAVED OUTFITS  92	已保存套装  92
+SAVED OUTFITS  93	已保存套装  93
+SAVED OUTFITS  94	已保存套装  94
+SAVED OUTFITS  95	已保存套装  95
+SAVED OUTFITS  96	已保存套装  96
+SAVED OUTFITS  97	已保存套装  97
+SAVED OUTFITS  98	已保存套装  98
+SAVED OUTFITS  99	已保存套装  99
+SELECTED	已选择
+SETTINGS	设置
+SHAPE	体型
+SHORTS	短裤
+SKIN TONE	肤色
+SKIN WARMTH	肤色暖度
+SOCKS	袜子
+Save fit	保存贴合度
+Save local diagnostic report	保存本地诊断报告
+Save to GTA wardrobe	保存到 GTA 衣柜
+Save what Jason wears now as a Modmee preset	将杰森当前穿搭保存为 Modmee 预设
+Save what Lucia wears now as a Modmee preset	将露西亚当前穿搭保存为 Modmee 预设
+Saved looks  0/8	已保存外观  0/8
+Saved looks  1/8	已保存外观  1/8
+Saved looks  2/8	已保存外观  2/8
+Saved looks  3/8	已保存外观  3/8
+Saved looks  4/8	已保存外观  4/8
+Saved looks  5/8	已保存外观  5/8
+Saved looks  6/8	已保存外观  6/8
+Saved looks  7/8	已保存外观  7/8
+Saved looks  8/8	已保存外观  8/8
+Search armor by name, colour or item ID	按名称、颜色或物品 ID 搜索护甲
+Search bags by name, colour or item ID	按名称、颜色或物品 ID 搜索包袋
+Search beard by name, colour or item ID	按名称、颜色或物品 ID 搜索胡须
+Search beard colour by name, colour or item ID	按名称、颜色或物品 ID 搜索胡须颜色
+Search bikini by name, colour or item ID	按名称、颜色或物品 ID 搜索比基尼
+Search bodysuits by name, colour or item ID	按名称、颜色或物品 ID 搜索连体衣
+Search bracelets by name, colour or item ID	按名称、颜色或物品 ID 搜索手链
+Search bras by name, colour or item ID	按名称、颜色或物品 ID 搜索文胸
+Search chest hair by name, colour or item ID	按名称、颜色或物品 ID 搜索胸毛
+Search coveralls by name, colour or item ID	按名称、颜色或物品 ID 搜索连体工装
+Search dresses by name, colour or item ID	按名称、颜色或物品 ID 搜索连衣裙
+Search eyebrows by name, colour or item ID	按名称、颜色或物品 ID 搜索眉毛
+Search glasses by name, colour or item ID	按名称、颜色或物品 ID 搜索眼镜
+Search gloves by name, colour or item ID	按名称、颜色或物品 ID 搜索手套
+Search grills by name, colour or item ID	按名称、颜色或物品 ID 搜索牙饰
+Search hair colour by name, colour or item ID	按名称、颜色或物品 ID 搜索发色
+Search hairstyle by name, colour or item ID	按名称、颜色或物品 ID 搜索发型
+Search hats by name, colour or item ID	按名称、颜色或物品 ID 搜索帽子
+Search headphones by name, colour or item ID	按名称、颜色或物品 ID 搜索耳机
+Search helmets by name, colour or item ID	按名称、颜色或物品 ID 搜索头盔
+Search hoodies by name, colour or item ID	按名称、颜色或物品 ID 搜索连帽衫
+Search jackets by name, colour or item ID	按名称、颜色或物品 ID 搜索夹克
+Search leggings by name, colour or item ID	按名称、颜色或物品 ID 搜索打底裤
+Search makeup by name, colour or item ID	按名称、颜色或物品 ID 搜索妆容
+Search masks by name, colour or item ID	按名称、颜色或物品 ID 搜索面具
+Search nails by name, colour or item ID	按名称、颜色或物品 ID 搜索美甲
+Search necklaces by name, colour or item ID	按名称、颜色或物品 ID 搜索项链
+Search other by name, colour or item ID	按名称、颜色或物品 ID 搜索其他
+Search outfits by name, colour or item ID	按名称、颜色或物品 ID 搜索套装
+Search pants by name, colour or item ID	按名称、颜色或物品 ID 搜索长裤
+Search piercings by name, colour or item ID	按名称、颜色或物品 ID 搜索穿孔饰品
+Search rings by name, colour or item ID	按名称、颜色或物品 ID 搜索戒指
+Search shirts by name, colour or item ID	按名称、颜色或物品 ID 搜索衬衫
+Search shoes by name, colour or item ID	按名称、颜色或物品 ID 搜索鞋子
+Search shorts by name, colour or item ID	按名称、颜色或物品 ID 搜索短裤
+Search skirts by name, colour or item ID	按名称、颜色或物品 ID 搜索半身裙
+Search socks by name, colour or item ID	按名称、颜色或物品 ID 搜索袜子
+Search sweatshirts by name, colour or item ID	按名称、颜色或物品 ID 搜索卫衣
+Search tattoos by name, colour or item ID	按名称、颜色或物品 ID 搜索纹身
+Search tops by name, colour or item ID	按名称、颜色或物品 ID 搜索上衣
+Search vests by name, colour or item ID	按名称、颜色或物品 ID 搜索背心
+Search watches by name, colour or item ID	按名称、颜色或物品 ID 搜索手表
+Select a character to see its status.	选择一个角色以查看其状态。
+Separate iris, pupil and teeth surfaces unlock more sliders on import.	分离的虹膜、瞳孔和牙齿材质面可在导入时解锁更多滑块。
+Shake	抖动
+Share adaptations under the same licence	按相同协议分享改编作品
+Shirts	衬衫
+Shirts: Jason's original	衬衫：杰森原版
+Shirts: Jason's own	衬衫：杰森自有
+Shirts: Lucia's original	衬衫：露西亚原版
+Shirts: Lucia's own	衬衫：露西亚自有
+Shirts: the game's own colour	衬衫：游戏原版配色
+Shoes: Jason's original	鞋子：杰森原版
+Shoes: Jason's own	鞋子：杰森自有
+Shoes: Lucia's original	鞋子：露西亚原版
+Shoes: Lucia's own	鞋子：露西亚自有
+Shoes: the game's own colour	鞋子：游戏原版配色
+Shorts: Jason's original	短裤：杰森原版
+Shorts: Jason's own	短裤：杰森自有
+Shorts: Lucia's original	短裤：露西亚原版
+Shorts: Lucia's own	短裤：露西亚自有
+Shorts: the game's own colour	短裤：游戏原版配色
+Sign in to Sketchfab in the window that opened. It closes by itself when you are signed in.	请在弹出的窗口中登录 Sketchfab，登录完成后窗口将自动关闭。
+Sign in to Sketchfab to download this model straight into Modmee.	登录 Sketchfab 即可将此模型直接下载到 Modmee。
+Sign in to search. Private previews only.	登录后即可搜索，仅限个人预览。
+Sign in with Sketchfab	使用 Sketchfab 登录
+Sign in with VRoid Hub	使用 VRoid Hub 登录
+Sign out on this PC	在此电脑上退出登录
+Sign-in unavailable	登录不可用
+Signed in to Sketchfab on this PC.	已在此电脑上登录 Sketchfab。
+Signed in. Full avatars for private preview only.	已登录。完整虚拟形象仅限个人预览。
+Signing out...	正在退出登录...
+Sketchfab	Sketchfab
+Sketchfab cache full (1 GiB). Move unused models first.	Sketchfab 缓存已满 (1 GiB)。请先移走未使用的模型。
+Skin surface	皮肤材质
+Skirts	半身裙
+Skirts: Jason's original	半身裙：杰森原版
+Skirts: Jason's own	半身裙：杰森自有
+Skirts: Lucia's original	半身裙：露西亚原版
+Skirts: Lucia's own	半身裙：露西亚自有
+Skirts: the game's own colour	半身裙：游戏原版配色
+Slider step x	滑块步进 x
+Slots free after a restart	重启后释放的槽位
+Socks: Jason's original	袜子：杰森原版
+Socks: Jason's own	袜子：杰森自有
+Socks: Lucia's original	袜子：露西亚原版
+Socks: Lucia's own	袜子：露西亚自有
+Socks: the game's own colour	袜子：游戏原版配色
+Solo	单独
+Source	来源
+Sport	运动
+Start over or repair	重新开始或修复
+Starting	正在启动
+Static mesh preview in memory. Materials are approximate. No save, export, fitting or player replacement.	内存中的静态模型网格预览。材质为近似效果。不支持保存、导出、贴合调整或替换玩家角色。
+Still reading everyone (	仍在读取所有角色 (
+Stop	停止
+Stop measuring body sliders	停止测量体型滑块
+Style 1	样式 1
+Style 2	样式 2
+Style 3	样式 3
+Style 4	样式 4
+Style 5	样式 5
+Style 6	样式 6
+Style 7	样式 7
+Style 8	样式 8
+Styles	样式
+Surprise me locks	随机惊喜锁定项
+Surprise me: a random person's body	随机惊喜：随机路人的体型
+Surprise me: a random person's clothes	随机惊喜：随机路人的服装
+Surprise me: a random person's hair	随机惊喜：随机路人的发型
+Surprise me: a random person's head	随机惊喜：随机路人的头部
+Surprise me: a random person's look	随机惊喜：随机路人的外观
+Surprise me: a random person's makeup and tattoos	随机惊喜：随机路人的妆容与纹身
+Surprise me: a random person's walking style	随机惊喜：随机路人的步行风格
+Surprise me: a random person's whole look and clothes	随机惊喜：随机路人的整体外观与服装
+Surprise me: unlocked parts	随机惊喜：未锁定部位
+Sway	摆动
+Sweatshirts	卫衣
+Sweatshirts: Jason's original	卫衣：杰森原版
+Sweatshirts: Jason's own	卫衣：杰森自有
+Sweatshirts: Lucia's original	卫衣：露西亚原版
+Sweatshirts: Lucia's own	卫衣：露西亚自有
+Sweatshirts: the game's own colour	卫衣：游戏原版配色
+Switch bodies	切换身体
+TATTOOS	纹身
+TATTOOS - JASON	纹身 - 杰森
+TATTOOS - LUCIA	纹身 - 露西亚
+TEETH	牙齿
+THE NEAREST PERSON	最近的路人
+THEIR LOOK	对方的外观
+Tattoos: Jason's original	纹身：杰森原版
+Tattoos: Jason's own	纹身：杰森自有
+Tattoos: Lucia's original	纹身：露西亚原版
+Tattoos: Lucia's own	纹身：露西亚自有
+Tattoos: the game's own colour	纹身：游戏原版配色
+The Hub licence is for a different version.	Hub 协议对应的是其他版本。
+The browser worker stopped.	浏览器后台进程已停止。
+The converter is writing this slot. It can be changed when it finishes.	转换器正在写入此槽位，完成后即可修改。
+The game has this character loaded: its slot frees when you restart the game.	游戏已加载此角色：重启游戏后将释放其槽位。
+The game's walking styles (	游戏内置步行风格 (
+The game's walks (	游戏内置步态 (
+The hair	发型
+The removed folder is a link. Nothing changed.	待移除的文件夹为链接，未做任何更改。
+The slot module is in use. Nothing changed.	该槽位模块正在使用中，未做任何更改。
+The slot module is in use. Nothing was moved; this character plays again after a game restart.	该槽位模块正在使用中，未移动任何文件；重启游戏后该角色将重新生效。
+This VRM stays in memory for preview only. No garment or player export.	此 VRM 仅保留在内存中用于预览，不支持导出服装或玩家角色。
+This build has local model import disabled.	当前版本已禁用本地模型导入。
+This build has no verified sign-in registration. There is nothing to set up.	当前版本没有已验证的登录注册信息，无需配置。
+This character is in use. Switch back to your own body first. Nothing changed.	此角色正在使用中。请先切回您自己的身体，未做任何更改。
+This slot cannot be changed from here.	无法从此处修改此槽位。
+Tilt	倾斜
+Tops	上衣
+Tops: Jason's original	上衣：杰森原版
+Tops: Jason's own	上衣：杰森自有
+Tops: Lucia's original	上衣：露西亚原版
+Tops: Lucia's own	上衣：露西亚自有
+Tops: the game's own colour	上衣：游戏原版配色
+Try on	试穿
+Undo the removal	撤销移除
+Unexpected folder in Sketchfab cache.	Sketchfab 缓存中存在异常文件夹。
+Unexpected provider response. Try again later.	服务方返回异常响应，请稍后重试。
+Unfinished slot	未完成槽位
+Unknown Hub delivery host.	未知的 Hub 分发主机。
+Unknown or restricted licence. Editing disabled.	未知或受限协议，已禁用编辑。
+Unnamed model	未命名模型
+Unsupported VRoid pagination.	不支持的 VRoid 分页格式。
+Unsupported model format.	不支持的模型格式。
+Up/Down select   Left/Right switch   Enter accept   Type a search or choose a preset	上/下 选择   左/右 切换   Enter 确认   输入搜索或选择预设
+Use Clothes to adjust mapped layers. Skin effects need separate materials.	请使用“服装”调整已映射图层。皮肤效果需要独立材质。
+Use Jason body	使用杰森身体
+Use Lucia body	使用露西亚身体
+VIEW: FACE	视角：面部
+VIEW: FEET	视角：脚部
+VIEW: LEGS	视角：腿部
+VIEW: UPPER BODY	视角：上身
+VIEW: WHOLE BODY	视角：全身
+VRoid Hub	VRoid Hub
+Vests	背心
+Vests: Jason's original	背心：杰森原版
+Vests: Jason's own	背心：杰森自有
+Vests: Lucia's original	背心：露西亚原版
+Vests: Lucia's own	背心：露西亚自有
+Vests: the game's own colour	背心：游戏原版配色
+View	视角
+WARDROBE	衣柜
+WATCHES	手表
+WORKING	处理中
+Watches	手表
+Watches: Jason's original	手表：杰森原版
+Watches: Jason's own	手表：杰森自有
+Watches: Lucia's original	手表：露西亚原版
+Watches: Lucia's own	手表：露西亚自有
+Watches: the game's own colour	手表：游戏原版配色
+Wear one item per category over this model. Select again to remove.	可在此模型上每个类别穿戴一件物品，再次选择即可取下。
+Why?	为什么？
+YOUR IMPORTED CHARACTERS   0/8	已导入角色   0/8
+YOUR IMPORTED CHARACTERS   1/8	已导入角色   1/8
+YOUR IMPORTED CHARACTERS   1/8  ·  1 FREE AFTER RESTART	已导入角色   1/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   2/8	已导入角色   2/8
+YOUR IMPORTED CHARACTERS   2/8  ·  1 FREE AFTER RESTART	已导入角色   2/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   2/8  ·  2 FREE AFTER RESTART	已导入角色   2/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   3/8	已导入角色   3/8
+YOUR IMPORTED CHARACTERS   3/8  ·  1 FREE AFTER RESTART	已导入角色   3/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   3/8  ·  2 FREE AFTER RESTART	已导入角色   3/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   3/8  ·  3 FREE AFTER RESTART	已导入角色   3/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   4/8	已导入角色   4/8
+YOUR IMPORTED CHARACTERS   4/8  ·  1 FREE AFTER RESTART	已导入角色   4/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   4/8  ·  2 FREE AFTER RESTART	已导入角色   4/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   4/8  ·  3 FREE AFTER RESTART	已导入角色   4/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   4/8  ·  4 FREE AFTER RESTART	已导入角色   4/8  ·  重启后释放 4 个
+YOUR IMPORTED CHARACTERS   5/8	已导入角色   5/8
+YOUR IMPORTED CHARACTERS   5/8  ·  1 FREE AFTER RESTART	已导入角色   5/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   5/8  ·  2 FREE AFTER RESTART	已导入角色   5/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   5/8  ·  3 FREE AFTER RESTART	已导入角色   5/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   5/8  ·  4 FREE AFTER RESTART	已导入角色   5/8  ·  重启后释放 4 个
+YOUR IMPORTED CHARACTERS   5/8  ·  5 FREE AFTER RESTART	已导入角色   5/8  ·  重启后释放 5 个
+YOUR IMPORTED CHARACTERS   6/8	已导入角色   6/8
+YOUR IMPORTED CHARACTERS   6/8  ·  1 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   6/8  ·  2 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   6/8  ·  3 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   6/8  ·  4 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 4 个
+YOUR IMPORTED CHARACTERS   6/8  ·  5 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 5 个
+YOUR IMPORTED CHARACTERS   6/8  ·  6 FREE AFTER RESTART	已导入角色   6/8  ·  重启后释放 6 个
+YOUR IMPORTED CHARACTERS   7/8	已导入角色   7/8
+YOUR IMPORTED CHARACTERS   7/8  ·  1 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   7/8  ·  2 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   7/8  ·  3 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   7/8  ·  4 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 4 个
+YOUR IMPORTED CHARACTERS   7/8  ·  5 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 5 个
+YOUR IMPORTED CHARACTERS   7/8  ·  6 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 6 个
+YOUR IMPORTED CHARACTERS   7/8  ·  7 FREE AFTER RESTART	已导入角色   7/8  ·  重启后释放 7 个
+YOUR IMPORTED CHARACTERS   8/8	已导入角色   8/8
+YOUR IMPORTED CHARACTERS   8/8  ·  1 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 1 个
+YOUR IMPORTED CHARACTERS   8/8  ·  2 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 2 个
+YOUR IMPORTED CHARACTERS   8/8  ·  3 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 3 个
+YOUR IMPORTED CHARACTERS   8/8  ·  4 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 4 个
+YOUR IMPORTED CHARACTERS   8/8  ·  5 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 5 个
+YOUR IMPORTED CHARACTERS   8/8  ·  6 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 6 个
+YOUR IMPORTED CHARACTERS   8/8  ·  7 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 7 个
+YOUR IMPORTED CHARACTERS   8/8  ·  8 FREE AFTER RESTART	已导入角色   8/8  ·  重启后释放 8 个
+You can search and review listings. Downloads require sign-in.	您可以搜索和浏览列表，下载需要先登录。
+Your login stays in that Modmee window on this PC. Modmee never sees your password.	您的登录状态仅保留在此电脑上的 Modmee 窗口中，Modmee 绝不会获取您的密码。
+as the game has it	保持游戏原样
+back to her own	恢复为她自己的
+back to his own	恢复为他自己的
+every slider; the look and clothes stay	所有滑块；外观和服装保持不变
+older builds	旧版本
+own look	自有外观
+pick on the wheel	在轮盘中选择
+random accessories	随机配饰
+random makeup and nails	随机妆容与美甲
+random tattoos	随机纹身
+removed. Restart the game to free slot 0.	已移除。重启游戏以释放槽位 0。
+removed. Restart the game to free slot 1.	已移除。重启游戏以释放槽位 1。
+removed. Restart the game to free slot 2.	已移除。重启游戏以释放槽位 2。
+removed. Restart the game to free slot 3.	已移除。重启游戏以释放槽位 3。
+removed. Restart the game to free slot 4.	已移除。重启游戏以释放槽位 4。
+removed. Restart the game to free slot 5.	已移除。重启游戏以释放槽位 5。
+removed. Restart the game to free slot 6.	已移除。重启游戏以释放槽位 6。
+removed. Restart the game to free slot 7.	已移除。重启游戏以释放槽位 7。
+removed. Restart the game to free slot 8.	已移除。重启游戏以释放槽位 8。
+size, skin tone, every body slider	身高体型、肤色及所有身体滑块
+size, skin, wet skin, every body slider	身高体型、皮肤、湿润皮肤及所有身体滑块
+the face as the game made it	游戏原版面部
+the game's own fit and motion	游戏原版贴合度与动态
+their whole look and clothes - stand within 4 m of them	对方的全部外观与服装 - 请站在其 4 米范围内
+{count} PIECE   /   FAVORITES	{count} 件   /   已收藏
+{count} PIECE   /   RECENT	{count} 件   /   最近使用
+{count} PIECE   /   STAR OR INSERT TO FAVORITE	{count} 件   /   点击星标或按 Insert 收藏
+{count} PIECES   /   FAVORITES	{count} 件   /   已收藏
+{count} PIECES   /   RECENT	{count} 件   /   最近使用
+{count} PIECES   /   STAR OR INSERT TO FAVORITE	{count} 件   /   点击星标或按 Insert 收藏
+nightwear sleepwear pajamas pyjamas t-shirt t-shirts tshirts tee tees	睡衣 睡裤 睡裙 家居服 T恤 T恤衫 短袖
