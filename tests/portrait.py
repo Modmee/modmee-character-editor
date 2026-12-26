@@ -30,7 +30,8 @@ assert "portrait::rows(v);" in part("} else if (g_cc.page == P_FACE) {", "case A
 assert "portrait::active() || portrait::drain" in block("void cc_auto_frame()")
 for locale in ["ko-KR", "zh-CN"]:
     lines = (root / f"plugins/modmee_language.{locale}.tsv").read_text().splitlines()
-    for text in ["Preview studio", "Portraits and poses", "Clean view", "Headshot", "Half body",
+    # The panel capitalizes section headings before looking up the translation.
+    for text in ["CLEAN VIEW", "Preview studio", "Portraits and poses", "Clean view", "Headshot", "Half body",
                  "Full body", "Keep this framing", "Esc / B",
                  "Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return."]:
         assert sum(line.startswith(text+"\t") and bool(line.split("\t")[1]) for line in lines) == 1, text

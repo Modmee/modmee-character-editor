@@ -355,3 +355,12 @@ with TemporaryDirectory() as d:
     subprocess.run(['clang++', '-std=c++20', '-O0', '-g1', '-fsanitize=address,undefined', '-I', src, '-I', here, '-x', 'c++', '-', '-o', exe],
                    input=code.encode(), check=True)
     subprocess.run([exe, mod], check=True, env={**os.environ, 'APPDATA': str(roaming), 'ASAN_OPTIONS': 'detect_leaks=0', 'UBSAN_OPTIONS': 'halt_on_error=1'})
+
+
+# The failed feed remains visible next to the offline routes.
+for locale in ("ko-KR", "zh-CN"):
+    pack = Path(__file__).resolve().parents[1] / f"plugins/modmee_language.{locale}.tsv"
+    message = "GTAFits unavailable. Check the connection or retry."
+    matches = [line.split("\t", 1)[1] for line in pack.read_text(encoding="utf-8").splitlines()
+               if line.startswith(message + "\t")]
+    assert len(matches) == 1 and matches[0].strip() and matches[0] != message, locale
