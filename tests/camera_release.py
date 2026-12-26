@@ -27,7 +27,7 @@ production = "".join([
     block("struct CvLamps {", "} g_cvl;"),
     block("struct CvRack {", "} g_cvr;"),
     block("void cv_frame_cb(uintptr_t F)\n"),
-    "namespace portrait {\n" + block("struct Focus {", "} focus;", portrait) +
+    "namespace portrait {\n" + block("struct Focus {", "uint64_t generation = 0;", portrait) +
     portrait[portrait.index("struct Frame {"):portrait.index("// Level lens.")] + "}\n",
     block("void cc_cam_close()\n"),
     block("void cc_pad_release()  //"),
@@ -124,11 +124,13 @@ void replay(bool imported, bool trainer, uint32_t gesture, bool stuck) {
     assert(blocked(cc_input_hash("input_look_lr"))&&blocked(cc_input_hash("input_look_ud")));
     assert(page.menu_open==trainer && g_cpad.held==trainer);
     assert(frame!=initial && g_cv.frames==start+1 && lights==2);
+    const auto shotGeneration=portrait::generation;
     cc_pad_closing(gesture);
     cc_cam_close();
     g_cc.open=g_import_panel=false;
     assert(!g_cv.on && !g_ccam.held && !g_doll.want && !g_cvl.key);
     assert(!g_ccui.portrait && !portrait::active() && !portrait::drain);
+    assert(portrait::generation==shotGeneration+(imported?0:1));
     const auto closed=clock_ms;
     for(unsigned i=0;i<729;++i) {
         if(i==2 && !stuck)g_cpad.xb=page.buttons=0;
