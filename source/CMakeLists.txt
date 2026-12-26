@@ -59,6 +59,14 @@ if(MODMEE_SLIDER_DIAGNOSTICS)
   target_compile_definitions(modmee_core PRIVATE MODMEE_SLIDER_DIAGNOSTICS)
 endif()
 
+# A/B test for AV heuristics: keep /O2 & /DNDEBUG from Release, but dial back inlining & folding
+target_compile_options(modmee_core PRIVATE
+  $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>
+)
+target_link_options(modmee_core PRIVATE
+  $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>
+)
+
 # One independent runtime per installed character. The importer installs a
 # numbered copy only when its model and texture pack have been verified.
 set(CHARACTER_SDK "${VISE_SDK}" CACHE PATH "VISE SDK with hook support (ABI 1.6)")
@@ -89,15 +97,20 @@ add_executable(modmee_online src/models/online_main.cpp src/models/windows.cpp s
 target_include_directories(modmee_online PRIVATE ${WEBVIEW2_SDK}/include)
 target_link_libraries(modmee_online PRIVATE ${WEBVIEW2_SDK}/x64/WebView2LoaderStatic.lib)
 set_source_files_properties(src/models/online_main.cpp PROPERTIES COMPILE_DEFINITIONS "MODMEE_VERSION=\"${MODMEE_VERSION}\"")
+
+# Split modmee_garment and modmee_online so that the linker can optimize each one independently. The two programs are installed beside the core as plugins/modmee_core/modmee_garment.exe and plugins/modmee_core/modmee_online.exe.
 foreach(t modmee_garment modmee_online)
   target_include_directories(${t} PRIVATE src)
   target_compile_options(${t} PRIVATE /W3 /EHsc /utf-8 /bigobj)
   target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
   if(t STREQUAL "modmee_garment")
     set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
-    target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>)
+    target_compile_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>)
+    target_link_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   else()
-    set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+    target_compile_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Ob0>)
+    target_link_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   endif()
 endforeach()
 modmee_identity(modmee_garment modmee_garment.exe "Modmee: clothes and character converter")

@@ -11,8 +11,13 @@ __pycache__/
 /out/
 SECURITY-AUDIT.txt
 howtoRebuild.md
-rebuild.cmd
+rebuildRelease.cmd
 rebuildDebug.cmd
-/debug-build/
+rebuildRelDeb.cmd
+/build-release/
+/build-debug/
+/build-relwithdebinfo/
 build.zip
 debug-build.zip
+deb_online.txt
+debug_online.txt
