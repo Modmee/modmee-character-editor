@@ -23,7 +23,8 @@ host=r'''
 #include "core/body_finish.hpp"
 double g_now=10;
 bool g_bs_on=false,g_load_now=false;
-struct {bool on=false,cross=false,tick=false;uintptr_t ptr=0;} g_subj;
+namespace vise {struct NativeHandle {uint64_t lo,hi;bool valid()const{return lo!=0;}};}
+struct {bool on=false,cross=false,tick=false;uintptr_t ptr=0;vise::NativeHandle h{};uint32_t who=0;} g_subj;
 struct {bool shape=true, saves_beside=false, mirror_beside=false, fit_holds=true;} g_cfg;  // (tests/mirror_beside.py has it on)
 int played=0;
 uintptr_t player_ptr(){return played+1;}

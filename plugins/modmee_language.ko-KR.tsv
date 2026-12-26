@@ -2752,6 +2752,7 @@ Socks: the game's own colour	양말 기본 색상
 Solo	단독
 Solo preview hides outer layers while browsing.	단독 미리보기는 둘러보는 동안 겉옷을 숨깁니다.
 Some clothing could not be indexed. See Saved characters for diagnostics.	일부 의상을 목록에 추가하지 못했습니다. '저장된 캐릭터'에서 진단 정보를 확인하십시오.
+Some proportions are unavailable on this body. Try the original look.	이 몸에서는 일부 비율을 조정할 수 없습니다. 원래 외형으로 돌아가 보세요.
 Someone's look	다른 인물의 외모
 Sort existing presets by colour name. Select a preset below to wear it.	기존 프리셋을 색상 이름순으로 정렬합니다. 아래에서 프리셋을 선택하면 적용됩니다.
 Source	출처
@@ -3116,6 +3117,7 @@ Use a folder of decoded files	디코딩된 파일이 있는 폴더 사용
 Use an API token	API 토큰 사용
 Use model rig	모델 리그 사용
 Use the file's colour	파일의 색상 사용
+Use the original body for proportions and skin.	신체 비율과 피부를 조정하려면 원래 몸으로 돌아가세요.
 Use the played character on their own rig with body meshes enabled.	신체 메시를 켜고 플레이 중인 캐릭터의 원래 골격을 사용하십시오.
 Use this folder	이 폴더 사용
 Using the original look. Select a person below to copy a look.	기본 외모입니다. 아래에서 외모를 복사할 인물을 선택하십시오.

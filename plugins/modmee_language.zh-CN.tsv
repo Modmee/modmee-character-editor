@@ -1508,6 +1508,7 @@ Snapshot invalid or could not be written. Existing presets kept.	快照无效或
 Socks	袜子
 Solo preview hides outer layers while browsing.	单独预览会在浏览时隐藏外层衣物。
 Some clothing could not be indexed. See Saved characters for diagnostics.	部分服装无法编入索引。诊断信息见「已保存角色」。
+Some proportions are unavailable on this body. Try the original look.	当前身体不支持部分比例调整。请尝试恢复原始外观。
 Someone's look	他人外观
 Sort existing presets by colour name. Select a preset below to wear it.	按颜色名称排列现有预设。选择下方的预设即可穿上。
 Source model preview	源模型预览
@@ -1802,6 +1803,7 @@ Use a folder of decoded files	使用解码文件的文件夹
 Use an API token	使用 API 令牌
 Use model rig	使用模型骨架
 Use the file's colour	使用文件的颜色
+Use the original body for proportions and skin.	请恢复原始身体后再调整比例和皮肤。
 Use the played character on their own rig with body meshes enabled.	请使用当前操控角色自己的骨架，并开启身体模型。
 Use this folder	使用此文件夹
 Using the original look. Select a person below to copy a look.	正在使用原始外观。在下方选择一个人来复制外观。

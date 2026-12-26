@@ -22,14 +22,15 @@ int automatic(){
 }
 bool unavailable=false,waiting=false;
 double refreshAt=0;
-uintptr_t pendingActor=0;
+uintptr_t pendingActor=0,previewActor=0;
+double previewVisit=0;
 void pause(){
     cf_pause();
     g_cf_dirty=true;
     g_finish_allowed=false;
     sampledWho=0;
     selection.store(0);
-    pendingActor=0;
+    pendingActor=previewActor=0;
     current=0;
 }
 void detach(){
@@ -123,14 +124,20 @@ void tick(){
         for(int i=finish::Stretch;i<=finish::Tan;++i) if(g_finish.v[i]) next|=16u<<(i-finish::Stretch);
     }
     if (!next) sampledWho=0;
-    if (next!=current) {
+    // Reopening F5 with the same saved settings can create a fresh copy.
+    // The previous copy's texture requests do not belong to this preview.
+    const uintptr_t preview=g_cc.open && g_subj.on && !g_pe.on && !g_subj.cross && !g_wear_cross ? g_subj.ptr : 0;
+    const bool changedCopy=preview!=previewActor || (preview && previewVisit!=g_subj.since);
+    previewVisit=g_subj.since;
+    previewActor=preview;
+    if (next!=current || (next && changedCopy)) {
         unavailable=next && !activate(next);
         observed.store(0);
-        if((next&~14u)!=(current&~14u)) requested.store(0);
+        if(changedCopy || (next&~14u)!=(current&~14u)) requested.store(0);
         waiting=false;
         selection.store(next);
         current=next;
-        pendingActor=(g_cc.open && g_subj.on && !g_pe.on && !g_subj.cross && !g_wear_cross) ? g_subj.ptr : 0;
+        pendingActor=preview;
         refreshAt=g_now+.35;
     }
     if(!pendingActor || g_now<refreshAt) return;

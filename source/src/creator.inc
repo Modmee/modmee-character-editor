@@ -12711,9 +12711,15 @@ bool g_finish_open=false;
 std::string finish_status();
 namespace surface { int automatic(); }
 void finish_rows(CcView& v) {
-    if (!shape_library::regular()) return;
+    if (!shape_library::regular()) {
+        if(!g_pe.on && (g_cc_who==PERSCHAR_LUCIA || g_cc_who==PERSCHAR_JASON))
+            cc_row(v,4,"Use the original body for proportions and skin.");
+        return;
+    }
     cc_row(v,0,"Proportions and skin",A_FINISH_OPEN,0,g_finish_open?"Collapse":"Expand");
     if (!g_finish_open) return;
+    const unsigned missing=cf_missing(g_subj.ptr);
+    if(missing)cc_row(v,4,"Some proportions are unavailable on this body. Try the original look.");
     const bool male=g_cc_who==PERSCHAR_JASON;
     for (int i=0;i<finish::Count;++i) {
         if (male && (i==finish::ChestL || i==finish::ChestR)) continue;
@@ -12725,6 +12731,7 @@ void finish_rows(CcView& v) {
             shown=finish::names[x];
             if (x==finish::Auto) shown+=std::string(" / ")+finish::names[surface::automatic()];
         }
+        if(missing&(1u<<i))shown="Unavailable";
         cc_row_slider(v,finish::labels[i],shown,float(x),float(finish::low(i)),float(finish::high(i,male)),
             float(finish::normal(i)),x!=finish::normal(i),A_FINISH,i);
         v.rows.back().transaction=g_cc_who;
@@ -13230,6 +13237,7 @@ void cc_build(CcView& v)
                 cc_row(v, 2, "Build (the body and the clothes together)");
             snprintf(b, sizeof b, "%+.1f cm", g_cf_v[c]);
             cc_row_slider(v, CF_CTLS[c].label, g_cf_v[c] == 0 ? "as made" : b, g_cf_v[c], CF_CTLS[c].lo, FIT_HI, 0, g_cf_v[c] != 0, A_CF, c);
+            v.rows.back().transaction=g_cc_who;
         }
         cc_row(v, 2, "Motion");
         for (int c = 0; c < JG_N; ++c) {  // jiggle: 0 is the game's own motion
@@ -14793,9 +14801,10 @@ bool cc_face_wait()
 }
 void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset)
 {
-    if (r.act==A_FINISH && (!shape_library::regular() || r.transaction!=g_cc_who ||
-        g_cc.page!=P_BODY || g_load_screen || g_load_now || !g_subj.on || g_subj.who!=g_cc_who ||
-        g_doll.st!=CcDoll::On || g_doll.veiled || g_doll.model || cc_face_wait())) return;
+    if ((r.act==A_FINISH || r.act==A_CF) && (!shape_library::regular() || r.transaction!=g_cc_who ||
+        g_cc.page!=(r.act==A_FINISH?P_BODY:P_EXTRA) || g_load_screen || g_load_now || !g_subj.on ||
+        g_subj.who!=g_cc_who || g_doll.st!=CcDoll::On || g_doll.veiled || g_doll.model ||
+        (have_frac && !std::isfinite(frac)) || cc_face_wait())) return;
     if (r.act == A_FS && cc_face_wait()) return;
     if (r.kind != 1 || g_cc.cmp)
         return;

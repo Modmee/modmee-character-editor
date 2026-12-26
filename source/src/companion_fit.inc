@@ -35,8 +35,14 @@ CfIdentity cf_companion(uint32_t who,uintptr_t mine,vise::NativeHandle me)
 {
     if(!g_lead_scan.ready || !g_cfg.shape || !g_gt_on || g_gt_test || g_gt_pend>=0 ||
        g_story_manual || g_story_editor_hide || shower_active(who) || wd_at_work()) return {};
-    const auto model=who==PERSCHAR_JASON ? CC_DOLL_JASON : LeadScan::lucia;
-    const auto actors=g_lead_scan.find(model,me);
+    auto model=who==PERSCHAR_JASON ? CC_DOLL_JASON : LeadScan::lucia;
+    auto actors=g_lead_scan.find(model,me);
+    // The scan, story_model and the duplicate check already recognise both
+    // Lucia models. Try her alternate only when no stock candidate exists.
+    if(actors.empty() && who==PERSCHAR_LUCIA && g_lucia_model && g_lucia_model!=model){
+        model=g_lucia_model;
+        actors=g_lead_scan.find(model,me);
+    }
     if(actors.size()!=1) return {};
     const auto [p,h]=actors.front();
     if(!p || p==mine || bs_same(me,h) || p==cc_doll_ptr() || p==g_doll_leaving ||
@@ -47,7 +53,7 @@ CfIdentity cf_companion(uint32_t who,uintptr_t mine,vise::NativeHandle me)
     unsigned matches=0;
     bool found=false;
     visit_ped_pool([&](const RawPool&,size_t,uint32_t,uintptr_t actor,uint64_t m){
-        if(m==model || (who==PERSCHAR_LUCIA && g_lucia_model && m==g_lucia_model)) {
+        if(m==model || (who==PERSCHAR_LUCIA && (m==LeadScan::lucia || (g_lucia_model && m==g_lucia_model)))) {
             ++matches;
             if(actor==p && m==model) found=true;
         }
@@ -69,8 +75,16 @@ void cf_world_tick()
         g_cf_tracks[2].enabled.store(false);
         if(!g_subj.on || !g_subj.tick || !g_cc.open || !g_subj.ptr || g_subj.ptr!=cc_doll_ptr() ||
            g_subj.ptr==real_player_ptr()) {cf_pause();return;}
+        if(!cf_need() && !g_cf_live.load())return;
+        if(g_subj.who!=g_who_played || (g_who_played!=PERSCHAR_LUCIA && g_who_played!=PERSCHAR_JASON)){
+            cf_pause();return;
+        }
+        // The editor can recycle a copy at the same address. Pin the same
+        // pool generation and verified story model as in gameplay.
+        const auto key=cf_key(g_subj.ptr,g_subj.h,g_subj.who);
+        if(!key.actor){cf_pause();return;}
         if(!g_cf_tracks[0].enabled.load())g_cf_dirty=true;
-        cf_tick();
+        cf_tick(key);
         return;
     }
     if(!g_finish_allowed || !who_fresh() || player_ptr()!=real_player_ptr()) {
