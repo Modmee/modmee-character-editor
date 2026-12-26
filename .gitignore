@@ -10,3 +10,9 @@ __pycache__/
 /build/
 /out/
 SECURITY-AUDIT.txt
+howtoRebuild.md
+rebuild.cmd
+rebuildDebug.cmd
+/debug-build/
+build.zip
+debug-build.zip
