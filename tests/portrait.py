@@ -148,7 +148,8 @@ void move(CcView& now,bool dn){
 CcKey kesc,kl,kr,kup,kdn,kent,kdel,kpu,kpd,khome,ktab;
 struct {uint32_t was=0,mute=0;int a_at=9,slider_reset=1;}g_cpad;
 struct {bool held=false;void forget(){}}g_rows;
-namespace keys_kept {void forget(){}}
+namespace keys_kept {int calls=0;void handoff(){++calls;}}
+namespace look_mix {bool drain=false;}
 bool g_su_autoframe=true;
 int cc_page_view(int){return 0;}
 bool cc_page_back(int){return false;}
@@ -156,7 +157,7 @@ bool cc_page_back(int){return false;}
 int published=0;
 void cc_publish(){++published;cc_auto_frame();}
 void controls(CcPadHit ph={},bool front=true){
-''' + part("    if (g_cc.open && (portrait::active()", "    if (g_cc.open) {  // rel31:") + r'''
+''' + part("    auto releaseInputs = [&]", "    if (g_cc.open) {  // rel31:") + r'''
 }
 void click(CcView& now,editor_input::Event e,bool front=true){
     auto row_ok=[&](int i){return i>=0&&i<int(now.rows.size());};
@@ -221,6 +222,10 @@ void layout(){
 }
 int main(){
     layout();
+    g_cc.open=true;look_mix::drain=true;g_cpad.was=23;
+    controls();
+    assert(!look_mix::drain && g_cpad.mute==23 && g_cpad.a_at==-1 && keys_kept::calls==1);
+    g_cpad.was=g_cpad.mute=0;
     int cases=0;
     for(unsigned who:{1u,2u})for(bool copied:{false,true})for(float h:{.35f,.64f,1.07f})
     for(float aspect:{.75f,1.78f,2.4f})for(int i=0;i<4;++i){
@@ -231,6 +236,8 @@ int main(){
         g_model_angle=3;g_view_angle=2;tick();
         const Frame orig=read();assert(orig.side<0);
         const int oldRacks=racks;
+        auto old=rows();
+        editor_input::Event queued{editor_input::Press,2};assert(queued.bind(old));
         startShot(i);
         assert(racks==oldRacks && g_ccam.view==-1 && g_ccam.head==236);
         Frame f=read();
@@ -259,6 +266,7 @@ int main(){
         assert(!active() && !g_ccui.portrait && !drain && g_cv.on && g_ccam.held);
         assert(g_cpad.mute==17 && g_cpad.a_at==-1 && !g_cpad.slider_reset);
         assert(g_ccam.view==-1 && g_ccam.lift==.07f && g_model_angle==3 && g_view_angle==2);
+        assert(!queued.matches_row(rows()));
         Frame back=read();assert(!memcmp(&orig,&back,sizeof back));
         assert(std::abs(picture()[29]-orig.distance)<.0001f);
         assert(!cc_key(VK_ESCAPE,kesc,false));step_asks::held=0;cc_key(VK_ESCAPE,kesc,false);

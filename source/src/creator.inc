@@ -16811,18 +16811,23 @@ void cc_tick()
         keys_kept::note();          // (a key waits as the clicks do)
         return;
     }
+    if (!g_cc.open) look_mix::drain = false;
     keys_kept::tell(front);  // before anything reads a key
-    if (g_cc.open && (portrait::active() || portrait::drain)) {
+    auto releaseInputs = [&] {
+        keys_kept::handoff();
+        for (CcKey* k : {&kup,&kdn,&kl,&kr,&kent,&kdel,&kesc,&kpu,&kpd,&khome,&ktab})
+            k->was = true, k->next = 1e18;
+        g_cpad.mute |= g_cpad.was;
+        g_cpad.a_at = -1;
+        g_cpad.slider_reset = {};
+        g_rows.held = true;
+        g_rows.forget();
+        look_mix::drain = false;
+    };
+    if (g_cc.open && (portrait::active() || portrait::drain || look_mix::drain)) {
         if (portrait::active()) portrait::input(ph,front,kesc,kl,kr,kup,kdn);
-        if (portrait::drain) {
-            keys_kept::forget();
-            for (CcKey* k : {&kup,&kdn,&kl,&kr,&kent,&kdel,&kesc,&kpu,&kpd,&khome,&ktab})
-                k->was = true, k->next = 1e18;
-            g_cpad.mute |= g_cpad.was;
-            g_cpad.a_at = -1;
-            g_cpad.slider_reset = {};
-            g_rows.held = true;
-            g_rows.forget();
+        if (portrait::drain || look_mix::drain) {
+            releaseInputs();
             cc_publish();
             portrait::drain = false;
         }
@@ -16859,13 +16864,16 @@ void cc_tick()
     uint64_t now_sign = cc_rows_sign();  // rows_once: they go to the screen as they are when nothing below changes a thing
     tk_lap("editor: rows");
     auto row_ok = [&](int i) { return i >= 0 && i < static_cast<int>(now.rows.size()); };
+    if (look_mix::drain) { releaseInputs(); cc_publish(); return; }  // lost during cc_build
     if (look_mix::active()) {
         const bool up = cc_key(VK_UP, kup, true), down = cc_key(VK_DOWN, kdn, true);
         const bool enter = cc_key(VK_RETURN, kent, false), back = cc_key(VK_ESCAPE, kesc, false);
         if (look_mix::input(now, evs, front, ph, up, down, enter, back))
             cc_toggle();
-        else
+        else {
+            if (look_mix::drain) releaseInputs();
             cc_publish();
+        }
         return;
     }
     if (finder_ui::input(now,evs,front,ph,kent,kesc,kup,kdn)){

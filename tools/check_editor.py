@@ -31,6 +31,8 @@ CHECKS = ("core", "file_contracts", "runtime", "runner_lock", "pose_chain", "ste
           "mend_0429_keys", "play_wait", "look_given_up", "look_after_original", "load_without_outfit",
           # 0.43.0
           "mend_0430_keys", "saved_look_clothes", "look_service",
+          # Editor previews, rig and offline outfit reviews
+          "look_mix", "portrait", "wrist_fit", "gtafits_page",
           )
 
 

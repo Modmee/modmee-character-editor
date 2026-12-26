@@ -159,6 +159,17 @@ int main(int argc,char**){
     g_cfg.editor_vk=VK_INSERT;say(play({{0,60,VK_INSERT}},17,120000).empty(),"nor when another key opens F5",got);g_cfg.editor_vk=VK_F5;
     g_cfg.keys_kept=false;int lost=0;for(int i=0;i<100;++i)lost+=play({{0,60,VK_RETURN}},17,2958*i)!="E";
     say(lost>60,"keys_kept=0 is the old way",std::to_string(lost)+" of 100 lost");
+    for(bool kept:{false,true}){
+        g_cfg.keys_kept=kept;events.clear();next_event=0;got.clear();
+        since[VK_F3]=since[VK_DELETE]=board[VK_F3]=board[VK_DELETE]=true;
+        step_asks::turn();keys_kept::note();keys_kept::handoff();
+        auto next=[](){time_goes(30000);g_now+=.03;step_asks::turn();editor_tick();};
+        next();next();
+        say(got.empty(),"no held shortcuts after mixer or portrait",got);
+        board[VK_F3]=board[VK_DELETE]=false;next();
+        since[VK_F3]=board[VK_F3]=true;next();next();next();board[VK_F3]=false;next();next();next();
+        say(got=="3","fresh shortcut after release",got);
+    }
 #endif
     if(bad)printf("RED: %d\n",bad);
     return bad!=0;

@@ -13,11 +13,13 @@ struct Pick {
 struct Draft {
     uint32_t who = 0, load = 0;
     uintptr_t player = 0, copy = 0;
+    vise::NativeHandle lead{}, standin{};
+    double since = 0;
     int home = 0, row = 0, choosing = 0;
     Pick from[Count];
 } draft;
 uint64_t revision = 0;
-bool focus_save = false;
+bool focus_save = false, drain = false;
 bool active() { return draft.who != 0; }
 
 void entry(CcView& v)
@@ -54,7 +56,7 @@ void open(const CcRow& r)
 {
     if (active() || r.arg != Open || r.transaction != g_cc_who || g_slot_edit.n ||
         (g_cc.page != P_SAVED && g_cc.page != P_WHO)) return;
-    if (!regular() || !wd_played_copy(g_doll) || !real_player_ptr()) {
+    if (!regular() || !wd_played_copy(g_doll) || !cc_pose_target() || !real_player_ped().valid()) {
         g_cc_note = "Mix looks on Lucia or Jason once their regular body is ready.";
         return;
     }
@@ -67,6 +69,9 @@ void open(const CcRow& r)
     draft.load = g_load_over_gen;
     draft.player = real_player_ptr();
     draft.copy = g_subj.ptr;
+    draft.lead = real_player_ped();
+    draft.standin = g_doll.h;
+    draft.since = g_subj.since;
     g_ui3_more = false;
     g_ui3_slot_more = g_focus_slot = 0;
     g_cc.search.clear();
@@ -89,11 +94,14 @@ void leave(bool home)
         focus(draft.row);
     }
     draft = {};
+    drain = true;
 }
 void sync()
 {
     if (active() && (g_cc.page != P_SAVED || draft.who != g_cc_who || draft.load != g_load_over_gen ||
-                     !regular() || draft.copy != g_subj.ptr || draft.player != real_player_ptr()))
+                     !regular() || draft.copy != g_subj.ptr || draft.since != g_subj.since ||
+                     !same_h(draft.standin, g_doll.h) || draft.player != real_player_ptr() ||
+                     !same_h(draft.lead, real_player_ped()) || draft.copy != cc_pose_target()))
         leave(false);
 }
 
@@ -230,6 +238,7 @@ void show(bool keep)
     }
     draft = {};
     g_ui3_try = {};
+    drain = true;
     focus_save = true;
     g_cc.sel = 0;
     ++g_cc.top;

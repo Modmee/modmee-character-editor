@@ -32,9 +32,9 @@ swap("struct HcSpec{}", "struct HcSpec{bool operator==(const HcSpec&)const=defau
 swap("void cc_touch(){}", fn(editor, "void cc_touch()\n{"))
 swap('std::filesystem::path cc_slot_file(int){return "slot.txt";}',
      'std::filesystem::path cc_slot_file(int n){return "look"+std::to_string(n)+".txt";}')
-swap("bool mir=false,veiled=false;", "uintptr_t ptr=456;unsigned who=0,want_who=0;uint64_t model=0;int st=1;bool want=true,mir=false,veiled=false;")
+swap("bool mir=false,veiled=false;", "Ped h{3,4};uintptr_t ptr=456;unsigned who=0,want_who=0;uint64_t model=0;int st=1;bool want=true,mir=false,veiled=false;")
 swap("struct CcDoll{Ped h", "struct CcDoll{enum {On=1};Ped h")
-swap("double since=1;", "double since=1;uintptr_t ptr=456;")
+swap("double since=1;", "double since=1;uintptr_t ptr=456;Ped h{3,4};")
 swap("bool wait_for(int) { return false; }", "int pending=0; bool wait_for(int n) { return n==pending; }")
 swap("bool cc_saved_ready(){return true;}", "bool cc_saved_ready();")
 swap("void wd_write_both(FILE*,const WearSet&){}", "void wd_write_both(FILE*,const WearSet&);")
@@ -58,7 +58,15 @@ bool tb_busy(){return false;}
 bool wd_usable(const wd::Piece&){return true;}
 bool wd_extra_usable(uint32_t){return false;}
 bool su_look_busy(bool){return false;}
-bool fc_checked(const facecopy::Face&){return false;} // synthetic donors never verified
+// Synthetic verified donor. All other donors must fail, including unknown places.
+bool fc_checked(const facecopy::Face& f){return f.on() && f.model==42 && f.pieces.size()==1 && f.pieces[0].h==91;}
+bool same_h(Ped a,Ped b){return bs_same(a,b);}
+Ped liveCopy{3,4};
+uintptr_t cc_doll_ptr(){return g_doll.st==CcDoll::On?g_doll.ptr:0;}
+bool cc_doll_unseen(){return g_doll.veiled;}
+bool gt_ped_live(uintptr_t p){return p==g_doll.ptr;}
+Ped entity_guid(uintptr_t p){assert(p==g_doll.ptr);return liveCopy;}
+""" + fn(editor, "uintptr_t cc_pose_target()\n{") + r"""
 std::string fc_why_not_here(){return {};}
 namespace sharing {
 int calls=0;
@@ -151,7 +159,8 @@ int main(){
         slot(7,"Invalid","size 1\nface shape nan\n");
         slot(8,"Missing","size 1\nwear 31 ffffffff:44e21c90\n");
         slot(9,"Same","size 1\nface shape 0.2\nwear 42 eae86823:44e21c90\ninkonly 38\n");
-        for(int i=10;i<=40;++i)slot(i,"Other",b);
+        slot(10,"Portrait","size 1\ncopyface 2a 0000005b:00000001:378ad10c\ncopyfacename Rowan\ncopyfacebefore jaw_width 0.3\n");
+        for(int i=11;i<=40;++i)slot(i,"Other",b);
         std::ofstream("live.txt")<<"untouched";
         auto entry=view().rows.front();
         g_bs_on=true;m::open(entry);assert(!m::active());g_bs_on=false;
@@ -196,14 +205,30 @@ int main(){
         mouse(m::Try);mouse(Clothes);original();mouse(m::Source);
         assert(!m::draft.from[Clothes].n && m::draft.from[Face].n==1);
         mouse(m::Try);mouse(m::Cancel);original();assert(!m::active());
-        for(int i=0;i<5;++i){
+        begin();choose(Face,10);choose(Cosmetics,2);mouse(m::Try);
+        assert(g_wear.face.on() && g_wear.face.name=="Rowan" && g_wear.face.before.size()==1);
+        assert(g_wear.tattoo_off.size()==1 && g_wear.tattoo_off.front().h==0xa5cb7a04u);
+        auto staleKeep=click(m::Keep);const int backups=sharing::calls;
+        mouse(m::Cancel);original();assert(!g_wear.face.on());
+        begin();choose(Face,1);mouse(m::Try);
+        assert(!staleKeep.matches_row(view()));
+        m::input(view(),{staleKeep},true,{},false,false,false,false);
+        assert(m::preview && sharing::calls==backups);
+        mouse(m::Cancel);original();
+        for(int i=0;i<9;++i){
             begin();choose(Face,1);choose(Clothes,2);mouse(m::Try);assert(m::preview);
             if(i==0){cc_cmp(false);g_cc.open=false;}
             if(i==1)++g_load_over_gen;
             if(i==2)g_who_played=who==PERSCHAR_JASON?PERSCHAR_LUCIA:PERSCHAR_JASON;
             if(i==3)g_cc.page=P_PEOPLE;
             if(i==4)++g_subj.ptr;
+            if(i==5)++g_subj.since; // same address, new preview
+            if(i==6)++liveCopy.hi;  // replaced pool slot
+            if(i==7)++me.hi;
+            if(i==8){++g_doll.h.hi;++g_subj.h.hi;++liveCopy.hi;} // new matching pair
             m::sync();original();assert(!m::active());
+            assert(m::drain);m::drain=false;
+            me={1,2};liveCopy=g_subj.h=g_doll.h={3,4};
             g_who_played=who;g_subj.ptr=g_doll.ptr;g_cc.open=true;g_cc.page=P_SAVED;
         }
         assert(g_cc_undo.empty() && g_cc_redo.size()==1 && g_cc_redo.back().what=="previous");

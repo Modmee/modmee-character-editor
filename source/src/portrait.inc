@@ -92,6 +92,7 @@ void leave(bool restore)
         ++g_cv.cut;
     }
     shot = {};
+    ++generation;  // a queued shot from before Esc cannot reopen the view
     drain = true;
     g_ccui.portrait.store(false);
 }
