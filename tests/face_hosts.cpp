@@ -262,6 +262,7 @@ size_t layoutSize(const std::string& name)
     using namespace face_display;
     if (name == "update077") return std::size(update077);
     if (name == "update081") return std::size(update081);
+    if (name == "updateContinued111") return std::size(updateContinued111);
     fail("unknown layout " + name);
 }
 
@@ -294,6 +295,7 @@ int main(int argc, char** argv)
         {"updateWithR15", upd.size() >= std::size(updateWithR15) && matches(upd.data(), updateWithR15)},
         {"update077", upd.size() >= std::size(update077) && matches(upd.data(), update077)},
         {"update081", upd.size() >= std::size(update081) && matches(upd.data(), update081)},
+        {"updateContinued111", upd.size() >= std::size(updateContinued111) && matches(upd.data(), updateContinued111)},
         {"updatePieces", upd.size() >= std::size(updatePieces) && matches(upd.data(), updatePieces)},
     };
     for (auto& [name, matched] : hit) need(matched == (name == fx.layout), "layout " + name + (matched ? " matched" : " missed"));
