@@ -21,7 +21,10 @@ struct LayerTrace {
             bool variant=std::any_of(seen.begin(),seen.end(),[&](Item j){return j.h==i.h;});
             emit(variant?"variant":"missing",i);
         };
-        for (auto i:set.tattoo_off) emit("cleared",i);
+        for (auto i:set.tattoo_off) {
+            if (i.h) emit("cleared",i);
+            else out<<" ink-only";
+        }
         for (const auto& [kind,row]:set.kinds) {
             if (row.empty()) {
                 out<<" clear-kind="<<kind;

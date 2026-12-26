@@ -94,6 +94,7 @@ struct vise_str_view_t{const char* data;size_t len;};
 struct vise_target_image_info_v1{uint32_t size,coff_timestamp;uint64_t base_address,image_size;vise_str_view_t build;};
 struct Table{uint16_t abi_major=1,abi_minor=10;};
 struct{Table t;const char* build="1.0.2.1";uint64_t base=0;explicit operator bool()const{return true;}const Table* get()const{return &t;}
+    bool has_capability(const char* name) const {return !strcmp(name,"target_image");}
     int target_image(vise_target_image_info_v1* i)const{if(!base)return VISE_ERR_UNAVAILABLE;i->base_address=base;i->build={build,build?strlen(build):0};return VISE_OK;}}g_host;
 uintptr_t vise_image_base(){vise_target_image_info_v1 i{};i.size=sizeof i;return g_host.get()->abi_minor>=2&&g_host.target_image(&i)==VISE_OK?i.base_address:0;}
 struct{bool log_versions=true;}g_cfg;

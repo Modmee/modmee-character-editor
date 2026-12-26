@@ -141,7 +141,8 @@ std::string game_build()  // as VISE names it (since its interface 1.2); "": it 
 #if VISE_ABI_MINOR >= 2
     vise_target_image_info_v1 image{};
     image.size = sizeof image;
-    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 && g_host.target_image(&image) == VISE_OK && image.size >= sizeof image && image.build.data)
+    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 &&
+        g_host.has_capability("target_image") && g_host.target_image(&image) == VISE_OK && image.size >= sizeof image && image.build.data)
         for (size_t i = 0; i < image.build.len && i < 40; ++i)
             to += image.build.data[i] >= 32 && image.build.data[i] < 127 ? image.build.data[i] : '?';
 #endif

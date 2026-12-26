@@ -515,6 +515,8 @@ Dye worn pieces	给已穿单品染色
 EAST ASIAN	东亚裔
 EDITABLE	可编辑
 EDITING	编辑中
+Estimate from another variant.	根据其他变体估算。
+Estimate from the original torso.	根据原始躯干估算。
 EVERYONE	所有人
 EVERYTHING	全部
 Ear height	耳朵高度
@@ -910,11 +912,13 @@ Lucia's own look.	Lucia 自己的外观。
 Lucia, the one you play.	Lucia，你正在操控的角色。
 Lucia: what you choose here is hers. You stay Jason.	Lucia：你在这里的选择属于她。你仍然是 Jason。
 MAKEUP & TATTOOS	妆容与纹身
+Match strength is zero. Choose As measured to resume.	匹配强度为零。选择「按测量值」可恢复匹配。
 MEN	男性
 MENU	菜单
 MESHES	网格
 MIDDLE EASTERN	中东裔
 MIDDLE-AGED	中年
+Missing skin measurement. Re-select the match direction once the look loads.	缺少肤色测量值。外观加载后，请重新选择匹配方向。
 MODEL DATA CONDITIONS OF USE	模型数据使用条款
 MODELS	模型
 MODMEE  ·  CHARACTER	MODMEE  ·  角色
@@ -981,6 +985,7 @@ Mullet fit	鲻鱼头贴合
 Muscle (all parts together)	肌肉（所有部位一起）
 NEWEST	最新
 NO COMPATIBLE ITEMS	没有兼容的单品
+No shift. Try More for a small gap.	未做调整。若仍有轻微色差，请尝试增强。
 NOD	点头
 NOT SAVED	未保存
 NOT read	未读取
@@ -1371,6 +1376,7 @@ SHIRTS	衬衫
 SHOES	鞋子
 SHOW	显示
 SKETCHFAB DOWNLOADS	SKETCHFAB 下载
+Skin match is off. Head and body keep their own tones.	肤色匹配已关闭。头部和身体保留各自的肤色。
 SKIN SURFACE	皮肤表面
 SKIRTS	裙子
 SOLO	单件
@@ -1811,6 +1817,7 @@ Variant unavailable or not confirmed by game. No fallback applied.	变体不可�
 Variant unavailable. Check the model, adult eligibility and outfit APIs.	变体不可用。请检查模型、成年人资格和套装接口。
 Vest	背心
 Vulva	外阴
+Waiting for the worn pieces.	正在等待已穿戴的部件加载。
 WALK	走路姿势
 WALKING STYLE	走路姿势
 WEAR	穿上

@@ -1039,26 +1039,28 @@ void rows(CcView& v)
 // ---- bodysteal skin match:
 // the measured skin colours of the head and the body worn after a copy -> per-zone amounts (g_cc_zone, skin.inc) so the
 // body's zones meet the head's tone (skin_match=1) or the head the body's (2). Colours: bare.inc BN_SKIN (0 lower body,
-// 1 upper body, 2 head; exact item and state first, then the item in any state), else the optional local UN_SKIN.
+// 1 upper body, 2 head; exact item and state first, then local exact UN_SKIN, then a consistent fallback).
 struct Rgb {
     int r = 0, g = 0, b = 0;
     bool known = false;
+    bool estimate = false;
 };
 Rgb measured(Item it, int zone)
 {
-    Rgb out;
-    for (int pass = 0; pass < 2 && !out.known; ++pass) {
-        auto row = std::lower_bound(std::begin(BN_SKIN), std::end(BN_SKIN), it.h, [](const BnColour& c, uint32_t h) { return c.item < h; });
-        for (; row != std::end(BN_SKIN) && row->item == it.h; ++row)
-            if (row->priority == zone && (pass || row->variant == it.v)) {
-                out = {row->r, row->g, row->b, true};
-                break;
-            }
+    const auto first = std::lower_bound(std::begin(BN_SKIN), std::end(BN_SKIN), it.h,
+        [](const BnColour& c, uint32_t h) { return c.item < h; });
+    Rgb fallback;
+    bool ambiguous = false;
+    for (auto row = first; row != std::end(BN_SKIN) && row->item == it.h; ++row) {
+        if (row->priority != zone) continue;
+        if (row->variant == it.v) return {row->r, row->g, row->b, true};
+        if (fallback.known && (fallback.r != row->r || fallback.g != row->g || fallback.b != row->b))
+            ambiguous = true;
+        fallback = {row->r, row->g, row->b, true, true};
     }
-    if (!out.known)
-        if (const UnColour* u = sk_sample(it, zone))
-            out = {u->r, u->g, u->b, true};
-    return out;
+    if (const UnColour* u = sk_sample(it, zone))
+        return {u->r, u->g, u->b, true};
+    return ambiguous ? Rgb{} : fallback;
 }
 int lum(const Rgb& c) { return (3 * c.r + 6 * c.g + c.b) / 10; }
 // 12-15 (live test22: "head 66e4bb62 0/0/0 (L 0) ... a colour not measured"): a copied head of a person of the world has
@@ -1092,18 +1094,14 @@ Rgb head_tone(Item head, bool& by_owner)
     const uint64_t owner = head_owner(head.h);
     if (!owner)
         return h;
-    static uint64_t model = 0;
-    static Rgb cached;
-    if (model != owner || !cached.known) {  // (their record may be read only later: a miss is not remembered)
-        model = owner;
-        cached = {};
-        PersonRead r;
-        if (person_load(model, r))
-            if (const auto s = story_body::inspect(r.items); s.u.h)
-                cached = measured(s.u, 1);
-    }
-    by_owner = cached.known;
-    return cached;
+    // A model can have several variants. Resolve its current torso on each
+    // explicit match or settled outfit event, never on a frame timer.
+    PersonRead r;
+    if (person_load(owner, r))
+        if (const auto s = story_body::inspect(r.items); s.u.h)
+            h = measured(s.u, 1);
+    by_owner = h.known;
+    return h;
 }
 // bodyback calibration (C), GUESS T-BB6 (was T-BS8: gap / 3, sk_neck's own guess). What the code shows: the skin shader
 // MULTIPLIES the painted skin by LUT(shifted melanin) / LUT(base) (skin.inc header), so a tone amount scales the colour -
@@ -1119,7 +1117,7 @@ int points(const Rgb& from, const Rgb& to)
     if (!from.known || !to.known)
         return 0;
     const int a = lum(from), b = lum(to);
-    if (std::abs(a - b) <= 8)
+    if (std::abs(a - b) <= 8 && g_cfg.skin_match_gain <= 100)
         return 0;
     const double ratio = static_cast<double>(std::max(a, 1)) / std::max(b, 1);
     const double p = SKIN_PER_LN * std::clamp(g_cfg.skin_match_gain, 0, 300) / 100.0 * std::log(ratio);
@@ -1180,6 +1178,14 @@ bool parts_now(Item& head, Item& upper, Item& lower, bool& story_head)
     story_head = head.h == nativeHead.h;
     return head.h && upper.h;
 }
+std::string wornNote;
+std::string estimate_note(bool proxy, Rgb h, Rgb u, Rgb l)
+{
+    if (!h.known || (!u.known && !l.known)) return {};
+    if (proxy) return "Estimate from the original torso. ";
+    if (h.estimate || u.estimate || l.estimate) return "Estimate from another variant. ";
+    return {};
+}
 // Sets g_cc_zone for the head and body worn now (one Undo step with the copy that called it). The note for the editor.
 std::string match_skin(const char* why)
 {
@@ -1188,6 +1194,7 @@ std::string match_skin(const char* why)
     bool story_head = false;
     const int mode = std::clamp(g_cfg.skin_match, 0, 2);
     std::string note;
+    wornNote.clear();
     const bool have = mode && parts_now(head, upper, lower, story_head);
     if (have && story_head && upper.h == native_of(g_cc_who, story_body::upper).h && lower.h == native_of(g_cc_who, story_body::lower).h) {
         // 12-15 (live test23: "own head back ... lower body -9"): her own head over her own body is one person - nothing to match
@@ -1198,6 +1205,7 @@ std::string match_skin(const char* why)
         const Rgb h = story_head ? measured({j ? 0xb9bab173u : 0x492eee75u, story_body::base}, 1) : head_tone(head, by_owner);
         const Rgb u = measured(upper, 1), l = measured(lower, 0);
         amounts(mode, h, u, l, z);
+        const auto source = estimate_note(story_head || by_owner, h, u, l);
         logf("skin match: %s - mode %d (%s); head %08x %s%d/%d/%d (L %d), upper %08x %d/%d/%d (L %d), lower %08x %d/%d/%d (L %d)%s"
              " -> head %+d, upper body %+d, lower body %+d", why, mode, mode == 1 ? "the body to the head" : "the head to the body",
              head.h, story_head ? "(its own torso) " : by_owner ? "(its owner's torso) " : "", h.r, h.g, h.b, lum(h), upper.h, u.r, u.g, u.b, lum(u), lower.h, l.r, l.g, l.b, lum(l),
@@ -1208,6 +1216,7 @@ std::string match_skin(const char* why)
             note = "Skin: the head and body tones are close already.";
         else
             note = mode == 1 ? "Skin: the body's tone is moved to meet the head's." : "Skin: the head's tone is moved to meet the body's.";
+        wornNote = source + note;
     } else
         logf("skin match: %s - %s", why, mode ? "nothing to match (no head or body known)" : "off (skin_match=0): the per-zone tone cleared");
     const bool changed = z[0] != g_cc_zone[0] || z[1] != g_cc_zone[1] || z[2] != g_cc_zone[2];
@@ -1222,7 +1231,6 @@ std::string match_skin(const char* why)
 // (the story head over the story body, or the look's own head and body with no body chosen): no match, the zones cleared.
 // Otherwise as match_skin, from the worn pieces (the story head: its own torso stands for it). skin_match=0: the zones stay
 // as the row left them. Saved with the character (cc_touch -> skinzone), logged every time with why.
-std::string wornNote;  // the Copy page's Skin line: what the last worn match did
 void match_worn(uint32_t who, const story_body::Seen& s, const char* why)
 {
     const int mode = std::clamp(g_cfg.skin_match, 0, 2);
@@ -1249,6 +1257,7 @@ void match_worn(uint32_t who, const story_body::Seen& s, const char* why)
         const Rgb h = story_head ? measured(nu, 1) : head_tone(s.h, by_owner);
         const Rgb u = measured(s.u, 1), l = s.l.h ? measured(s.l, 0) : Rgb{};
         amounts(mode, h, u, l, z);
+        const auto source = estimate_note(story_head || by_owner, h, u, l);
         logf("skin match: %s - mode %d (%s), gain %d %%; head %08x %s%d/%d/%d (L %d), upper %08x %d/%d/%d (L %d), lower %08x "
              "%d/%d/%d (L %d)%s -> head %+d, upper body %+d, lower body %+d (was %+d %+d %+d)", why, mode,
              mode == 1 ? "the body to the head" : "the head to the body", g_cfg.skin_match_gain, s.h.h, story_head ? "(its own torso) " : by_owner ? "(its owner's torso) " : "",
@@ -1257,6 +1266,7 @@ void match_worn(uint32_t who, const story_body::Seen& s, const char* why)
         wornNote = !h.known || (!u.known && !l.known) ? "Skin: the head or body worn now is not measured - no match for it."
                    : !z[0] && !z[1] && !z[2]           ? "Skin: the head and body worn now are close in tone - no shift needed."
                                                        : "Skin: matched to the head and body worn now.";
+        wornNote = source + wornNote;
     }
     const bool changed = z[0] != g_cc_zone[0] || z[1] != g_cc_zone[1] || z[2] != g_cc_zone[2];
     std::copy(std::begin(z), std::end(z), g_cc_zone);

@@ -278,6 +278,13 @@ int main(){
         // the compiled table first (BN_SKIN: Lucia's torso 156/121/99), the local one for what it lacks
         const bp::Rgb torso=bp::measured({0x492eee75u,base},1);
         CHECK(torso.known && torso.r==156 && torso.g==121 && torso.b==99);
+        // A different state of Lucia's torso is measured locally. A fallback
+        // for the stock state must not mask that exact match.
+        UN_SKIN.push_back({0x492eee75u,0x10203040u,1,101,82,65});
+        std::sort(UN_SKIN.begin(),UN_SKIN.end(),[](auto a,auto b){return a.item<b.item;});
+        const auto local=bp::measured({0x492eee75u,0x10203040u},1);
+        CHECK(local.known && local.r==101 && local.g==82);
+        CHECK(bp::measured({0x492eee75u,base},1).r==156);
         CHECK(bp::measured({0x0badf00du,base},1).known==false);
         UN_SKIN.push_back({0x0badf00du,base,1,11,22,33});
         std::sort(UN_SKIN.begin(),UN_SKIN.end(),[](auto a,auto b){return a.item<b.item;});
@@ -328,6 +335,7 @@ int main(){
             g_cfg.skin_match=1;g_cfg.skin_owner=true;
             CHECK(bp::match_skin("own body back")=="Skin: the body's tone is moved to meet the head's.");
             CHECK(!g_cc_zone[0] && g_cc_zone[1]==want[1] && g_cc_zone[2]==want[2]);
+            CHECK(bp::wornNote.find("Estimate") == 0);
             // the same from what is worn, at an outfit event: it stays, and comes by itself after a load
             const Seen now{{},look[0],own_u,own_l};
             bp::match_worn(who,now,"test");

@@ -323,7 +323,7 @@ class InstallerLeftOut
             Same(Snapshot(root), now, "nothing may change");
         });
         Case("an update of the editor leaves every file of VISE alone, whatever its version is", () => {
-            foreach (var version in new[] { "0.3.1", "0.5.2", "0.8.0", "0.9.10" })
+            foreach (var version in new[] { "0.3.1", "0.5.2", "0.8.0", "0.9.10", "1.0.0" })
             {
                 string root = Game("leaves" + version, null, version);
                 var before = Snapshot(root);
@@ -341,6 +341,7 @@ class InstallerLeftOut
         note("0.5.2", Json("0.5.2"), new[] { "VISE 0.5.2 is an older version", newest }, new[] { "Custom characters" });
         note("0.8.0", Json("0.8.0"), new[] { "new enough" }, new[] { "letilav0" });
         note("a newer one", Json("0.9.10"), new[] { "new enough" }, new[] { "letilav0" });
+        note("1.0.0", Json("1.0.0"), new[] { "new enough" }, new[] { "letilav0" });
         note("of another game build", Json("0.5.2", "1.0.0.0"), new[] { "another game build", newest }, new string[0]);
         note("without a version", Json("next"), new[] { "unknown", newest }, new string[0]);
     }

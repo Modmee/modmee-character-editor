@@ -1,4 +1,4 @@
-# Rebuilding Modmee 0.43.1
+# Rebuilding Modmee 0.43.3-rc.1
 
 **Build in an empty folder.** An old `build/` keeps the programs of the version it was made for, for example the converter of 0.42.0, which still had network code (#131). Since 0.42.5 CMake stops when the build folder belongs to another version.
 
@@ -143,7 +143,13 @@ For live verification, use a separate save on 1.0.2.1. Record the character, loo
 
 ## Build and verify
 
-Use the build instructions in README with the VISE 0.8.0 SDK for the editor. Use the 0.5.2 SDK for `CHARACTER_SDK` to retain ABI 1.6 compatibility. Set `VISE_TEST_SDK` to the 0.8.0 headers and `MODMEE_PANEL_TEST=ON`. Build `vise_test`, `file_contracts` and `panel_test` in Release. Run them in a new disposable directory. Pass `--soak` to the panel test. The optional argument to `vise_test` is a verified slot 2 data folder. It uses only the newly built plugin binaries.
+Download [VISE-Developer-SDK-1.0.0-windows-x64.zip](https://github.com/letilav0/VISE/releases/tag/v1.0.0) and verify SHA-256 `edaaa14dbfb463143f0498e4248e8f4b04642eaaab6b2ad4138a3c13d5cd40d3`. The archive still has an inner folder named `VISE-Offline-Luau-0.1.0-windows-x64`. Use the README command with its `include` directory, adding `-DMODMEE_PANEL_TEST=ON`. Leave `CHARACTER_SDK` and `VISE_TEST_SDK` unset. By default CMake checks the exact five archive headers and uses one SDK across all three modules and the test. Use `-DMODMEE_VERIFY_VISE=OFF` only for deliberate comparisons with other headers. ABI 1.10 is the build interface. The loader still requests 1.1 and the character module requests 1.6 with both hook functions. Keep the SDK out of the game. Never copy the SDK's Luau plugin or load a second copy from a package.
+
+The loader records its build ABI separately from the host and minimum ABI. The local diagnostic report includes the core SDK and host ABI and native status counts since that editor core loaded. Missing optional natives can be normal. A first internal error identifies a native by hash only. These counters cannot identify an assertion that terminates the process before a call returns. No arguments, results or host log text are captured.
+
+The official offline host has no game natives. In a disposable folder with `vise_note=0` in `modmee.ini`, expect it to refuse the loader with `not_supported` and no tick. For positive registration use the simulated hosts below.
+
+Build `vise_test`, `file_contracts` and `panel_test` in Release. Run them in a new disposable directory. Pass `--soak` to the panel test. The optional argument to `vise_test` is a verified slot 2 data folder. It uses only the newly built plugin binaries.
 
 Run `python -B tools/check_editor.py --all -j 5` for offline replays.
 

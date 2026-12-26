@@ -577,6 +577,10 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
         const size_t sp = l.find(' ');
         const std::string k = l.substr(0, sp), val = sp == std::string::npos ? std::string() : trim(l.substr(sp + 1));
         const std::string bare = !k.empty() && k[0] == 'x' && saved ? k.substr(1) : k;
+        if (bare == "inkonly" && val == "38") {
+            f.body.push_back(k + " 38");
+            continue;
+        }
         if (bare == "wear" || bare == "wearoff" || bare == "wearwas" || bare == "wearbase") {
             if (!saved && k[0] == 'x') {
                 ++f.dropped;

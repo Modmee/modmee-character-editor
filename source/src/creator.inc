@@ -15272,7 +15272,7 @@ void cc_press(const CcRow& r, int chip)
         // It may already be missing from the copy when the user presses Undo.
         if (r.act == A_WD_PIECE && pre.wkinds.count(38))
             for (const auto& x : removed)
-                if (!wd_item_in(pre.tattoo_off, x.h) && !wd_item_in(pre.wkinds.at(38), x.h))
+                if (x.h && !wd_item_in(pre.tattoo_off, x.h) && !wd_item_in(pre.wkinds.at(38), x.h))
                     pre.wkinds.at(38).push_back(x);
         // Follow the equipped card if the haircut changed the fit hint row.
         if (r.act == A_WD_PIECE && wd_arg_ok(r.arg) && wd_arg_kind(r.arg) == 31)

@@ -72,7 +72,7 @@ struct Baseline {
         for (auto i:incoming) {
             const int k=wd_kind_of(i.h);
             if (k>=makeup && k<=ink && known(i,k) && novel(i,k) &&
-                (k!=ink || !wd_item_in(saved.tattoo_off,i.h))) put(selected,i,k);
+                (k!=ink || (!saved.ink_only() && !wd_item_in(saved.tattoo_off,i.h)))) put(selected,i,k);
         }
         return selected;
     }
@@ -103,7 +103,8 @@ struct Profile {
 
         return std::none_of(shown.begin(),shown.end(),[&](Item i) {
             const int k=wd_kind_of(i.h);
-            return wd_item_in(picks.tattoo_off,i.h) || (cosmetic(k) && clear(k) && allowed(i,k,body));
+            return (k==ink && picks.ink_only() && !wd_item_in(picks.kinds.at(ink),i.h)) ||
+                   wd_item_in(picks.tattoo_off,i.h) || (cosmetic(k) && clear(k) && allowed(i,k,body));
         });
     }
     void read(FILE* file) {
@@ -140,8 +141,10 @@ struct Profile {
                 std::erase_if(selected,[&](Item i){return allowed(i,k,body);});
                 continue;
             }
-            if (k==ink) std::erase_if(selected,[&](Item i){return wd_item_in(picks.tattoo_off,i.h);});
-            for (auto i:native)
+            if (k==ink) std::erase_if(selected,[&](Item i){
+                return wd_item_in(picks.tattoo_off,i.h) || (picks.ink_only() && wd_kind_of(i.h)==ink);
+            });
+            if (k!=ink || !picks.ink_only()) for (auto i:native)
                 if (known(i,k) && allowed(i,k,body) && (k!=ink || !wd_item_in(picks.tattoo_off,i.h)))
                     put(selected,i,k);
             if (picks.has(k)) for (auto i:picks.kinds.at(k))

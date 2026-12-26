@@ -526,6 +526,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     if (!modmee::compat::models(host))
         logf("Editor available. Imported characters require a VISE host with ABI 1.6 and hooks.");
     logf("%s; this .asi: %ls", vise_text(host).c_str(), path);
+    logf("Loader SDK ABI %d.%d, script_tick and natives available", VISE_ABI_MAJOR, VISE_ABI_MINOR);
     retire_old();
     if (const auto st = api.register_tick(on_tick, nullptr, &g_tick); st != VISE_OK) {
         logf("register_tick failed: %d", int(st));

@@ -1535,6 +1535,7 @@ void wd_press(int act, int arg, int chip)
         const bool replaced = wd_replace_conflicts(w, k, p);
         if (k == 19 && wd_arg_extra(arg))
             logf("mask pick: %s on %s, slot %08x, state %08x", plabel.c_str(), who.c_str(), wd_slot(p.h), p.v);
+        const bool closedInk = k == 38 && w.ink_only();
         if (!w.has(k)) {
             wd_note_was(w, k);
             auto worn = wd_stack(k) ? wd_worn_in(g_wd_seen, k) : std::vector<Item>{};
@@ -1565,6 +1566,7 @@ void wd_press(int act, int arg, int chip)
                 g_cc_note = "64 tattoo layers selected. Remove a design before adding another.";
                 return;
             }
+            if (closedInk && v.empty()) w.tattoo_off = {Item{}};
             std::erase_if(w.tattoo_off, [&](Item x) { return x.h == p.h; });
         }
         const auto it = std::find_if(v.begin(), v.end(), [&](const Item& x) { return x.h == p.h; });
@@ -1580,8 +1582,9 @@ void wd_press(int act, int arg, int chip)
         }
         if (wd_stack(k)) {
             if (it != v.end()) {
-                if (k == 38) w.tattoo_off.push_back(*it);
+                if (k == 38 && !closedInk) w.tattoo_off.push_back(*it);
                 v.erase(it);
+                if (closedInk && v.empty()) w.tattoo_off.clear();
                 // shop-ui: back to just what was worn before the first pick (a tattoo put on and taken off again): the kind
                 // is their own again, not "None" (12-10: the list said None was on though nobody chose it)
                 if (const auto wa = w.was.find(k); wa != w.was.end() && wa->second.size() == v.size() &&
@@ -4700,7 +4703,7 @@ void wd_keep_tick()
                     // (and with a look of the other sex on, the game's shops sell for the character's own body: nothing is taken in)
         const wd::Piece* p = wd_find(i.h);
         if (i.h == hairwear::choppy && hairwear::available(g_who_played, g_wear)) continue;
-        if (p && p->cat == 38 && wd_item_in(g_wear.tattoo_off, i.h)) continue;
+        if (p && p->cat == 38 && (g_wear.ink_only() || wd_item_in(g_wear.tattoo_off, i.h))) continue;
         if (!p || !g_wear.has(p->cat) || wd_item_in(g_wear.kinds.at(p->cat), i.h) || (g_wear.was.count(p->cat) && wd_item_in(g_wear.was.at(p->cat), i.h)))
             continue;
         if (initial && pick.includes(p->cat)) continue;

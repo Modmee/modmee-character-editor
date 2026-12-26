@@ -925,6 +925,8 @@ EAST ASIAN	동아시아계
 EDITABLE	편집 가능
 EDITING	편집 중
 ENGLISH	영어
+Estimate from another variant.	다른 변형의 측정값으로 추정했습니다.
+Estimate from the original torso.	원래 상체의 측정값으로 추정했습니다.
 EVERYONE	전체
 EVERYTHING	전체
 EYEBROWS	눈썹
@@ -1621,11 +1623,13 @@ MAKEUP AND NAILS	메이크업과 네일
 MAKEUP AND NAILS - JASON	메이크업과 네일 · 제이슨
 MAKEUP AND NAILS - LUCIA	메이크업과 네일 · 루시아
 MASKS	마스크
+Match strength is zero. Choose As measured to resume.	맞춤 강도가 0입니다. 측정값대로를 선택해 다시 적용하세요.
 MEN	남성
 MENU	메뉴
 MESHES	메시
 MIDDLE EASTERN	중동계
 MIDDLE-AGED	중년
+Missing skin measurement. Re-select the match direction once the look loads.	피부색 측정값이 없습니다. 외형을 불러온 뒤 맞춤 방향을 다시 선택하세요.
 MODEL DATA CONDITIONS OF USE	모델 데이터 이용 조건
 MODELS	모델
 MODMEE   /   CHARACTER	모드미   /   캐릭터
@@ -1711,6 +1715,7 @@ NECK	목
 NECKLACES	목걸이
 NEWEST	최신순
 NO COMPATIBLE ITEMS	호환되는 항목 없음
+No shift. Try More for a small gap.	변경 없음. 약간의 차이가 있다면 강도를 높여 보세요.
 NOD	끄덕이기
 NOSE	코
 NOT AVAILABLE	사용 불가
@@ -2512,6 +2517,7 @@ SHOES	신발
 SHORTS	반바지
 SHOW	표시
 SKETCHFAB DOWNLOADS	Sketchfab 다운로드
+Skin match is off. Head and body keep their own tones.	피부색 맞춤이 꺼져 있어 머리와 몸이 각자의 피부색을 유지합니다.
 SKIN SURFACE	피부 표면
 SKIN TONE	피부색
 SKIN WARMTH	피부 색조
@@ -3138,6 +3144,7 @@ Vests: Lucia's own	루시아 기본 조끼
 Vests: the game's own colour	조끼 기본 색상
 View	보기
 Vulva	외음부
+Waiting for the worn pieces.	착용한 부위가 불러와지기를 기다리는 중입니다.
 WALK	걷기
 WALKING STYLE	걸음걸이
 WARDROBE	옷장

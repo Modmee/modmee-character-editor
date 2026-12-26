@@ -274,6 +274,7 @@ struct {
         return a == vw::Env::Ok ? 0 : a == vw::Env::NoSuch ? 6 : 1;
     }
 } g_host;
+struct { int observe(uint64_t, int status) const { return status; } } g_native_health;
 
 namespace ai {
 struct Added {

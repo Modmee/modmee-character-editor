@@ -1023,10 +1023,10 @@ void cpy_gain_press(int chip)
     ini_set("skin_match_gain", std::to_string(CPY_GAINS[pick]));
     const size_t before = cpy_steps();
     cc_mark(0x5B0F);
-    body_preset::match_skin("the Match strength row");
+    const auto result = body_preset::match_skin("the Match strength row");
     body_preset::rematch();
     cpy_name_step(g_cc_undo, before, "skin match strength");
-    g_cc_note = "Skin match strength " + std::to_string(CPY_GAINS[pick]) + " %: the tones are matched again. Undo (Ctrl+Z) goes back.";
+    g_cc_note = "Skin match strength " + std::to_string(CPY_GAINS[pick]) + " %. " + (result.empty() ? "Waiting for the worn pieces." : result);
     logf("copy modes: skin match strength %d %%", CPY_GAINS[pick]);
 }
 // ---- bodysteal skin match row:
@@ -1040,20 +1040,19 @@ bool cpy_skin_row_shown(int mode)
 int cpy_skin_chip() { return g_cfg.skin_match == 1 ? 0 : g_cfg.skin_match == 2 ? 1 : 2; }
 std::string cpy_skin_line()
 {
-    auto say = [](int v) { return std::to_string(std::abs(v)) + (v > 0 ? " darker" : " lighter"); };
-    // bodyback (C): which way to go by hand if a line stays at the neck. Verified in skin.inc (sk_zone_tone, zone mask 0x17):
-    // the Body page's Skin tone moves the head AND the body (zones 0, 1, 2, 4) alike - it cannot close a neck line; the
-    // match's strength is modmee.ini skin_match_gain (percent, 100 default)
-    const std::string hand = " Still a line at the neck? Match strength: More if it is still the same way round, Less if it turned"
-                             " the other way (" + std::to_string(g_cfg.skin_match_gain) + " % now). The Body page's Skin tone moves head"
-                             " and body together and cannot close it.";
-    if (g_cc_zone[0])
-        return "Skin: the head " + say(g_cc_zone[0]) + " to meet the body's tone (the head and body worn now)." + hand;
+    const auto& note = body_preset::wornNote;
+    const auto prefix = note.find("Estimate ") == 0 ? note.substr(0, note.find(". ") + 2) : std::string{};
+    auto say = [](int v) { return !v ? std::string("unchanged") : std::to_string(std::abs(v)) + (v > 0 ? " darker" : " lighter"); };
+    if (!g_cfg.skin_match) return "Skin match is off. Head and body keep their own tones.";
+    if (!g_cfg.skin_match_gain) return "Match strength is zero. Choose As measured to resume.";
+    const std::string hand = ". Match strength " + std::to_string(g_cfg.skin_match_gain) +
+        "%. Try More for a line, Less if it reverses. Skin tone moves both and cannot close it.";
+    if (g_cc_zone[0]) return prefix + "Head " + say(g_cc_zone[0]) + hand;
     if (g_cc_zone[1] || g_cc_zone[2])
-        return "Skin: the upper body " + say(g_cc_zone[1]) + ", the legs " + say(g_cc_zone[2]) + " to meet the head's tone (the head and body worn now)." + hand;
-    if (!body_preset::wornNote.empty() && g_cfg.skin_match)
-        return body_preset::wornNote;
-    return g_cfg.skin_match ? "Skin: the copied part keeps its own tone where it is close or not measured." : "Skin match is off: the head and body keep their own tones.";
+        return prefix + "Upper body " + say(g_cc_zone[1]) + ", legs " + say(g_cc_zone[2]) + hand;
+    if (note.find("not measured") != std::string::npos)
+        return "Missing skin measurement. Re-select the match direction once the look loads.";
+    return (note.empty() ? "No shift." : note) + " Try More for a small gap.";
 }
 void cpy_skin_press(int chip)
 {

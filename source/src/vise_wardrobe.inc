@@ -326,7 +326,7 @@ struct GameEnv final : Env {
         vise::NativeCall nc{};
         for (uint32_t i = 0; i < n; ++i)
             nc.push_u64(args[i]);
-        const int st = static_cast<int>(g_host.invoke_native(hash, nc));
+        const int st = static_cast<int>(g_native_health.observe(hash, g_host.invoke_native(hash, nc)));
         const uint64_t r = nc.return_u64();
         value = hash == ITEM_INFO_FIND ? static_cast<int64_t>(r) : static_cast<int32_t>(static_cast<uint32_t>(r));
         return st == 0 ? Ok : st == 3 || st == 6 || st == 7 ? NoSuch : Refused;  // not supported, not found, unavailable

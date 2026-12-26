@@ -37,6 +37,7 @@ void cc_local_report()
        <<", model "<<g_wear_ok<<", spawn "<<g_spawn_ok<<", wardrobe ready "<<ready
        <<", profile unreadable "<<cc_file_blocked<<"\n"
        <<(tk_game_summary.empty() ? "No gameplay timing sample yet." : tk_game_summary)<<"\n";
+    g_native_health.report(out, g_host.get());
     g_layer_trace.report(out);
     const auto text=out.str();
     const bool ok=publish_file(g_dir / L"modmee_diagnostics.txt",true,[&](FILE* fp) {
