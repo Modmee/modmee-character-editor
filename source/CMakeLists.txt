@@ -59,11 +59,13 @@ if(MODMEE_SLIDER_DIAGNOSTICS)
   target_compile_definitions(modmee_core PRIVATE MODMEE_SLIDER_DIAGNOSTICS)
 endif()
 
-# A/B test for AV heuristics: keep /O2 & /DNDEBUG from Release, but dial back inlining & folding
+# Match RelWithDebInfo codegen & debug-directory signals in Release to avoid AV heuristics while keeping /O2 & /DNDEBUG
 target_compile_options(modmee_core PRIVATE
+  $<$<CONFIG:Release>:/Zi>
   $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>
 )
 target_link_options(modmee_core PRIVATE
+  $<$<CONFIG:Release>:/debug;/INCREMENTAL>
   $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>
 )
 
@@ -101,16 +103,14 @@ set_source_files_properties(src/models/online_main.cpp PROPERTIES COMPILE_DEFINI
 # Split modmee_garment and modmee_online so that the linker can optimize each one independently. The two programs are installed beside the core as plugins/modmee_core/modmee_garment.exe and plugins/modmee_core/modmee_online.exe.
 foreach(t modmee_garment modmee_online)
   target_include_directories(${t} PRIVATE src)
-  target_compile_options(${t} PRIVATE /W3 /EHsc /utf-8 /bigobj)
+  target_compile_options(${t} PRIVATE /W3 /EHsc /utf-8 /bigobj $<$<CONFIG:Release>:/Zi>)
   target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+  set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+  target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/debug;/INCREMENTAL> $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   if(t STREQUAL "modmee_garment")
-    set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
     target_compile_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>)
-    target_link_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   else()
-    set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
     target_compile_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Ob0>)
-    target_link_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   endif()
 endforeach()
 modmee_identity(modmee_garment modmee_garment.exe "Modmee: clothes and character converter")
