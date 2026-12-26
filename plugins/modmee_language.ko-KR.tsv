@@ -741,6 +741,7 @@ Choose a ready face, fit or body slider.	미리 준비된 얼굴, 핏 또는 체
 Choose a route to accept these terms. Keep credit with the adaptation. Standalone GLB only.	가져오기 방식을 선택하면 이 조건에 동의하게 됩니다. 수정본에도 제작자 표기를 유지하십시오. 독립형 GLB만 지원합니다.
 Choose a saved character. Open world characters in Any person.	저장한 캐릭터를 선택하십시오. 게임 속 인물은 '모든 인물'에서 열 수 있습니다.
 Choose a search or enter a keyword.	검색 항목을 선택하거나 키워드를 입력하십시오.
+Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	구도를 선택하면 편집기가 숨겨집니다. 방향키나 오른쪽 스틱으로 회전 및 확대·축소하고 Esc 또는 B로 돌아오세요.
 Choose a slot to free	비울 슬롯 선택
 Choose all but bodies	체형을 제외하고 모두 선택
 Choose an available character.	사용할 수 있는 캐릭터를 선택하십시오.
@@ -756,6 +757,7 @@ Choose who to edit	편집할 인물 선택
 Choppy Mullet fitted for this session.	이번 세션에 초피 멀릿을 적용했습니다.
 Chosen for bed. It goes on the next time you go to sleep, without shoes, hats and bags.	잘 때 입을 복장으로 선택했습니다. 다음에 잠자리에 들 때 신발, 모자, 가방을 빼고 입습니다.
 Classic	클래식
+Clean view	메뉴 숨기기
 Clear hair pick	헤어 선택 해제
 Cleavage	가슴골
 Cleavage: less	가슴골 줄이기
@@ -1067,6 +1069,7 @@ Front	정면
 Front of the thigh	허벅지 앞쪽
 Full VRM avatar. Choose a character slot or select only separate clothing meshes you may modify.	전체 VRM 아바타입니다. 캐릭터 슬롯을 선택하거나 수정 권한이 있는 개별 의상 메시만 선택하십시오.
 Full VRM, GLB or glTF	전체 VRM, GLB 또는 glTF
+Full body	전신 사진
 Full length	전체 길이
 Full look	전체 외모
 Full look applied. Undo restores your previous look and edits.	외모 전체를 적용했습니다. 실행 취소로 이전 외모와 수정 사항을 복원할 수 있습니다.
@@ -1175,6 +1178,7 @@ Hairstyle: Jason's own	제이슨 기본 헤어스타일
 Hairstyle: Lucia's original	루시아 기본 헤어스타일
 Hairstyle: Lucia's own	루시아 기본 헤어스타일
 Hairstyle: the game's own colour	헤어스타일 기본 색상
+Half body	반신 사진
 Hand	손
 Hand, left	왼손
 Hand, right	오른손
@@ -1204,6 +1208,7 @@ Headphones: Jason's own	제이슨 기본 헤드폰
 Headphones: Lucia's original	루시아 기본 헤드폰
 Headphones: Lucia's own	루시아 기본 헤드폰
 Headphones: the game's own colour	헤드폰 기본 색상
+Headshot	얼굴 사진
 Heel	뒤꿈치
 Height and build	키와 체격
 Held until you close F5 or switch characters	F5 메뉴를 닫거나 캐릭터를 바꿀 때까지 유지됩니다
@@ -1414,6 +1419,7 @@ Keep it	유지
 Keep my head and outfit	내 머리와 복장 유지
 Keep people tags sorted and unique	인물 태그를 정렬하고 중복 제거
 Keep shop haircuts and tattoos	미용실 머리와 문신 유지
+Keep this framing	현재 구도 유지
 Keeps your head, hair, makeup, edits and outfit.	머리, 헤어스타일, 메이크업, 수정 사항과 복장을 유지합니다.
 Kept	유지됨
 Kind	종류
@@ -2103,6 +2109,7 @@ Platinum Undercut Mullet can float on this head. Fit uses Choppy Mullet for this
 Play as needs VISE ABI 1.6 with hooks, script tick and game natives. Check the host before importing.	해당 인물로 플레이하려면 후크, 스크립트 틱, 게임 네이티브 함수를 지원하는 VISE ABI 1.6이 필요합니다. 가져오기 전에 호스트를 확인하십시오.
 Play imported character	가져온 캐릭터로 플레이
 Player or clothes changed. Check the slot again.	플레이어나 의상이 변경되었습니다. 슬롯을 다시 확인하십시오.
+Portraits and poses	인물 사진 및 포즈
 Pose	포즈
 Pose held. You can still move the camera and adjust sliders.	포즈를 고정했습니다. 카메라 이동과 슬라이더 조절은 가능합니다.
 Poses and angles	포즈와 각도

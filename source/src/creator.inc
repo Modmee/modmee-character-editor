@@ -1181,6 +1181,7 @@ struct CcUi {
     CgPub grab;
     std::atomic<float> aspect{16.f / 9.f};
     std::atomic<float> panel_ratio{0};
+    std::atomic<bool> portrait{false};
 } g_ccui;
 BOOL CALLBACK cc_enum(HWND h, LPARAM lp)
 {
@@ -2306,14 +2307,15 @@ DWORD WINAPI cc_ui_thread(void*)
                 logf("creator: the F5 window is back, its input is read again");
         }
         const bool want = v.open && game && !guard.hidden && (fg == game || fg == wnd);
-        if (!want && g_ty_hook) {
+        const bool clean = v.open && !v.import_id && g_ccui.portrait.load();
+        if ((!want || clean) && g_ty_hook) {
             UnhookWindowsHookEx(g_ty_hook);
             g_ty_hook = nullptr;
             g_ty_active = false;
         }
-        if (!want) {
+        if (!want || clean) {
             g_ccw.interactive=false;
-            g_ccui.panel_ratio.store(0);
+            if (!clean) g_ccui.panel_ratio.store(0);
             cg_hide();
             if (shown) {
                 if (GetCapture()==wnd) ReleaseCapture();
@@ -2324,6 +2326,7 @@ DWORD WINAPI cc_ui_thread(void*)
                 if (fg == wnd && game)
                     SetForegroundWindow(game);  // the game hears keys and mouse again
             }
+            if (clean) continue;  // deliberate, not a panel visibility failure
             if (panel_says::step(seen, v.open, panel_says::covered(guard.hidden, game, fg), fg))
                 game = nullptr;  // the window found first need not be the game's any more: looked for again
             continue;
@@ -5090,7 +5093,7 @@ struct CvShared {
     std::atomic<float> tx{0}, ty{0}, tz{0};  // what the camera circles, in the world
     std::atomic<float> head{0}, pitch{0};    // radians: where the camera sits around it, how high
     std::atomic<float> dist{2.f}, fov{32.f}, side{0}, farc{0}, nearc{0.05f};
-    std::atomic<uint32_t> frames{0};
+    std::atomic<uint32_t> frames{0}, cut{0};  // no interpolation between subjects or into/out of a portrait
     std::atomic<float> ease{0.30f};
     std::atomic<int> dof{1};
     std::atomic<float> fnum{3.5f};
@@ -5195,6 +5198,8 @@ void cv_frame_cb(uintptr_t F)
     }
     float* m = reinterpret_cast<float*>(F);
     memcpy(g_cv.seen, m, sizeof g_cv.seen);
+    static uint32_t last_cut = 0;
+    const uint32_t cut = g_cv.cut.load();
     const float wh = g_cv.head.load(), wp = g_cv.pitch.load(), wd = g_cv.dist.load(), fov = g_cv.fov.load();
     const float wt[3] = {g_cv.tx.load(), g_cv.ty.load(), g_cv.tz.load()};
     if (!std::isfinite(wh + wp + wd + fov + wt[0] + wt[1] + wt[2]) || !(wd > 0.1f) || !(fov >= 5.f && fov <= 90.f))
@@ -5205,7 +5210,8 @@ void cv_frame_cb(uintptr_t F)
     static uint32_t last_frame = 0xffffffffu;
     static ULONGLONG last_ms = 0;
     const ULONGLONG ms = GetTickCount64();
-    const bool snap = last_frame == 0xffffffffu || ms - last_ms > 400 || !((wt[0] - ct[0]) * (wt[0] - ct[0]) + (wt[1] - ct[1]) * (wt[1] - ct[1]) + (wt[2] - ct[2]) * (wt[2] - ct[2]) < 1.f);
+    const bool snap = cut != last_cut || last_frame == 0xffffffffu || ms - last_ms > 400 || !((wt[0] - ct[0]) * (wt[0] - ct[0]) + (wt[1] - ct[1]) * (wt[1] - ct[1]) + (wt[2] - ct[2]) * (wt[2] - ct[2]) < 1.f);
+    last_cut = cut;
     last_ms = ms, last_frame = 0;
     const double since = cv_since_last();
     const float part = std::clamp(g_cv.ease.load(), 0.02f, 1.f);
@@ -5504,6 +5510,7 @@ struct CcCam {
     float dist = 2.6f, lift = 0;  // metres from the point looked at; that point moved up or down
     int view = -1;                // the lit button (3 legs, 4 feet: shop framings with no button)
     int low = 0;                  // 1 legs, 2 feet: the point looked at is down the legs (zoom and turn keep it)
+    bool framed = false;          // a manual zoom has view == -1 too
     bool held = false;            // our picture is on
     float face = 0;               // where the character faced when the screen opened (radians, world)
     std::string why;              // why the editor view is not on
@@ -5519,6 +5526,7 @@ bool g_ccam_behind = false;  // cc_auto_frame turned the view round for the Back
 void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the front; 3 legs, 4 feet (the shop's lower framings)
 {
     g_ccam_behind = false;
+    g_ccam.framed = true;
     g_ccam.view = std::clamp(v, 0, 4);
     g_ccam.low = g_ccam.view == 3 ? 1 : g_ccam.view == 4 ? 2 : 0;
     g_ccam.head = 180;
@@ -5539,6 +5547,7 @@ void cc_cam_zoom(float steps)
 {
     cc_view_touched();  // VIEWCOVER-2 (the wheel, the pad's stick)
     g_ccam.dist = std::clamp(g_ccam.dist * std::pow(0.88f, steps), 0.3f, 6.f);
+    g_ccam.framed = true;
     g_ccam.view = -1;
 }
 int g_ccam_show = 0;
@@ -10164,10 +10173,17 @@ struct CvFrames {  // the pictures while the view is on (its hook counts them): 
 struct CvWhy {
     uint32_t skel = 0, pelvis = 0, lamp_calls = 0, lamp_shut = 0, lamp_same = 0, lamp_lit = 0;
 } g_cvw;
+#include "portrait.inc"
 void cc_cam_lamp()
 {
     if (!g_cc.open)
         return;
+    // Other scripts can keep receiving ticks while the preview owner sleeps.
+    // Drop the picture without calling any native on that script's actor.
+    if (g_subj.on && !g_subj.tick && (g_load_now || g_load_screen || g_now-g_subj.seen > .5)) {
+        portrait::lost();
+        return;
+    }
     if (g_cc_quiet)
         cc_quiet_world();
     ++g_cvw.lamp_calls;
@@ -10317,14 +10333,18 @@ const char* cc_cam_whom(uintptr_t p, bool custom)  // for the log: a report "the
 uint32_t cc_rows_builds();  // rows_rest.inc: how often the rows of the menu were built so far
 void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera circles follows the character
 {
-    const uintptr_t pp = custom ? custom : cc_doll_ptr() ? cc_doll_ptr() : g_ccam_show == 1 ? cc_show_ptr() : player_ptr();
+    const uintptr_t pp = custom ? custom : cc_doll_ptr() ? cc_doll_ptr() : real_player_ptr();
     StSkel s;
-    if (!pp || !site_ok(S_BONE_ID_TO_IDX) || !site_ok(S_SKEL_WORLD_POS) || !st_open(pp, s)) {
-        g_cv.on = 0;
+    portrait::Focus id;
+    if (!portrait::identify(pp,custom != 0,id) || !site_ok(S_BONE_ID_TO_IDX) || !site_ok(S_SKEL_WORLD_POS) || !st_open(pp, s)) {
+        portrait::lost();
         ++g_cvw.skel;
         return;
     }
-    if (!g_ccam.held) {
+    id.skeleton = s.obj;
+    const bool changed = !g_ccam.held || id != portrait::focus;
+    if (changed) {
+        portrait::lost();
         g_ccam.why = cv_hooks_install();
         if (!g_ccam.why.empty()) {
             static bool said = false;
@@ -10334,10 +10354,14 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
             return;
         }
         float em[8] = {};
-        safe_read(s.emtx, em, sizeof em);
+        if (!safe_read(s.emtx,em,sizeof em) || !std::isfinite(em[0]+em[1]) || std::hypot(em[0],em[1]) < .001f)
+            return;
+        portrait::focus = id;
+        ++portrait::generation;
+        ++g_cv.cut;
         g_ccam.face = std::atan2(em[1], em[0]) + 1.5707963f;
         g_model_angle=g_view_angle=0;
-        if (g_ccam.view < 0)
+        if (!g_ccam.framed && g_ccam.view < 0)
             cc_cam_view(2);
         g_ccam.held = true;
         logf("editor view: on (the character faces %.0f degrees) - it shows %s", g_ccam.face * 57.29578f, cc_cam_whom(pp, custom != 0));
@@ -10353,9 +10377,23 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
     float pel[3], hd[3];
     if (!bone("skel_pelvis", pel)) {
         ++g_cvw.pelvis;
+        portrait::lost();
         return;
     }
-    if (!bone("skel_head", hd))
+    const bool head = bone("skel_head", hd);
+    if (portrait::active()) {
+        portrait::Frame shot;
+        if (head && portrait::ready() && portrait::compose(shot,pel,hd,bone)) {
+            cc_any_input();  // keep the thumbnail camera off the subject
+            shot.show();
+            if (!g_ccui.portrait.exchange(true)) ++g_cv.cut;
+            cc_cam_lamp();
+            return;
+        }
+        portrait::leave(true);
+        g_cc_note = "Wait for the preview.";
+    }
+    if (!head)
         hd[0] = pel[0], hd[1] = pel[1], hd[2] = pel[2] + 0.62f;
     // near: the head; far: the middle of the body. In between the point slides from one to the other.
     const float k = std::clamp((g_ccam.dist - 0.9f) / 3.2f, 0.f, 1.f);
@@ -10364,6 +10402,7 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
     // circles and the body's height settle slowly; only a jump (another character, another size) is followed at once.
     static float st_t[3] = {}, st_tall = 1.f;
     static uintptr_t st_pp = 0;
+    if (changed) st_pp = 0;
     {
         float raw[3] = {top[0] + (mid[0] - top[0]) * k, top[1] + (mid[1] - top[1]) * k, top[2] + (mid[2] - top[2]) * k};
         if (g_ccam.low) {  // legs / feet: aimed from the feet themselves (any size, any pose); no feet: by the hips-to-head span
@@ -10473,8 +10512,8 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
 }
 void cc_cam_close()
 {
-    g_cv.on = 0;
-    g_cvl.key.store(0.f);
+    portrait::lost();
+    portrait::drain = false;
     g_cvw = CvWhy{};
     g_cvt = CvTicks{};  // the next opening counts afresh
     g_cvf = CvFrames{};
@@ -12561,6 +12600,18 @@ void cc_defaults_row(CcView& v)
     if (!cd_what().empty())
         cc_row(v, 0, "Return to Defaults", A_DEFAULTS, cd_arg(), cd_value());
 }
+namespace portrait {
+void rows(CcView& v)
+{
+    cc_row(v,2,"Clean view");
+    cc_row(v,4,"Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.");
+    const char* labels[] = {"Headshot", "Half body", "Full body", "Keep this framing"};
+    for (int i = Head; i <= Current; ++i) {
+        cc_row(v,0,labels[i],action,i,"Esc / B");
+        v.rows.back().transaction = generation;
+    }
+}
+}  // namespace portrait
 // The one place every bone of a body goes through is not Modmee's: up to 0.42.2 only modmee.log said so, and the sliders of
 // these pages moved without doing anything (#127, #120).
 void cc_pose_row(CcView& v)
@@ -12896,8 +12947,9 @@ void cc_build(CcView& v)
         // Her own head bones, moved and scaled: nobody's look is copied.
         const bool held = editor_pose::active.load() != 0;
         if(!g_pe.on && !g_npc_browse) {
-            cc_row(v,0,"Preview studio",A_STUDIO,0,g_studio?"Close":"Poses and angles",g_studio);
+            cc_row(v,0,"Preview studio",A_STUDIO,0,g_studio?"Close":"Portraits and poses",g_studio);
             if(g_studio) {
+                portrait::rows(v);
                 cc_row(v,7,"Camera\x1f" "Front|Right|Back|Left",A_STUDIO_VIEW,0,cc_flags(4,g_view_angle));
                 cc_row(v,7,"Turn model\x1f" "Centre|45|90|135|180|225|270|315",A_STUDIO_TURN,0,cc_flags(8,g_model_angle));
                 cc_row(v,7,"Pose\x1f" "Live|Hold|Left|Sway|Right|Nod|Shake|Tilt",A_STUDIO_POSE,0,
@@ -13498,6 +13550,7 @@ void cc_auto_frame()
             now = true, pend = -1;
     } else if (pend > 0 && g_now >= pend)
         now = true, pend = -1;
+    if (portrait::active() || portrait::drain) { pend = -1; return; }
     if (now && g_su_autoframe) {
         if (g_ccam.view != cc_page_view(g_cc.page)) {
             const float head = g_ccam.head;
@@ -16735,6 +16788,22 @@ void cc_tick()
         return;
     }
     keys_kept::tell(front);  // before anything reads a key
+    if (g_cc.open && (portrait::active() || portrait::drain)) {
+        if (portrait::active()) portrait::input(ph,front,kesc,kl,kr,kup,kdn);
+        if (portrait::drain) {
+            keys_kept::forget();
+            for (CcKey* k : {&kup,&kdn,&kl,&kr,&kent,&kdel,&kesc,&kpu,&kpd,&khome,&ktab})
+                k->was = true, k->next = 1e18;
+            g_cpad.mute |= g_cpad.was;
+            g_cpad.a_at = -1;
+            g_cpad.slider_reset = {};
+            g_rows.held = true;
+            g_rows.forget();
+            cc_publish();
+            portrait::drain = false;
+        }
+        return;  // discard queued panel clicks, including the activation key
+    }
     if (g_cc.open) {  // rel31: any editor input pauses the card pictures (thumbs.inc tb_cam_over / tb_tick)
         cc_input_poll();
         if (!evs.empty() || g_cpad.was != 0 || ph.up || ph.dn || ph.lf || ph.rt || ph.turn != 0 || ph.zoom != 0 || g_now < g_ccfake.key_until || g_now < g_ccfake.pad_until)
@@ -16804,6 +16873,14 @@ void cc_tick()
         if (g_cc.cmp)
             continue;  // "before" is held: nothing else
         if (nameAction) continue;
+        if (e.type == editor_input::Press && row_ok(e.a) && now.rows[e.a].act == portrait::action) {
+            if (front) {
+                g_cc.sel = e.a;
+                portrait::start(now.rows[e.a]);
+                if (!portrait::active()) cc_publish();
+            }
+            return;
+        }
         if (g_slot_edit.n) {
             auto& edit = g_slot_edit;
             if (e.type == 13) {
@@ -17311,6 +17388,9 @@ void cc_tick()
         } else if ((lf || rt) && !now.kinds.empty()) {  // shop-ui: sideways on a list goes through the page's kinds
             const int nk = static_cast<int>(now.kinds.size());
             su_kind_pick((std::max(now.kind, 0) + (lf ? nk - 1 : 1)) % nk);
+        } else if (en && !bk && row_ok(g_cc.sel) && now.rows[g_cc.sel].act == portrait::action) {
+            portrait::start(now.rows[g_cc.sel]);
+            if (portrait::active()) return;
         } else if (g_cc.sel < n && en)
             cc_press(now.rows[g_cc.sel], -1);
         else if (g_cc.sel < n && del && su_row_deletable(now.rows[g_cc.sel]) && su_slot_del_ok(now.rows[g_cc.sel])) {
@@ -17445,6 +17525,7 @@ void cc_shutdown()
     cf_shutdown();
     jg_shutdown();
     g_cvl.key.store(0.f);
+    cc_cam_close();
     pc_release();
     cv_hook_release();
     tb_join();
@@ -17493,6 +17574,7 @@ void cc_force_close(const char* why)
         careful("closing it the usual way", [] { cc_failed_look(); });
     if (g_cc.open) {
         g_cc.open = false;
+        cc_cam_close();
         careful("giving the controls back", [] { cc_pad_toggle(); });
         careful("taking the editor's guard off", [] { cc_guard(false); });
         careful("giving the menu buttons back", [] { cc_menu_controls(); });

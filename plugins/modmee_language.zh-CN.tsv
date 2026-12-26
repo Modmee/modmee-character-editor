@@ -369,6 +369,7 @@ Choose a named item in All pieces and press Enter to see its game presets.	在�
 Choose a person first.	请先选择一个人。
 Choose a ready face, fit or body slider.	请选择一个就绪的脸部、体型或身体滑块。
 Choose a saved character. Open world characters in Any person.	选择一个已保存的角色。世界中的角色请在「任意人物」中打开。
+Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	选择构图即可隐藏编辑器。用方向键或右摇杆环绕和缩放，按 Esc 或 B 返回。
 Choose a standalone garment with a known clothing donor in Layered mode.	在分层模式下选择一件有已知服装宿主的独立服装。
 Choose all but bodies	选择除身体外的全部
 Choose an outfit to review   Enter select   Undo reverts a try-on	选择要审核的服装   Enter 选择   撤销可还原试穿
@@ -381,6 +382,7 @@ Choose what to load in 'Load from saved character', then Enter on	在“从已�
 Choose who to edit	选择要编辑的人
 Choppy Mullet fitted for this session.	已为本次游戏适配 Choppy Mullet 发型。
 Chosen for bed. It goes on the next time you go to sleep, without shoes, hats and bags.	已选为睡觉时的服装。下次睡觉时会穿上，不含鞋子、帽子和包。
+Clean view	隐藏编辑器
 Clear hair pick	清除发型选择
 Cleavage	乳沟
 Cleavage: less	乳沟：更浅
@@ -515,6 +517,7 @@ Dye worn pieces	给已穿单品染色
 EAST ASIAN	东亚裔
 EDITABLE	可编辑
 EDITING	编辑中
+Esc / B	Esc / B
 Estimate from another variant.	根据其他变体估算。
 Estimate from the original torso.	根据原始躯干估算。
 EVERYONE	所有人
@@ -630,6 +633,7 @@ Freeze pose	定格姿势
 From the clipboard	从剪贴板
 Front of the thigh	大腿前侧
 Full VRM avatar. Choose a character slot or select only separate clothing meshes you may modify.	完整 VRM 形象。选择一个角色槽位，或只选择你有权修改的独立服装网格。
+Full body	全身照
 Full length	全长
 Full look applied. Undo restores your previous look and edits.	已应用完整外观。撤销可还原之前的外观和修改。
 GAME FILES	游戏文件
@@ -696,6 +700,7 @@ Hair: back to the selected game preset.	头发：已恢复为所选的游戏预�
 Haircut selected again.	已重新选择发型。
 Hairstyle	发型
 Hairstyle pick cleared. The next cut comes from the game or your look. Colour unchanged.	已清除发型选择。之后的发型来自游戏或你的外观。颜色不变。
+Half body	半身照
 Hand	手
 Hand, left	手，左
 Hand, right	手，右
@@ -714,6 +719,7 @@ Head size: smaller	头部大小：更小
 Head to body	头部配合身体
 Head width	头部宽度
 Headphones	耳机
+Headshot	头部特写
 Heel	脚跟
 Height and build	身高与体型
 Held until you close F5 or switch characters	保持到你关闭 F5 或切换角色为止
@@ -806,6 +812,7 @@ Keep my head and outfit	保留我的头部和服装
 Keep or cancel the preview and wait for dressing to finish.	请保留或取消预览，并等待换装完成。
 Keep people tags sorted and unique	保持人物标签有序且不重复
 Keep shop haircuts and tattoos	保留商店发型和纹身
+Keep this framing	保留当前构图
 Keeps your head, hair, makeup, edits and outfit.	保留你的头部、头发、妆容、修改和服装。
 Kept	已保留
 Kind	种类
@@ -1210,6 +1217,7 @@ Play as needs VISE ABI 1.6 with hooks, script tick and game natives. Check the h
 Play imported character	使用导入的角色
 Player or clothes changed. Check the slot again.	玩家或服装已更改。请再次检查存档位。
 Player or outfit changed. Check the free slot again.	玩家或服装已更改。请再次检查空位。
+Portraits and poses	人像与姿势
 Pose	姿势
 Pose held. You can still move the camera and adjust sliders.	姿势已定格。你仍可移动镜头并调整滑块。
 Preparing the preview...	正在准备预览...
@@ -1236,6 +1244,7 @@ Preview only. Save a character under Saved characters, or use Apply to all to up
 Preview original body	预览原始身体
 Preview ready. Apply to keep it or Cancel to go back.	预览就绪。选择「应用」保留，或「取消」返回。
 Preview rotation unavailable.	预览旋转不可用。
+Preview studio	预览工作室
 Preview unavailable. Try again in free roam.	无法预览。请在自由活动时再试。
 Preview unavailable. You are editing Jason directly.	无法预览。你正在直接编辑 Jason。
 Preview unavailable. You are editing Lucia directly.	无法预览。你正在直接编辑 Lucia。

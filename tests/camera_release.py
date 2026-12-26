@@ -9,12 +9,13 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 creator = (root / "source/src/creator.inc").read_text()
+portrait = (root / "source/src/portrait.inc").read_text()
 
 
-def block(start, end="\n}"):
-    a = creator.index(start)
-    b = creator.index(end, a) + len(end)
-    return creator[a:b] + "\n"
+def block(start, end="\n}", source=creator):
+    a = source.index(start)
+    b = source.index(end, a) + len(end)
+    return source[a:b] + "\n"
 
 
 assert "cc_cam_close();" in block("void cc_toggle()\n")
@@ -26,6 +27,8 @@ production = "".join([
     block("struct CvLamps {", "} g_cvl;"),
     block("struct CvRack {", "} g_cvr;"),
     block("void cv_frame_cb(uintptr_t F)\n"),
+    "namespace portrait {\n" + block("struct Focus {", "} focus;", portrait) +
+    portrait[portrait.index("struct Frame {"):portrait.index("// Level lens.")] + "}\n",
     block("void cc_cam_close()\n"),
     block("void cc_pad_release()  //"),
     block("constexpr uint32_t cc_input_hash(const char* name)\n"),
@@ -80,6 +83,7 @@ struct CvTicks {} g_cvt;
 struct CvFrames {} g_cvf;
 struct CcCam {bool held=false;} g_ccam;
 struct {bool want=false;} g_doll;
+struct {std::atomic<bool> portrait{false};} g_ccui;
 int g_ccam_show=0, lights=0;
 uintptr_t g_base=0;
 struct {uintptr_t rva=0;} S_LOCK_ENTER,S_LOCK_LEAVE;
@@ -103,6 +107,7 @@ void replay(bool imported, bool trainer, uint32_t gesture, bool stuck) {
     g_import_panel=imported;
     g_ccam.held=g_doll.want=true;
     g_cv.on=1;
+    if(!imported){portrait::shot.crop=0;g_ccui.portrait=true;}
     g_cvl.key=1.f;
     g_cvl.fn=1;
     g_cvl.lock=1;
@@ -123,6 +128,7 @@ void replay(bool imported, bool trainer, uint32_t gesture, bool stuck) {
     cc_cam_close();
     g_cc.open=g_import_panel=false;
     assert(!g_cv.on && !g_ccam.held && !g_doll.want && !g_cvl.key);
+    assert(!g_ccui.portrait && !portrait::active() && !portrait::drain);
     const auto closed=clock_ms;
     for(unsigned i=0;i<729;++i) {
         if(i==2 && !stuck)g_cpad.xb=page.buttons=0;

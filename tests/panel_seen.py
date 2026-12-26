@@ -78,7 +78,7 @@ struct{CcView v;bool dirty=true,interactive=false,held=false;float s=1;int reset
 struct{bool shown=false,dirty=false;}g_cgw;
 struct Pic{void forget(){}};struct{Pic pic;}g_sush;
 struct{bool on=false;}g_pf;struct{bool busy=false;}g_sua;struct{std::vector<int> boxes;}g_suh;struct{int drag=0;bool mine=false;}g_suwh;
-struct{std::atomic<float> panel_ratio{0};}g_ccui;
+struct{std::atomic<float> panel_ratio{0};std::atomic<bool> portrait{false};}g_ccui;
 std::atomic<uint64_t> g_tick_beat{0},g_editor_beat{0},g_panel_asked{0};std::atomic<bool> g_panel_loading{false},g_ty_active{false};
 int* g_ty_hook=nullptr;std::atomic<HWND> g_cc_wnd{nullptr};HWND g_cc_behind=nullptr;
 std::atomic<bool> g_ui_broken{false},g_ui_gone{false};
@@ -169,6 +169,9 @@ void close(){g_cc.open=controls=false;}
 #define SILENT "F5 holds the game's controls, nothing of it is on the screen, and nobody says why"
 int fine(){
     open();go(60);SAY(visible && g_cc.open && notes.empty() && lines.empty(),"an F5 that is seen needs no word");
+    g_ccui.panel_ratio=.35f;g_ccui.portrait=true;go(60);
+    SAY(!visible && !window.shown && !g_ccw.interactive && g_cc.open && controls && notes.empty() && g_ccui.panel_ratio==.35f,"clean portrait while F5 keeps input");
+    g_ccui.portrait=false;go(.2);SAY(visible && notes.empty(),"return from a portrait");
     close();go(1);open();go(1);SAY(visible && notes.empty() && !g_pp_auto.load(),"opened again");
     loading=true;go(30);SAY(!visible && notes.empty() && g_cc.open,"while the game loads nothing is wrong");loading=false;go(1);SAY(visible,"it is back after the load");
     puts("PASS an F5 that is seen, and a loading screen: no word, nothing closes");return 0;
@@ -236,6 +239,9 @@ int not_taken(){     // Windows refuses the picture the usual way
     layered_works=false;open();go(1.4);SAY(!visible,"?");go(1.3);
     SAY(visible,"the plain way is not tried although Windows does not take the picture");
     SAY(notes.empty() && log_has("the plain way"),"modmee.log does not say that it is shown the plain way");
+    g_ccui.panel_ratio=.35f;g_ccui.portrait=true;go(60);
+    SAY(!visible && !window.shown && !g_ccw.interactive && g_cc.open && controls && notes.empty() && g_ccui.panel_ratio==.35f,"clean portrait while F5 keeps input");
+    g_ccui.portrait=false;go(.2);SAY(visible && notes.empty(),"return from a portrait");
     close();go(1);open();go(1);SAY(visible && settings.empty(),"it is not kept for this session, or saved for good on Windows");
     puts("PASS a picture Windows does not take goes to the screen the plain way");return 0;
 }
