@@ -59,16 +59,6 @@ if(MODMEE_SLIDER_DIAGNOSTICS)
   target_compile_definitions(modmee_core PRIVATE MODMEE_SLIDER_DIAGNOSTICS)
 endif()
 
-# Match RelWithDebInfo codegen & debug-directory signals in Release to avoid AV heuristics while keeping /O2 & /DNDEBUG
-target_compile_options(modmee_core PRIVATE
-  $<$<CONFIG:Release>:/Zi>
-  $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>
-)
-target_link_options(modmee_core PRIVATE
-  $<$<CONFIG:Release>:/debug;/INCREMENTAL>
-  $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>
-)
-
 # One independent runtime per installed character. The importer installs a
 # numbered copy only when its model and texture pack have been verified.
 set(CHARACTER_SDK "${VISE_SDK}" CACHE PATH "VISE SDK with hook support (ABI 1.6)")
@@ -77,10 +67,12 @@ set_target_properties(character PROPERTIES PREFIX "" SUFFIX ".bin")
 target_include_directories(character BEFORE PRIVATE ${CHARACTER_SDK})
 target_compile_definitions(character PRIVATE LOOK_ONLY MODMEE_CHARACTER)
 
+# Match RelWithDebInfo codegen & debug-directory signals in Release to avoid AV heuristics while keeping /O2 & /DNDEBUG
 foreach(t modmee modmee_core character)
   target_include_directories(${t} PRIVATE ${VISE_SDK} src)
-  target_compile_options(${t} PRIVATE /W3 /EHa /utf-8 /bigobj)
+  target_compile_options(${t} PRIVATE /W3 /EHa /utf-8 /bigobj $<$<CONFIG:Release>:/Zi> $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>)
   target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/debug;/INCREMENTAL;/PDBALTPATH:%_PDB%> $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
 endforeach()
 modmee_identity(modmee modmee.asi "Modmee: loads the character editor (F5) into the game")
@@ -106,7 +98,7 @@ foreach(t modmee_garment modmee_online)
   target_compile_options(${t} PRIVATE /W3 /EHsc /utf-8 /bigobj $<$<CONFIG:Release>:/Zi>)
   target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
   set_property(TARGET ${t} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
-  target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/debug;/INCREMENTAL> $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
+  target_link_options(${t} PRIVATE $<$<CONFIG:Release>:/debug;/INCREMENTAL;/PDBALTPATH:%_PDB%> $<$<CONFIG:Release,RelWithDebInfo>:/OPT:NOICF>)
   if(t STREQUAL "modmee_garment")
     target_compile_options(${t} PRIVATE $<$<CONFIG:Release,RelWithDebInfo>:/Ob1>)
   else()
