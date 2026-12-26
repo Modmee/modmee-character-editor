@@ -191,7 +191,14 @@ static int fits_test(){
     }
     gf::request("1");gtafits::cancel();CHECK_FITS(draw(L"loading.png"));
     gf::request("1");CHECK_FITS(!wait()&&!gf::ui.loading&&draw(L"offline.png")&&find(gf::Try)<0);
-    CHECK_FITS(click(gf::Back)&&click(gf::Close)&&!gf::ui.open&&g_wear.kinds==original);
+    // Both exits use Close. Back to Clothes must return to the wardrobe for the FurrVI checks below.
+    CHECK_FITS(click(gf::Back));build();
+    CHECK_FITS(find(gf::Close,0)>=0&&find(gf::Close,gf::kOwned)>=0);
+    CHECK_FITS(click(gf::Close,0)&&!gf::ui.open&&g_cc.page==P_WD-3&&g_wear.kinds==original);
+    CHECK_FITS(click(gf::Open,2)&&gf::ui.open&&gf::ui.filter==gf::kOffline);
+    CHECK_FITS(click(gf::Close,gf::kOwned)&&!gf::ui.open&&g_cc.page==P_OUTFITS&&g_wear.kinds==original);
+    g_cc.page=P_WD-3;
+    puts("PASS Clothes and My Modmee outfits exit to separate pages without changing clothes");
     puts("PASS wrong lead, Lucia 4+2, independent alternatives, hair, undo, loading, network error, Back");
     return furrvi_test();
 #undef CHECK_FITS
