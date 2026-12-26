@@ -11,6 +11,10 @@
 
 **Want to film your characters?** [**Modmee Director**](https://github.com/Modmee/modmee-director) is our movie editor for the story mode of GTA VI. Record a scene, go back into it and look at it from any side, set your cameras, cut it, and save it as a film with sound. With Modmee 0.43.0 or newer, people keep the faces and bodies you gave them. It is a mod of its own and an **experimental pre-release**: expect bugs, and read on its page what does not work yet.
 
+## Editor studio source preview
+
+[Read the F5 controls and limitations](EDITOR-GUIDE.md#mix-saved-looks). Combine sections of saved looks, frame portraits, adjust wrist fit and reopen saved GTAFits reviews offline. This branch also changes how face edits and iris colours refresh. These changes have no packaged download or in-game performance results.
+
 ## Copied bodies and skin matching · 0.43.3-rc.1 source preview
 
 **[Download the latest stable release](https://github.com/Modmee/modmee-character-editor/releases/latest)**

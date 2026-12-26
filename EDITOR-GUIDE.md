@@ -6,6 +6,30 @@ Open **F5 → Settings → Credits** to see the credit in the editor. The [full 
 
 **LMB performance warning.** Installing or repairing on supported LMB setups disables the bundled lock, job queue and frame heap optimizations for **every launch from the selected folder** until reverted. Setup may also disable conflicting recomp sync. FPS may drop. This release has no FPS fix or live performance results.
 
+## Mix saved looks
+
+With Lucia or Jason in free roam, wait for the regular preview body. Open **F5 → Character → Mix saved looks** below the tiles, or use **Mix saved looks** next to **Save current character** on **Saved**. You need a saved character for that lead. Clicking a tile still tries on the whole look.
+
+1. Choose **Face** and a saved character, then **Clothes** and another. You can also choose **Hair**, **Accessories** and **Makeup and tattoos**. Leave a section on **Keep current** to preserve your edits there. The body and base identity stay in place.
+2. Choose **Preview mix**. A diamond marks each section whose values changed. Pick a section again to change its source. **Edit mix** returns to the original with your choices ready to edit. **Clear choices** starts over.
+3. Click, or move with Up/Down or the D-pad and select with Enter or A. Esc or B backs out of a source list. On the draft or preview it cancels the mix. **Cancel mix**, leaving the page and closing F5 also discard the preview.
+4. **Keep mix** makes one edit. Undo and Redo cover the whole mix. To save a separate copy, use **Save current character**. If all 40 slots are full, no source is overwritten.
+
+Each chosen section replaces that section, including explicit removals. A face needs saved sliders or a verified copied face. For a whole base look choose **All** on Saved. For a swapped body, return to your regular body first. If a file changes, a piece cannot be fitted, or the recovery backup fails, check the message and reselect the source or cancel. A character or load change ends the preview.
+
+## Clean portraits
+
+Open **F5 → Face → Preview studio**. Under **Clean view**, choose **Headshot**, **Half body**, **Full body** or **Keep this framing** with a click, Enter or A. Use Left/Right to orbit and Up/Down to zoom, or use the right stick. Capture the screen with your usual screenshot tool. **Esc or B** restores the editor and camera. F5 or your configured controller combination closes the editor.
+
+Wait for the selected lead’s visible preview copy. Copied bodies can work. Direct player editing, group previews, NPC drafts, imports, Compare and loading are unsupported. If the subject disappears, let the preview settle and choose the shot again. Try your own framing for unusual poses and large accessories. Clean view hides the editor and body dots. Native HUD, minimap and other overlays may remain. It does not unlock the game’s photo mode.
+
+## Fit, face and eyes
+
+- In **F5 → Body → Fit, naked and motion → Build**, adjust **Shoulder width (each side)** and **Arm length**. A mounted watch and bracelets follow supported wrists automatically. Unmatched or ambiguous watch mounts stay put. Undo or reset the sliders to compare.
+- Expand **Body → Proportions and skin** for waist, hips, thighs, calves and skin. Proportions rebind when the body changes detail level. **Unavailable** means the current body lacks a usable control. Try the original body. Reopening the preview requests the selected skin settings again. Identical pieces can still share shading.
+- Use the usual **Face** sliders. For iris colour, choose **Apply** and wait for **Saved** before closing. Loading or a scene controlled by the game may delay the result. A saved colour can return when the eyes finish drawing. A saved value cannot guarantee a visible change on every renderer.
+- Offline simulations show fewer repeated face checks during play. Some retries wait longer, and the first scan with restrictive sharing can cost more. No live FPS improvement has been measured.
+
 ## Models
 
 Use **F5 → Models** for a playable character or a wearable mesh. **Import local file** and public Sketchfab search work without an account. Review credits, permissions and capacity on the result. A slot is replaced only when you choose **Replace** at 8 of 8. Direct downloads from Sketchfab are experimental and need your own Sketchfab API token. The window to sign in at Sketchfab is not in the package since 0.42.5. VRoid Hub sign-in is unavailable in this build. See [the Models guide and the character rig checklist](GARMENT-STUDIO.md#browse-models). The original Clothes route still works.
@@ -22,6 +46,16 @@ Open **F5 → Clothes → GTAFits** with Jason or Lucia in free roam. **Latest**
 - **Save as a Modmee outfit** keeps the selected pieces under **Clothes → Outfits** without putting them on. It holds clothes and accessories only, no hair, makeup or tattoos. When you put such an outfit on, your trousers, shoes and underwear stay on if it has none of its own. An outfit you saved from what your character was wearing is complete: pieces that are not part of it come off.
 
 Opening the browser requests public pages from [GTAFits](https://gtafits.com/) and thumbnails from its CDN over HTTPS. Queries stay local. No account or cookies are used. Text navigation still works when an image fails. If a page changes or is unavailable, retry or return to Clothes.
+
+### GTAFits offline
+
+Open an outfit online once to save its review. Go directly to **F5 → Clothes → GTAFits offline** without a network request. Search titles, including creator text when present, select a dated review, and check the pieces for your lead. Use **Try on selected** and Undo as above, or **Save as a Modmee outfit** to keep clothes and accessories in Outfits. **My Modmee outfits** opens that list.
+
+If the online list fails, **Offline outfits** and **My Modmee outfits** are available above search. A temporary failure does not tell you whether an outfit was removed. Existing stars remain bookmarks. **Online only** means the details still need to be opened online. The online browser and Starred list can request thumbnails.
+
+**Refresh from GTAFits** contacts the site. A failed refresh leaves the old copy available. Review stale or conflicting choices before trying them on. **Remove offline copy → Confirm removal** removes just the review. Stars and saved Modmee outfits stay.
+
+The plugin keeps up to 48 reviews in `modmee_gtafits_reviews.txt` beside it, with UTC dates, title, item information and separate choices for each lead. No pictures or web pages are saved there. New reviews replace the oldest unstarred copy first. If all are starred, remove a copy to make space.
 
 ## Garment Studio
 
