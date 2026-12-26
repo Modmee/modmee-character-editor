@@ -49,7 +49,7 @@ For live verification use a disposable story profile with known existing outfits
 Run `python -B tools/check_editor.py` for the default checks and `python -B tools/check_editor.py --all` before packaging.
 `face_refresh` drives all 17 mesh controls on two synthetic heads through the production sculptor and display code.
 Its second buffer changes only when the simulated renderer accepts a submission. The independent samples in
-`tests/face_layouts.txt` keep one example per distinct layout from nine Windows hosts, including Vodka 0.7.7.
+`tests/face_layouts.txt` keep one example per distinct layout from ten Windows hosts, including Vodka 0.7.7 and Vodka Continued 1.1.1.
 Pairs of dots mark relocations. Keep previously supported fixtures when adding a layout. Test a new host against
 the old build first and keep a failing case. Run the Windows panel soak and simulated host with the intended loader.
 
