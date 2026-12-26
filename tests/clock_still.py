@@ -160,6 +160,9 @@ std::atomic<bool> g_ui_gone{false};
 void cc_ui_stop(){}void cc_ui_start(){}
 enum{InF5=1,InTick=2,Closing=4};
 int wrong=0;                        // where memory is read that is not there
+constexpr bool checkCameraRelease=""" + ("true" if root == steady.root else "false") + r""";
+int cameraReleases=0;
+void cc_cam_close(){++cameraReleases;}
 void cc_force_close(const char* why);
 void cc_toggle(){if(g_cc.open&&(wrong&Closing))bad_read(0x99);g_cc.open=!g_cc.open;}
 void cc_failed_look(){if(g_cc.open)cc_toggle();}
@@ -279,7 +282,10 @@ int ways(){
 int errors(){
     fresh("an error in F5 itself");wrong=InF5;frames(4);
     want(!g_cc.open&&!game.stands,"F5 failed and time stands still");wrong=0;
-    fresh("an error in F5, and another one in closing it");wrong=InF5|Closing;frames(5);
+    fresh("an error in F5, and another one in closing it");
+    const int beforeRelease=cameraReleases;
+    wrong=InF5|Closing;frames(5);
+    if (checkCameraRelease) want(cameraReleases==beforeRelease+1,"forced close must release the camera once");
     want(!g_cc.open&&!game.stands,"F5 failed and time stands still");wrong=0;
     fresh("an error in the whole tick");wrong=InTick;frames(3);
     want(!g_cc.open&&!game.stands,"Modmee rests and time stands still");
