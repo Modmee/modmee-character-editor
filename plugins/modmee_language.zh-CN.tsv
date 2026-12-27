@@ -3638,3 +3638,36 @@ their whole look and clothes - stand within 4 m of them	对方的全部外观与
 {count} PIECES   /   FAVORITES	{count} 件   /   已收藏
 {count} PIECES   /   RECENT	{count} 件   /   最近使用
 {count} PIECES   /   STAR OR INSERT TO FAVORITE	{count} 件   /   点击星标或按 Insert 收藏
+Cancel this visit	取消本次编辑
+Cannot load these clothes.	无法加载这些衣物。
+Checking the new outfit.	正在检查新服装。
+Could not save the private look.	无法保存私有外观。
+Could not verify this body.	无法验证此身体。
+Current NPC	当前 NPC
+Keep on this player and close	保留此角色的更改并关闭
+Live preview on this player only.	仅在当前操控的角色上实时预览。
+Load private look	加载私有外观
+Missing or incompatible private look. Check the wardrobe and rig.	私有外观缺失或不兼容。请检查衣柜和骨架。
+No compatible pieces in this category.	此类别没有兼容的物品。
+No named body controls on this rig.	此骨架没有已命名的体型选项。
+No story saves, face swaps, skin tone or world edits here.	此处不支持剧情保存、换脸、肤色或全局编辑。
+Only this player changes. Loading a look is manual.	仅更改此角色。需要手动加载外观。
+Outfit refused. Nothing else applied.	服装被拒绝，未应用其他更改。
+Outfit request expired.	服装请求已过期。
+PLAYABLE NPC	当前操控的 NPC
+PgUp/PgDn tabs   F5 keep on player   Esc cancel	PgUp/PgDn 切换标签   F5 保留   Esc 取消
+Preview on this player only.	仅在此角色上预览。
+Private	私有
+Private look saved.	私有外观已保存。
+Reading the wardrobe...	正在读取衣柜...
+Reset to original	恢复原样
+Restore original category	恢复此类别原有衣物
+Return to story editor	返回剧情角色编辑器
+SAVE PRIVATE	私有保存
+Save private look	保存私有外观
+This look does not fit the player.	此外观不适合当前角色。
+Undo last change	撤销上次更改
+Wait for the outfit check.	请等待服装检查完成。
+Waiting for clothes. Esc cancels.	正在等待衣物。按 Esc 取消。
+Wardrobe unavailable.	衣柜不可用。
+Wet skin was refused.	无法应用湿润皮肤效果。

@@ -1,7 +1,22 @@
-Modmee Character Editor 0.43.4
+Modmee Character Editor 0.43.5
 Windows x64   |   Universal installer   |   GPL-3.0
 
-Community PR Update
+Playable NPC Editor
+* While controlling a supported adult NPC, stand on foot in free roam
+  for a second. Press F5 and check the name before editing. Play continues.
+* F5 keeps live changes. Esc cancels this visit. Private > Save private look
+  replaces one slot per model. Load it manually after a swap or restart.
+  See EDITOR-GUIDE.md for supported controls and limits. Offline tests only.
+
+Optional wardrobe exporter
+* In PowerShell from this extracted folder, run
+  .\tools\garment_wardrobe.exe --help
+  for help drafting a wardrobe.json link for an existing Lucia or Jason garment.
+  Setup leaves the tool here. No additional software is needed for F5.
+  See GARMENT-STUDIO.md for examples and separate runtime requirements.
+  No NPC support. No live purchase testing.
+
+Community PR Update (0.43.4)
 * Face sliders recognize an additional renderer layout. Simplified Chinese
   covers more menus. See README.md for optional modmee_masks.tsv names.
 * Nearby adult verification checks both outfit and appearance. Missing
@@ -67,7 +82,7 @@ Defender also deleted their character.bin, on 1 of 24 fresh Windows
 machines, where we handed it over alone. "Import as character" in F5 needs
 the optional Python setup and this second download, everything else in F5
 works without it. This page says where the tools are:
-https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.4
+https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.5
 Characters that you already imported stay as they are.
 
 If setup does not start or stops
@@ -104,7 +119,7 @@ items" in its protection history.
 * character.bin in plugins\modmee_core: an older version put it there, and
   this version neither brings nor needs it. Setup leaves it for the character
   tools of that older version. If a scanner names it, let the scanner remove
-  it and take the character tools of 0.43.4. Each imported character has a
+  it and take the character tools of 0.43.5. Each imported character has a
   copy of it, plugins\modmee_character_N.asi. Without that copy the
   character does not load.
 
@@ -358,7 +373,7 @@ Source
 
 The editor, installer, importer, build scripts and tests of this version
 are on its release page and here:
-https://github.com/Modmee/modmee-character-editor/tree/v0.43.4
+https://github.com/Modmee/modmee-character-editor/tree/v0.43.5
 REBUILD.md says how to build them, REVISION.txt names the source this
 package was made from. License texts are under Licenses.
 The editor is built with the SDK of VISE 0.8.0 by letilav0 (MIT):

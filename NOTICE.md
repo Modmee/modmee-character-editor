@@ -1,5 +1,7 @@
 # Credits
 
+Modmee's standalone `garment_wardrobe.exe` is original GPL-3.0-or-later code. Its offline manifest format targets [Greugreu's ViceFramework preview](https://github.com/Greugreu/ViceFramework/tree/e4edb3cdcbf1b31fcfaa789c209ab5857a27b39a). The Lucia shop ID example credits Pack Studio in the garment guide. No ViceFramework implementation, runtime, assets, game files or third-party validator are included in the tool.
+
 Community contributions adapted for 0.43.4 on 27 December 2026 include the face slider layout by LeeMystique (#152), Simplified Chinese translations by Feng-hua-A (#155), mask names by dxseba (#57) and the installer manifest by SqueakyZee (#164 and #153).
 
 **Thank you to [worldsmith by worldsmithh](https://git.gtahub.st/WorldSmith/WorldSmithTrainerVI) and the WorldSmith contributors.** Their camera and distance targeting, tracking of displaced clothing, multilingual search, numeric entry and step controls, regional shape weighting and checks for module dependencies and exports inspired all six changes. Modmee implements these methods with its own editor, actor checks and packaging tools. No WorldSmith artwork or binaries are included. See NOTICE-worldsmith.md for the original notice. Changes dated 18 December 2026.

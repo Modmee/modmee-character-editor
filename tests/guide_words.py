@@ -41,6 +41,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (base / "stage/payload").mkdir(parents=True)
     (base / "stage" / u.MANIFEST).write_bytes(b"")
     (base / "stage" / u.EXE).write_bytes(b"MZ")
+    sys.path.insert(0, str(ROOT / "tests"))
+    from _pe_fixture import image
+    (base / "garment_wardrobe.exe").write_bytes(image("garment_wardrobe.exe"))
     u.finish(base, base / "stage", base / "package.zip")
     with ZipFile(base / "package.zip") as z:
         names = set(z.namelist())

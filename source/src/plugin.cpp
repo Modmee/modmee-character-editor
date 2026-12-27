@@ -146,7 +146,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.4"
+#define CORE_VERSION "0.43.5"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -5738,14 +5738,15 @@ struct WorldDress {
     }
 };
 using PendingOutfit=modmee::OutfitChange<std::vector<Item>>;
-bool apply_outfit_change(const PendingOutfit& change,vise::NativeHandle h,uint32_t c,StreamId id)
+bool apply_outfit_change(const PendingOutfit& change,vise::NativeHandle h,uint32_t c,StreamId id,
+                         bool (*still_target)()=nullptr)
 {
     if (!change.current(h,g_load_over_gen,g_now) || !stream_current(c,id)) return false;
     bool complete=false;
     const auto built=coll_items(c,&complete);
     const auto live=capture(h);
     return change.ready(h,g_load_over_gen,g_now,live,built,complete,wd_preview_complete)
-        && stream_apply(h,c,id);
+        && (!still_target || still_target()) && stream_apply(h,c,id);
 }
 struct CopyState {
     PendingOutfit change;
@@ -7269,10 +7270,7 @@ bool sync_story_actor()
         g_next = g_now;
     }
     waiting = !ready;
-    if (!ready) {
-        g_story_open.wait(who);
-        return false;
-    }
+    if (!ready) return false;  // the caller routes F5 before returning
     last_actor = actor;
     last_load = g_load_over_gen;
     g_subj.real_who = g_who_played = who;
@@ -7416,6 +7414,7 @@ std::string iris_live::surface::world_state()
 #ifdef MODMEE_CHARACTER
 #include "characters/module.inc"
 #else
+#include "playable_npc.inc"
 // An error thrown by one step (a file name Windows cannot convert, no memory left) must not end the mod: VISE stops
 // calling a plugin whose tick throws, and F5 is dead until the game is started again. The rest of that tick is skipped,
 // the next one runs. A memory fault was VISE's to catch until 0.42.2, with the same end for the player; with fault_guard it is
@@ -7518,6 +7517,8 @@ void tick_steps(double dt)
         g_now += dt;
     clock_still::part();  // before everything that ends this tick early: a loading screen, a cut, a step that fails
     STEADY("hooks", hooks_watch(););
+    if (played_npc::visible() && (g_ui_gone.load() || (panel_says::g_order.load() & panel_says::CLOSES)))
+        played_npc::leave();
     STEADY("F5 window", {
         cc_ui_watch();  // creator.inc: an error ended its thread
         panel_says::tick(g_cc.open);  // it is open and cannot be seen
@@ -7562,6 +7563,9 @@ void tick_steps(double dt)
     tk_lap("menu controls");
     STEADY("ViceNet", vn::tick(););  // vn.inc: ViceNet, when it runs in the same game
     tk_lap("ViceNet");
+    if (played_npc::tracking() && (in_load() || g_subj.on || g_cc.open || g_pe.on ||
+        importSwitch.busy() || imported::visual::live() || g_stage==Stage::Broken))
+        played_npc::leave();
     // Retire NPC springs even on transitions that bypass the editor tick.
     if ((npc_fx::copy.p || !npc_fx::world.empty()) &&
         (in_load() || g_game_cut || g_bs.st!=BodySwap::Off || importSwitch.busy() ||
@@ -7704,6 +7708,7 @@ void tick_steps(double dt)
     }
     const bool bs_hold = bs_tick(!in_load() ? 0 : g_load_black ? 2 : 1);
     npc_fx::swapping=bs_hold || g_bs.st!=BodySwap::Off;
+    if (played_npc::tracking() && !played_npc::same_player()) played_npc::leave();
     tk_lap("body swap");
     // While the game loads (black screen, loading screen) it takes the world and Lucia apart: touch nothing then.
     // 12-07/08: two of three loads that never ended had a body-shape write as the mod's last act.
@@ -7723,10 +7728,26 @@ void tick_steps(double dt)
 
     if (!bs_hold && !g_bs_on && !g_subj.on && !sync_story_actor()) {
         npc_fx::pause();
+        // Never feed a press on another model into the queued story open.
+        const auto p=real_player_ptr();
+        if (!p || story_model(PERSCHAR_LUCIA,p) || story_model(PERSCHAR_JASON,p)) {
+            played_npc::leave();
+            g_story_open.wait(played_character());
+        } else played_npc::tick();
         surface::pause(); rig::stop();
         hh_clear_targets();
         return;
     }
+    // An owned body is still the player. Never run the story toggle
+    // (bs_editor_wait) on it, even during the two handoff states.
+    if (bs_hold && !importedBody && !g_cc.open && !g_subj.on) {
+        npc_fx::pause();
+        if (g_bs.st==BodySwap::On) played_npc::tick();
+        else cc_key(g_cfg.editor_vk,g_story_key,false);
+        surface::pause(); rig::stop(); hs_clear(); hh_clear_targets();
+        return;
+    }
+    if (played_npc::tracking()) played_npc::leave();
     STEADY("shower", shower_tick(););
     STEADY_VITAL("dress gate", gt_tick(););  // the dress gate: the game's own outfits for the played one get the look and the set first
     tk_lap("dress gate");
@@ -8785,6 +8806,7 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 extern "C" __declspec(dllexport) void core_shutdown()
 {
     clock_still::rests("Modmee is unloaded");
+    played_npc::leave();
     look_service::leave(true);  // nobody calls into a core that is gone
     iris_live::surface::shutdown();
 #ifdef MODMEE_LOCAL_GARMENTS

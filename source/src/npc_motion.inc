@@ -6,6 +6,7 @@ struct Joint {
     bool operator==(const Joint&) const = default;
 };
 struct Rig {
+    bool controlled=false;  // private playable lane only, never world / copy
     uintptr_t actor=0, pool=0, stateAt=0, arch=0;
     uint32_t state=0;
     uint64_t model=0;
@@ -20,7 +21,7 @@ struct Rig {
         uint64_t hash=0;
         int n=0, bones=0;
         const auto player=real_player_ptr();
-        if (!player || player==actor || !rd(g_base+RVA_PED_POOL,pp) || pp!=pool ||
+        if (!player || (player==actor)!=controlled || !rd(g_base+RVA_PED_POOL,pp) || pp!=pool ||
             !rd(pp,raw) || raw.stride<0x40 || raw.stride>0x4000 || actor<raw.storage ||
             (actor-raw.storage)%raw.stride || (actor-raw.storage)/raw.stride>=raw.capacity ||
             raw.slots+(actor-raw.storage)/raw.stride*4!=stateAt ||
@@ -39,9 +40,10 @@ struct Rig {
     }
 };
 
-Rig probe(uintptr_t p, uint64_t model)
+Rig probe(uintptr_t p, uint64_t model, bool controlled=false)
 {
     Rig r;
+    r.controlled=controlled;
     RawPool raw{};
     StSkel s;
     if (!p || !model || g_pose_stops[PP_BOUNCE].off.load() || !site_ok(S_BONE_ID_TO_IDX) ||
@@ -73,8 +75,8 @@ Rig probe(uintptr_t p, uint64_t model)
         for (int j=0;j<4;++j) if (r.mask & (1<<(j/2)))
             if ((i!=j && r.joints[i].slot==r.joints[j].slot) || r.joints[i].slot==r.joints[j].pslot) return {};
     StSkel player;
-    if (!r.mask || !r.current() || !st_open(real_player_ptr(),player) ||
-        player.obj==s.obj || player.buf==s.buf) return {};
+    if (!r.mask || !r.current() || (!controlled && (!st_open(real_player_ptr(),player) ||
+        player.obj==s.obj || player.buf==s.buf))) return {};
     if (!g_hook || !g_hook->installed) {
         if (!st_hook_install().empty()) return {};
     }

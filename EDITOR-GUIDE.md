@@ -1,10 +1,21 @@
-# Modmee 0.43.4 editor guide
+# Modmee 0.43.5 editor guide
 
 **Thank you to [worldsmith by worldsmithh](https://git.gtahub.st/WorldSmith/WorldSmithTrainerVI) and the WorldSmith contributors.** Their camera and distance targeting, tracking of displaced clothing, multilingual search, numeric entry and step controls, regional shape weighting and checks for module dependencies and exports inspired all six changes. Modmee implements these methods with its own editor, actor checks and packaging tools. No WorldSmith artwork or binaries are included.
 
-Open **F5 → Settings → Credits** to see the credit in the editor. The [full notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.4/NOTICE-worldsmith.md) is also in `Licenses/NOTICE-worldsmith.md` in the Universal ZIP. Modmee retains the research credits for **KLVS and Z-ROX**. The importers for characters and clothes build on **[VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots** (MIT, `Licenses/NOTICE-vicepeds.md`).
+Open **F5 → Settings → Credits** to see the credit in the editor. The [full notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.5/NOTICE-worldsmith.md) is also in `Licenses/NOTICE-worldsmith.md` in the Universal ZIP. Modmee retains the research credits for **KLVS and Z-ROX**. The importers for characters and clothes build on **[VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots** (MIT, `Licenses/NOTICE-vicepeds.md`).
 
 **LMB performance warning.** Installing or repairing on supported LMB setups disables the bundled lock, job queue and frame heap optimizations for **every launch from the selected folder** until reverted. Setup may also disable conflicting recomp sync. FPS may drop. This release has no FPS fix or live performance results.
+
+## Playable NPC Editor
+
+1. Use your trainer or Modmee's body swap to control a stock adult NPC. In free roam, stand on foot for a second and press **F5**. The **Playable NPC** panel shows the person you control. Gameplay continues while you edit.
+2. **Body** offers named controls present on this rig and size increases where supported. **Motion** offers Wet skin and the available bounce controls. **Clothes** offers one compatible catalogue piece per category. Choose **Restore original category** to take a selection off. Wait for the outfit check before closing.
+3. Drag or use the arrow keys, Delete to reset a slider and PgUp/PgDn to change tabs. **Private → Undo last change** reverses one edit. **Reset to original** restores the state captured when editing this actor began. **Esc** or **Cancel this visit** returns to the state at this opening. Press **F5** to keep the live edits on this actor and close.
+4. **Save private look** replaces one private slot per model in `plugins/modmee_playable/player_<model>.txt`. Use **Load private look** explicitly after another swap or restart. A matching model never triggers an automatic load. Cancelling a visit leaves any file you explicitly saved intact.
+
+On a Modmee swap, **Private → Return to story editor** explicitly requests the original character. For a trainer swap use that trainer to return. Switching actors, loading, a mission or a cutscene can end editing immediately. Modmee stops applying the draft instead of writing a rollback to a changed or unverified actor. The game can replace live edits when it redresses someone.
+
+A readable adult model or an exact stock head and model match, a complete outfit and appearance, adult stature, human status and stable player identity are required. Unknown rigs, children, imported meshes and transitional actors are ineligible. Skin tone, face swaps, story saves and world changes are unavailable here. The separate **Any person** editor still requires two presses of **Apply to all** for matching world actors. This feature has only been tested offline. Trainer timing, clothing fit, rig compatibility and camera recovery still need in-game checks.
 
 ## Mix saved looks
 

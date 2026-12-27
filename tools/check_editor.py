@@ -34,7 +34,7 @@ CHECKS = ("core", "file_contracts", "runtime", "runner_lock", "pose_chain", "ste
           # Editor previews, rig and offline outfit reviews
           "look_mix", "portrait", "wrist_fit", "gtafits_page",
           # Native runner selection, live NPC verification and private Body previews
-          "installer_native", "npc_adult", "npc_effects",
+          "installer_native", "npc_adult", "npc_effects", "playable_npc", "garment_wardrobe",
           )
 
 

@@ -854,6 +854,10 @@ static bool pointer_test() {
 #include "gtafits_windows.inc"
 #include "pages_windows.inc"
 int main(int argc,char** argv) {
+#ifdef MODMEE_PANEL_CPU_ONLY
+    g_cfg.panel_software=true;
+    puts("Offscreen panel uses software rendering only");
+#endif
     g_page_patience=5000;  // (the pages' lists are read beside the game: here a page waits for them, however busy the PC is)
     // F5 Models looks for the sign-in of this Windows account below LOCALAPPDATA: here there is never one.
     _wputenv_s(L"LOCALAPPDATA",(std::filesystem::temp_directory_path()/L"modmee-no-account").c_str());
@@ -1190,6 +1194,26 @@ int main(int argc,char** argv) {
                !su_render(v,w,width,height)||!g_suh.boxes.empty()||!su_save_png(L"viewer-retry.png"))return 42;
             imported::panel::hide();
             v=previous;v.ver=++ver;
+            {
+                namespace npc=played_npc;
+                npc::s.visit=(1ull<<63)|7;
+                npc::s.name="Royce";
+                npc::s.own=1.f;
+                npc::s.base[CC_NAMES[0].id]=0.f;
+                npc::s.rig.mask=3;
+                for (int page=0;page<npc::Pages;++page) {
+                    npc::select(page);
+                    v=npc::view();v.ver=++ver;
+                    if (v.rows.empty() || v.npc_session || v.who!=3 || !v.can_save ||
+                        !su_render(v,w,width,height)) return 46;
+                    for (auto& r:v.rows)
+                        if (r.act==A_PE_SAVE || r.transaction!=npc::s.visit) return 47;
+                    if (page==npc::Private && !su_save_png(L"playable-private.png")) return 48;
+                }
+                npc::s=npc::Session{};
+                v=previous;v.ver=++ver;
+                puts("PASS playable NPC private F5 pages");
+            }
             namespace studio=imported::studio;
             studio::session=8;imported::model_mesh::regions.mask=0xe06u;
             studio::shape[1]=10;studio::shape[2]=6;studio::shape[4]=-8;
