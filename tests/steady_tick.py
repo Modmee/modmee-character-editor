@@ -60,6 +60,7 @@ int rig_stops=0,hit_cleared=0;
 namespace rig{void tick(){step("rig");}void stop(){++rig_stops;}}
 namespace clock_still{struct{bool on=false;}g;void rests(){}}  // tests/clock_still.py
 namespace surface{void tick(){step("surface");}}
+namespace npc_fx{void pause(){}}
 namespace bed_body{void tick(){step("bed_body");}}
 namespace garment_visual{struct{void advance(){step("clock");}}clock;bool active(){return true;}void tick(){step("garment");}int released=0;void release(const char*){++released;}}
 STEP(live_tick)STEP(hh_tick)STEP(hs_tick)STEP(ol_tick)STEP(sk_tick)STEP(hc_tick)STEP(orig_tick)STEP(story_repair_tick)STEP(recover_old_garments)STEP(look_step)

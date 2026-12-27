@@ -453,6 +453,8 @@ Bone proportions	뼈대 비율
 Both leads	두 주인공 모두
 Both sexes	남녀 모두
 Bounce off first (it keeps the body moving); about 8 min, stand still	먼저 흔들림을 끄십시오(몸이 계속 움직입니다). 약 8분간 가만히 서 계십시오.
+Bounce settling	흔들림 지속 시간
+Bounce softness	흔들림 부드러움
 Bra	브래지어
 Bracelet	팔찌
 Bracelets	팔찌
@@ -492,6 +494,7 @@ Build its kit now	지금 키트 만들기
 Builds its kit first	먼저 구성품을 준비합니다.
 Bust of the clothes	의상 가슴둘레
 Butt	엉덩이
+Butt bounce	엉덩이 흔들림
 Butt fat	엉덩이 지방
 Butt fat: less	엉덩이 살 줄이기
 Butt fat: more	엉덩이 살 늘리기
@@ -1330,6 +1333,7 @@ Incomplete saved character. Current character unchanged.	저장한 캐릭터 정
 Installing	설치 중
 Invalid GLB chunks.	GLB 데이터 블록이 잘못되었습니다.
 Invalid NPC snapshot. Import stopped to preserve variant identity.	NPC 스냅샷이 잘못되었습니다. 변형 버전을 구분할 수 있도록 가져오기를 중단했습니다.
+Invalid wet skin or motion settings. Nothing changed.	젖은 피부 또는 흔들림 설정이 잘못되었습니다. 변경 사항이 없습니다.
 Invalid VRoid cursor.	VRoid 페이지 위치 정보가 잘못되었습니다.
 Invalid VRoid pagination link.	VRoid 페이지 링크가 잘못되었습니다.
 Invalid avatar coordinates.	아바타 좌표가 잘못되었습니다.
@@ -1739,6 +1743,7 @@ More masks and head wraps (	마스크와 머리 두건 더 보기 (
 More saved outfits	저장한 복장 더 보기
 More sliders	추가 조절 항목
 Motion	동작
+Motion (Jiggle)	동작(흔들림)
 Mouth width	입 너비
 Move linked entries out of the Sketchfab cache.	링크된 항목을 Sketchfab 캐시 밖으로 옮기십시오.
 Move within 4 m of a person first.	먼저 대상과의 거리를 4 m 이내로 좁히십시오.
@@ -1859,6 +1864,7 @@ No stable, eligible adult within 4 m. No other person substituted.	4m 안에 안
 No story inventory	스토리 소지품 없음
 No story slots for this character yet. Save current character or import a copied file.	이 캐릭터의 스토리 슬롯이 아직 없습니다. 현재 캐릭터를 저장하거나 복사한 파일을 가져오십시오.
 No supported Hub download licence.	지원하는 Hub 다운로드 라이선스가 없습니다.
+No supported motion bone pair available.	흔들림을 지원하는 뼈 쌍이 없습니다.
 No top or bottom for this body was found, so the clothes were left as they are.	이 체형에 맞는 상의나 하의를 찾지 못해 기존 의상을 유지했습니다.
 No upload	업로드 없음
 No usable bones: it is fitted by its size and place.	사용 가능한 뼈가 없어 크기와 위치를 기준으로 맞춥니다.
@@ -2959,6 +2965,7 @@ The download is complete, but another program has the file open, so Windows did 
 The face shape is back at the game's own (Undo brings it back).	얼굴형을 게임 기본값으로 복원했습니다('실행 취소'로 되돌릴 수 있습니다).
 The game could not draw the extra garment. The original stays on.	게임에서 추가 의상을 표시할 수 없어 원래 의상을 유지했습니다.
 The game did not give this outfit. They wear the clothes you saved.	게임이 이 복장을 제공하지 않았습니다. 저장한 의상을 입고 있습니다.
+The game did not accept wet skin. Retrying.	게임에서 젖은 피부 설정을 적용하지 못했습니다. 다시 시도합니다.
 The game did not take the outfit chosen for bed. The game's own bed clothes stay on.	게임에서 잘 때 입을 복장을 적용하지 않았습니다. 게임 기본 잠옷을 그대로 입습니다.
 The game does not give this person that outfit. Choose another one.	게임이 이 인물에게 그 복장을 제공하지 않습니다. 다른 복장을 선택하십시오.
 The game dropped a tattoo. Previous selection restored. Try another placement.	게임이 문신 하나를 제거했습니다. 이전 선택으로 복원했습니다. 다른 위치를 시도하십시오.
@@ -3130,6 +3137,7 @@ Unavailable during a transition or save.	화면 전환 또는 저장 중에는 �
 Unavailable or incompatible adult record. No substitute applied.	성인 캐릭터 데이터가 없거나 호환되지 않습니다. 다른 데이터로 대체하지 않았습니다.
 Undo	실행 취소
 Undo (Ctrl+Z) goes back.	실행 취소(Ctrl+Z)로 이전 상태로 돌아갑니다.
+Undo Wet skin or Motion	젖은 피부 또는 흔들림 변경 취소
 Undo the removal	제거 취소
 Undone (Redo brings it back).	실행을 취소했습니다('다시 실행'으로 복원할 수 있습니다).
 Undone (Redo brings it back). Only the look stays: the one before is of somebody who is not on the list.	실행을 취소했습니다('다시 실행'으로 복원할 수 있습니다). 외모만 그대로 남습니다. 이전 외모의 인물이 목록에 없습니다.
@@ -3239,6 +3247,7 @@ Wait for the played character's F5 copy and current outfit to finish loading.	�
 Wait for the preview.	미리보기가 준비될 때까지 기다리십시오.
 Wait for the selected character to load before editing their face.	선택한 캐릭터를 모두 불러온 후 얼굴을 편집하십시오.
 Wait for the selected look before saving.	선택한 외모가 적용된 뒤 저장하십시오.
+Wait for this adult preview to be verified again.	미리보기 캐릭터가 성인인지 다시 확인할 때까지 기다리십시오.
 Wait until Lucia is free and saving has finished.	루시아가 자유롭게 움직일 수 있고 저장이 끝날 때까지 기다리십시오.
 Waiting for a complete head and body. Pick again when ready.	머리와 몸을 모두 불러올 때까지 기다리는 중입니다. 준비되면 다시 선택하십시오.
 Waiting for all detail levels to confirm the shape.	모든 세부 묘사 수준에서 형태가 확인되기를 기다리는 중입니다.
@@ -3273,6 +3282,7 @@ Wear	착용
 Wear one item per category over this model. Select again to remove.	이 모델에 카테고리별로 아이템을 하나씩 착용합니다. 다시 선택하면 벗깁니다.
 Wearing an import needs three of the game's own garment files and, for the best fit, the lead's body. Modmee ships no game data and cannot open the game's archives itself.	가져온 의상을 입으려면 게임 원본 의상 파일 3개가 필요합니다. 주인공 체형에 가장 잘 맞습니다. Modmee에는 게임 데이터가 포함되어 있지 않으며 게임 압축 파일을 직접 열 수 없습니다.
 Wet skin	젖은 피부
+Wet skin and Motion need a verified adult preview.	미리보기 캐릭터가 성인으로 확인되어야 젖은 피부와 흔들림을 조정할 수 있습니다.
 What the people of the game wear (	게임 속 인물의 의상 (
 White	흰색
 Whole back	등 전체
@@ -3400,6 +3410,7 @@ restore their appearance; a look's clothes give way to their own	다른 외모�
 save it if you like it	마음에 들면 저장하십시오
 size, skin tone, every body slider	체격, 피부색, 체형 전체
 size, skin, wet skin, every body slider	체격, 피부, 물기, 체형 전체
+size, skin, wet skin, motion, all body sliders	체격, 피부, 젖은 피부, 흔들림 및 모든 체형 슬라이더
 the face as the game made it	게임 기본 얼굴
 the game's own fit and motion	기본 착용감과 동작
 their whole look and clothes - stand within 4 m of them	4m 이내에서 외모와 의상 복사

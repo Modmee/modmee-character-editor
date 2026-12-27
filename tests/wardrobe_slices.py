@@ -122,6 +122,7 @@ int cc_sex(const std::string&,int){return 1;}
 bool dv2_on(){return true;}
 int dv2_kind(uint32_t h){return wd_kind_of(h);}
 // No favorites here: the rows are those of the tables and of the game alone (tests/kept_rows.py has the rest).
+#define MM_BASE L"modmee"
 std::filesystem::path g_dir="no such folder";
 using WdFavorites=modmee::wardrobe::Favorites;
 WdFavorites g_wd_favorites;

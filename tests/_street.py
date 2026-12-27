@@ -128,6 +128,7 @@ constexpr uint64_t KID = 0x5CCCC;
 float src_stature(uintptr_t p);
 bool model_adult(uint64_t) { return false; }
 bool model_child(uint64_t m) { return m == KID; }
+#include "stock_heads.inc"
 """ + fn(plugin, "bool src_adult(const std::vector<Item>& worn") + part(plugin, "struct PersonRead {", "// People the adult check refused when everyone was read") + \
     part(plugin, "bool person_load(uint64_t model, PersonRead& r", "uint64_t g_src_active = 0;") + \
     (fn(plugin, "void group_switch()") if group else "void group_switch() {}\nbool group_back() { return false; }\n") + r"""
@@ -337,7 +338,7 @@ std::vector<std::pair<uint32_t, float>> read_body(uintptr_t p) {
     if (const auto* x = game::person(game::at(p))) for (int i = 1; i <= x->shape; ++i) v.emplace_back(i, .01f * float((game::at(p).kit + i) % 50));
     return v;
 }
-List capture(H h, bool* = nullptr) { const auto* p = game::find(h); const auto* x = p ? game::person(*p) : nullptr; return x && !x->mute ? x->outfit : List{}; }
+List capture(H h, bool* complete = nullptr) { const auto* p = game::find(h); const auto* x = p ? game::person(*p) : nullptr; if (complete) *complete=x && !x->mute; return x && !x->mute ? x->outfit : List{}; }
 std::map<uint32_t, List> pool;
 uint32_t coll_new() { static uint32_t n = 0; pool[++n] = {}; return n; }
 bool coll_valid(uint32_t c) { return pool.count(c) != 0; }
@@ -345,6 +346,8 @@ void coll_release(uint32_t c) { pool.erase(c); }
 bool coll_capture(uint32_t c, H h) { const auto* x = game::person(*game::find(h)); if (x && !x->mute) pool[c] = x->outfit; return x && !x->mute; }
 bool coll_capture_appearance(uint32_t c, H h) { const auto* x = game::person(*game::find(h)); if (x && !x->mute) pool[c] = x->looks; return x && !x->mute; }
 List coll_items(uint32_t c, bool* whole) { *whole = true; return pool.at(c); }
+template<size_t N> bool in(const uint32_t (&a)[N], uint32_t h) { return std::binary_search(a,a+N,h); }
+#include "people_capture.inc"
 bool hc_variant_ids(uintptr_t, List& ids) { ids.clear(); return true; }
 struct { bool on = false; int skin = 0; } g_pe;
 struct NpcEdit { uint64_t model = 0; int skin = 0; };

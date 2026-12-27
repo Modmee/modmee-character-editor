@@ -16,6 +16,7 @@ namespace Modmee.Setup
         public readonly bool IsLmb, HasSlots;
         public readonly int SlotCount;
         public readonly string Note;
+        internal readonly string NativeNotice;
         static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
         public override string ToString() { return Kind + "    " + Root; }
@@ -24,6 +25,75 @@ namespace Modmee.Setup
         {
             object value;
             return data.TryGetValue(field, out value) ? value as string : null;
+        }
+
+        static bool NativeLmb(string dir)
+        {
+            // The DLLs and manifests can arrive before Native Setup has made larp.exe.
+            // Their presence alone must not hide a working hosted installation.
+            return !Paths.Equals(Path.GetFileName(dir), "bin") && File.Exists(Path.Combine(dir, "larp.exe")) &&
+                (File.Exists(Path.Combine(dir, "larp-launcher.exe")) ||
+                 File.Exists(Path.Combine(dir, "larp-manifest.json")) ||
+                 File.Exists(Path.Combine(dir, "moonshot-setup.json")) ||
+                 File.Exists(Path.Combine(dir, "larp-game-dir.txt")) ||
+                 (File.Exists(Path.Combine(dir, "larp_runtime.dll")) && File.Exists(Path.Combine(dir, "larp_hal.dll"))));
+        }
+
+        // Follow VISE 1.1.0's runner selection even for a direct folder pick and
+        // when Transaction reopens the destination. Never redirect a write.
+        static string NativeLayout(string root, out string notice)
+        {
+            notice = null;
+            var here = new DirectoryInfo(root);
+            var outer = here.Parent;
+            bool child = Paths.Equals(here.Name, "native");
+            // darner-native.exe makes the child and needs its outer bootstrap.
+            // VISE also recognizes a standalone native/darner.exe without that tool.
+            bool standalone = child && (outer == null || !File.Exists(Path.Combine(outer.FullName, "darner.exe")));
+            if (standalone && (File.Exists(Path.Combine(root, "darner-native.exe")) ||
+                (File.Exists(Path.Combine(root, "darner_native.dll")) && !File.Exists(Path.Combine(root, "darner.exe")))))
+                throw new IOException("Restore the outer darner.exe before selecting Darner Native.");
+
+            // Check only the known alternatives: bin, bin/vise, vise and native.
+            var package = here;
+            if (Paths.Equals(package.Name, "vise")) package = outer;
+            if (package != null && (Paths.Equals(package.Name, "bin") || Paths.Equals(package.Name, "native")))
+                package = package.Parent;
+            string home = package != null && package != here && (NativeLmb(package.FullName) ||
+                File.Exists(Path.Combine(package.FullName, "darner.exe"))) ? package.FullName : root;
+            bool lmb = NativeLmb(home);
+            bool darner = File.Exists(Path.Combine(home, "darner.exe"));
+            if (lmb && darner) throw new IOException("LMB and Darner share this folder. Select a separate installation.");
+            if (!lmb && !darner)
+            {
+                if (File.Exists(Path.Combine(root, "larp-launcher.exe")) && !File.Exists(Path.Combine(root, "larp.exe")))
+                    throw new IOException("No larp.exe here. Finish Native Setup or select the hosted VISE in bin.");
+                return null;
+            }
+            Files.At(home, lmb ? "larp.exe" : "darner.exe");
+            bool enabled = File.Exists(Files.At(home, "xinput1_4.dll"));
+            if (lmb)
+            {
+                if (!Paths.Equals(root, home))
+                    throw new IOException("LMB Native uses VISE beside the root larp.exe. Install or select VISE there.");
+                notice = "LMB Native uses the root plugins folder. Setup leaves bin and launcher settings alone.";
+            }
+            else
+            {
+                bool native = !standalone && File.Exists(Files.At(home, "native/xinput1_4.dll"));
+                if (!standalone && !native && !enabled && File.Exists(Files.At(home, "native/xinput1_4.dll.off")))
+                    throw new IOException("VISE is disabled in native. Enable it in VISE Manager before installing Modmee.");
+                if (!Paths.Equals(root, native ? Path.Combine(home, "native") : home))
+                    throw new IOException(native ? @"Darner uses native\xinput1_4.dll. Install or select VISE in native." :
+                        "Select the outer darner.exe folder and check that VISE is enabled there.");
+                notice = standalone ? "Check vise.log beside the standalone darner.exe." :
+                    native && enabled ? @"Both Darner proxies exist. Native takes priority. Check native\vise.log." :
+                    "Start Darner from the outer darner.exe folder. Check vise.log in the selected folder.";
+                enabled = native || enabled;
+            }
+            if (!enabled)
+                throw new IOException("Enable VISE first. Its xinput1_4.dll is missing or disabled here.");
+            return lmb ? "LMB Native" : "Darner";
         }
 
         public Installation(string folder)
@@ -38,6 +108,7 @@ namespace Modmee.Setup
             if (!File.Exists(core) || !Directory.Exists(plugins) ||
                 !(File.Exists(json) || File.Exists(Files.At(Root, "plugins/vise-menu.asi"))))
                 throw new IOException("VISE was not found. Select the folder containing vise_core.dll and plugins.");
+            string native = NativeLayout(Root, out NativeNotice);
             var parent = Directory.GetParent(Root);
             string outer = parent.FullName;
             bool lmbTree = Paths.Equals(Path.GetFileName(Root), "vise") && Paths.Equals(parent.Name, "bin");
@@ -55,8 +126,8 @@ namespace Modmee.Setup
             // alone is not enough to authorize writes above the VISE folder.
             bool scriptPair = scripts && runner && File.Exists(Path.Combine(home,"bin","launcher.ps1")) &&
                 File.Exists(Path.Combine(home,"bin","launch.ps1"));
-            IsLmb = classic || (direct && (desktop || scriptPair) && runner && !vodka);
-            if (IsLmb && !vodka && runner && (desktop || scriptPair))
+            IsLmb = native != null ? native == "LMB Native" : classic || (direct && (desktop || scriptPair) && runner && !vodka);
+            if (native == null && IsLmb && !vodka && runner && (desktop || scriptPair))
             {
                 Files.At(home,"bin/larp.exe");
                 if (desktop) Files.At(home,"larp-launcher.exe");
@@ -68,7 +139,7 @@ namespace Modmee.Setup
                 }
                 LmbRoot = home;
             }
-            Kind = IsLmb ? "LMB" : vodka ? "Vodka" : "VISE";
+            Kind = native ?? (IsLmb ? "LMB" : vodka ? "Vodka" : "VISE");
             SlotCount = Directory.GetFiles(plugins, "modmee_character_*.asi").Length;
             HasSlots = SlotCount != 0;
             VersionText = "unknown";
@@ -83,7 +154,11 @@ namespace Modmee.Setup
             Version current;
             if (!Version.TryParse(Value(data, "version"), out current)) return;
             VersionText = current.ToString();
-            if (current >= new Version("0.8.0"))
+            if (native != null && current < new Version("1.1.0"))
+                Note = "Use VISE 1.1.0 or newer for native runners. Setup leaves VISE unchanged.";
+            else if (native != null)
+                Note = "Check that this VISE starts in vise.log. Setup does not change it.";
+            else if (current >= new Version("0.8.0"))
                 Note = "This VISE is new enough for Modmee. Setup does not change it.";
             else if (Value(data, "target_build") != "1.0.2.1" || Value(data,"schema") != "vise.bundle_manifest.v1")
                 Note = "VISE " + VersionText + " is made for another game build or has another layout. Setup does not change it. " + Newest;
@@ -101,17 +176,22 @@ namespace Modmee.Setup
             if (!start.Exists) { error = "Folder not found."; return result; }
             if (Paths.Equals(start.Name, "plugins") && start.Parent != null) start = start.Parent;
             var seen = new HashSet<string>(Paths);
-            var prefixes = new [] { "", "vodka", "lmb", "larp", "larp-more-better" };
+            var prefixes = new [] { "", "vodka", "lmb", "larp", "larp-more-better", "darner" };
             foreach (var prefix in prefixes)
-            foreach (var suffix in new [] { "", "bin", "bin/vise", "vise" })
+            foreach (var suffix in new [] { "", "bin", "bin/vise", "vise", "native" })
             {
                 var path = Path.GetFullPath(Path.Combine(start.FullName, prefix, suffix));
+                if ((suffix == "native" || prefix == "darner") &&
+                    !File.Exists(Path.Combine(start.FullName, prefix, "darner.exe")) &&
+                    !(suffix == "native" && File.Exists(Path.Combine(path, "darner.exe")) &&
+                      File.Exists(Path.Combine(path, "darner_native.dll")))) continue;
                 if (!seen.Add(path) || !File.Exists(Path.Combine(path, "vise_core.dll"))) continue;
                 try { result.Add(new Installation(path)); }
                 catch (Exception e) { error = e.Message; }
             }
             // #87: a chosen folder without VISE in any known place left the window unchanged, as if the pick was ignored.
-            if (result.Count == 0 && error == null)
+            if (result.Count != 0) error = null;
+            else if (error == null)
                 error = "No VISE found in the chosen folder. Select the folder that contains vise_core.dll and plugins.";
             return result;
         }

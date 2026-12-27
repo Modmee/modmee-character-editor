@@ -18,6 +18,9 @@ code = r'''
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -60,6 +63,8 @@ std::vector<Item> coll_items(uint32_t c,bool* complete=nullptr){if(complete)*com
 }
 void coll_release(uint32_t c){assert(c==1 && held); held=false; ++releases;}
 void logf(const char*,...){}
+#define MM_BASE L"modmee"
+std::filesystem::path g_dir = ".";
 #include "wardrobe_more.inc"
 std::string wd_lower(std::string);
 int wd_body_sex(){return 1;}
@@ -396,6 +401,36 @@ int main(){
     assert(wd_marked({b},b) && !wd_marked({a},b));
     assert(wd_favorite_key(WD_XARG)!=wd_favorite_key(WD_XARG+1));
     puts("PASS compatible styles, absent slots skipped, precise worn state and independent stars");
+    g_pe.on=false;
+    lib={}; probes.clear(); releases=0;
+    g_wd_extra.clear(); g_wd_extra_of.clear(); g_wd_mask_ids.clear();
+    g_wd_slot={{0xabcdef01,WD_MASK},{0xabcdef02,WD_MASK},{0xabcdef03,WD_WRAP}};
+    std::ofstream("modmee_masks.tsv",std::ios::binary)
+        << "# comment\nabcdef01\tPaper Moon\r\nABCDEF01\tDuplicate\n"
+        << "abcdef02\t   \nabcdef02\tBad\tLabel\nabcdef02 Wrong separator\n"
+        << "abcdef03\tWrong slot\nabcdef04\tMissing\n";
+    while(!wd_library_tick(100)) {}
+    build_search();
+    assert(wd_extra(0xabcdef01)->label=="Paper Moon ABCDEF01");
+    assert(wd_extra(0xabcdef01)->low=="paper moon abcdef01");
+    assert(wd_extra(0xabcdef02)->label=="Full mask ABCDEF02");
+    assert(wd_extra(0xabcdef03)->label=="Face cover ABCDEF03");
+    assert(!probes.count(0xabcdef04));
+    assert(wd_library_label({0xabcdef01,WD_MASK,"Built in"})=="Built in ABCDEF01");
+    puts("PASS optional mask labels, duplicates, malformed rows and discovery boundaries");
+    assert(search(4,19,1,"Paper Moon",v)==std::vector<uint32_t>{0xabcdef01});
+    assert(search(4,19,1,"abcdef01",v)==std::vector<uint32_t>{0xabcdef01});
+    for (size_t size : {65536u,65537u}) {
+        WdLibrary sample;
+        std::string names = "00000000\tZero\nffffffff\tReserved\n12345678\tBad%name\nabcdef02\t" +
+            std::string(54,'Z') + "\nabcdef01\t" + std::string(53,'A') + "\n";
+        names.resize(size, '#');
+        std::ofstream("modmee_masks.tsv",std::ios::binary) << names;
+        wd_mask_labels(sample);
+        assert(sample.mask_labels.size() == (size==65536 ? 1u : 0u));
+        if (size==65536) assert(sample.mask_labels.at(0xabcdef01)==std::string(53,'A'));
+    }
+    puts("PASS mask search by name and ID, file and name limits");
 }
 '''
 

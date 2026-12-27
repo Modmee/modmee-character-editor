@@ -120,6 +120,18 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(tmp / 'counts.cpp'), '-o', str(tmp / 'counts')], check=True)
     for code_of in ('ko-KR', 'zh-CN'):
         pack = root / 'plugins' / f'modmee_language.{code_of}.tsv'
+        if code_of == 'zh-CN':
+            assert pack.stat().st_size <= 1024 * 1024
+            labels = {}
+            for line in pack.read_text(encoding='utf-8-sig').splitlines():
+                if not line or line.startswith('#'):
+                    continue
+                key, value = line.split('\t')
+                assert key and value.strip() and key not in labels and len(line.encode()) <= 2048, key
+                labels[key] = value
+            assert len(labels) <= 8192
+            for key in ('1 piece', '100 pieces', 'Star this outfit', 'Preview studio'):
+                assert labels[key] != key
         out = subprocess.run([str(tmp / 'counts'), str(pack)], check=True, stdout=subprocess.PIPE, text=True).stdout
         seen = {}
         for row in out.splitlines():

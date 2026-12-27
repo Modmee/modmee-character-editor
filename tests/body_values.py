@@ -40,6 +40,7 @@ code = r"""
 #include <utility>
 #include <vector>
 #include "core/document.hpp"
+#include "npc_effects.hpp"
 #include "core/npc_variant.hpp"
 #include "core/snapshot.hpp"
 #include "impex_fmt.h"

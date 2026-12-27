@@ -23,7 +23,8 @@ code = r'''
 #include <cstdio>
 #include <cstring>
 #include <string>
-''' + section("jiggle.inc", "struct JgCtl {", "void jg_fault(") + r'''
+''' + section("jiggle.inc", '#include "npc_effects.hpp"', "void jg_fault(") + r'''
+namespace npc_motion {void pose(uintptr_t){} void stop(){}}
 // Five local transforms, root and five world transforms. Slot 4 is the parent.
 struct Buffer {
     float pose[11][12]{};
@@ -122,6 +123,6 @@ int main() {
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / "bounce_retry"
     subprocess.run(["clang++", "-std=c++20", "-O1", "-fsanitize=address,undefined",
-                    "-fno-sanitize-recover=all", "-x", "c++", "-", "-o", exe],
+                    "-fno-sanitize-recover=all", "-I", str(src), "-x", "c++", "-", "-o", exe],
                    input=code, text=True, check=True)
     subprocess.run([exe], cwd=tmp, check=True)

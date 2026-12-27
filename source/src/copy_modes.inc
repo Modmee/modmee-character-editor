@@ -67,8 +67,8 @@ std::string cpy_donor(const CcRow& r, PersonRead& donor, std::string& name)
         g_near_skip_model = skipModel;
         if (!found || !p)
             return "Move within 4 m of a person first.";
-        donor.items = capture(person);
         std::string why;
+        donor.items = person_outfit(person, p, donor.model, why);
         if (donor.items.size() < 3 || model_child(donor.model) || !src_adult(donor.items, p, donor.model, why)) {
             logf("nearest person: model %016llx, %.1f m away, is refused - %s", static_cast<unsigned long long>(donor.model), distance, why.empty() ? "a child's model, or too few pieces to read" : why.c_str());
             return "This person could not be checked as an adult. Nothing changed.";
@@ -566,13 +566,13 @@ void cpy_head(const CcRow& r)
 // ---- Everything: the whole-look path with the person's clothes (look_clothes on)
 void cpy_everything(const CcRow& r)
 {
+    if (r.act == A_NEAREST) {
+        live_begin(cc_other(), true);
+        return;  // the clothes option and walk wait for the final adult check in live_tick
+    }
     if (!g_cfg.look_clothes) {
         g_cfg.look_clothes = true;
         ini_set("look_clothes", "1");
-    }
-    if (r.act == A_NEAREST) {
-        live_begin(cc_other(), true);
-        return;
     }
     if (r.arg < 0 || r.arg >= static_cast<int>(g_people.size())) return;
     lc_arm(r.arg);  // their clothes too, once the look is on (lc_tick: one Undo step)
@@ -715,7 +715,7 @@ void cpy_press_person(const CcRow& r)
     switch (mode) {
     case CPY_ALL:
         cpy_everything(r);
-        if (r.act!=A_NEAREST && !lc_unconfirmed()) break;
+        if (r.act==A_NEAREST || !lc_unconfirmed()) break;
         walk_copy_person(r, true);  // walkstyle: their walk too (in the look's Undo step)
         lc_staged();
         break;

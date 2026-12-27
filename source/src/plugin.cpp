@@ -146,7 +146,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.3"
+#define CORE_VERSION "0.43.4"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -6295,6 +6295,7 @@ float src_stature(uintptr_t p);  // from the model's size factor
 // its name: the head belongs to that one model. People with a kid / infant head or a child's name are on CHILD_MODELS.
 bool model_adult(uint64_t m) { return m && std::binary_search(std::begin(ADULT_MODELS), std::end(ADULT_MODELS), m); }
 bool model_child(uint64_t m) { return m && std::binary_search(std::begin(CHILD_MODELS), std::end(CHILD_MODELS), m); }
+#include "stock_heads.inc"
 bool complete_look_legs(uint64_t model, std::vector<Item>& items)
 {
     if (!g_cfg.body_meshes || !model_adult(model) || model_child(model) ||
@@ -6305,6 +6306,10 @@ bool complete_look_legs(uint64_t model, std::vector<Item>& items)
 }
 bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::string& why, float st_known = -1.f)
 {
+    if (!model) {
+        why = "the person's model could not be read";
+        return false;
+    }
     if (worn.empty()) {
         why = "what they wear could not be read";
         return false;
@@ -6313,21 +6318,19 @@ bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::
         why = "the game's data names this person a child";
         return false;
     }
-    bool head = model_adult(model), child = false;
-    for (const auto& it : worn) {
-        head = head || std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), it.h);
-        child = child || std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), it.h);
+    stock_heads::Check heads;
+    for (auto i : worn) {
+        if (!heads.read(model, i)) {
+            why = "an unreadable, child or conflicting piece in the record";
+            return false;
+        }
     }
-    if (child) {
-        why = "wears something from a child's wardrobe";
-        return false;
-    }
-    if (!head) {
-        why = "no adult head: neither a head on the game's list of adult heads nor a person with an adult head of their own";
+    if (!heads.verified && !model_adult(model)) {
+        why = "no adult head or verified adult model in the record";
         return false;
     }
     const float st = st_known >= 0 ? st_known : (p ? src_stature(p) : 0.f);
-    if (!(st >= SRC_MIN_STATURE)) {
+    if (!std::isfinite(st) || st < SRC_MIN_STATURE) {
         char b[96];
         snprintf(b, sizeof b, "body length %.3f is under the adult minimum %.2f (or not readable)", st, SRC_MIN_STATURE);
         why = b;
@@ -7117,6 +7120,7 @@ void menu_shutdown()
 #include "fit.inc"
 #include "clothmesh.inc"
 #include "snapshot_files.inc"
+#include "people_capture.inc"
 #include "spawn_outfit.inc"  // 0.42.7: a person in a certain outfit is asked for by the outfit's name
 #include "other_look.inc"
 #include "haircol.inc"
@@ -7558,6 +7562,10 @@ void tick_steps(double dt)
     tk_lap("menu controls");
     STEADY("ViceNet", vn::tick(););  // vn.inc: ViceNet, when it runs in the same game
     tk_lap("ViceNet");
+    // Retire NPC springs even on transitions that bypass the editor tick.
+    if ((npc_fx::copy.p || !npc_fx::world.empty()) &&
+        (in_load() || g_game_cut || g_bs.st!=BodySwap::Off || importSwitch.busy() ||
+         imported::visual::live() || g_stage==Stage::Broken)) npc_fx::pause();
     if (g_subj.on) {
         // (12-11, the owner's fight at 02:14 local) The copy's script stopped running the mod for 10 s and came back
         // (the same program 0000002F0D800000 showed him and deleted the copy at 02:14:23.37): it paused, it did not end.
@@ -7695,6 +7703,7 @@ void tick_steps(double dt)
         }
     }
     const bool bs_hold = bs_tick(!in_load() ? 0 : g_load_black ? 2 : 1);
+    npc_fx::swapping=bs_hold || g_bs.st!=BodySwap::Off;
     tk_lap("body swap");
     // While the game loads (black screen, loading screen) it takes the world and Lucia apart: touch nothing then.
     // 12-07/08: two of three loads that never ended had a body-shape write as the mod's last act.
@@ -7713,6 +7722,7 @@ void tick_steps(double dt)
     }
 
     if (!bs_hold && !g_bs_on && !g_subj.on && !sync_story_actor()) {
+        npc_fx::pause();
         surface::pause(); rig::stop();
         hh_clear_targets();
         return;
@@ -7721,6 +7731,7 @@ void tick_steps(double dt)
     STEADY_VITAL("dress gate", gt_tick(););  // the dress gate: the game's own outfits for the played one get the look and the set first
     tk_lap("dress gate");
     if (!bs_hold && imported::playtick(dt)) {
+        npc_fx::pause();
         surface::pause(); rig::stop();
         hh_clear_targets();
         return;
@@ -8195,7 +8206,9 @@ void tick_steps(double dt)
             if (!src_default()) {
                 // Another person's look: adults only, checked on what was just read. Fail closed.
                 std::string why;
-                if (!src_adult(items, mp, g_cfg.src_model, why)) {
+                if (!stock_heads::consistent(g_cfg.src_model, outfit, app))
+                    why = "unreadable, child or conflicting source pieces";
+                if (!why.empty() || !src_adult(items, mp, g_cfg.src_model, why)) {
                     logf("become: model %016llx is refused - %s", (unsigned long long)g_cfg.src_model, why.c_str());
                     if (g_mped_ours)
                         delete_ped(g_mped);

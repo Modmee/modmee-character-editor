@@ -5,6 +5,7 @@ struct Draft {
     variants::Look base;
     std::string name;
     int skin=0;
+    NpcEffects effects;
     float size=0;
     std::map<uint32_t,float> controls;
     WearSet wear;
@@ -12,8 +13,9 @@ struct Draft {
         auto look=base.encode();
         if (look.empty() || name.empty() || ix::display_name(name)!=name ||
             skin < -100 || skin>100 || !std::isfinite(size) || (size && (size<.7f || size>1.3f)) ||
-            controls.size()>2000) return {};
+            !effects.valid() || controls.size()>2000) return {};
         std::string data="MMCHAR 1\n"+name+"\n"+hex(skin+100)+"\n"+hex(std::bit_cast<uint32_t>(size))+"\n";
+        data+=effects.encode();
         for (auto [id,v]:controls) {
             if (!id || !std::isfinite(v) || v<CC_MIN_CTL || v>CC_MAX_CTL) return {};
             data+="c "+hex(id)+" "+hex(std::bit_cast<uint32_t>(v))+"\n";
@@ -62,10 +64,13 @@ struct Draft {
             d.skin=int(a)-100;
             d.size=std::bit_cast<float>(b);
             int rows=0;
+            unsigned fields=0;
             while (!tail.starts_with("MMNPC ")) {
                 auto row=line();
                 if (row.empty() || row.size()>1200 || ++rows>3000) return false;
-                if (row.starts_with("c ")) {
+                if (NpcEffects::field(row)) {
+                    if (!d.effects.read(row,fields)) return false;
+                } else if (row.starts_with("c ")) {
                     auto p=row.find(' ',2);
                     if (p==row.npos || !number(row.substr(2,p-2),a) || !number(row.substr(p+1),b) ||
                         !d.controls.emplace(a,std::bit_cast<float>(b)).second) return false;
@@ -105,8 +110,11 @@ bool legacyDraft(std::string_view bytes,const ix::File& f,Draft& d)
     if (!marker || dropped!=f.dropped || !variants::Look::decode(snapshot,d.base) || d.base.model!=f.h.model) return false;
     d.name=f.h.name;
     bool sized=false,tinted=false;
+    unsigned fields=0;
     for (auto& row:f.body) {
-        if (row.starts_with("wear")) {
+        if (NpcEffects::field(row)) {
+            if (!d.effects.read(row,fields)) return false;
+        } else if (row.starts_with("wear")) {
             if (!modmee::Document::wardrobe(row,WD_N) || !wd_read_line(row.c_str(),d.wear)) return false;
         } else if (row.starts_with("size ")) {
             if (sized) return false;
@@ -148,6 +156,7 @@ bool current(Draft& d)
     if (d.name.empty()) d.name="NPC "+hex(s.model);
     d.size=s.size;
     d.skin=s.skin;
+    d.effects=s.effects;
     d.controls.insert(s.over.begin(),s.over.end());
     d.wear=s.wear;
     return variants::acceptable(d.base);
@@ -196,6 +205,8 @@ std::string apply(const Draft& draft)
         else ++missing;
     }
     s.skin=draft.skin;
+    s.effects=draft.effects;
+    s.fx_undo={};
     s.size=draft.size>s.own+.002f && s.own<=CC_MAX_SIZE ?
         std::clamp(draft.size,std::max(s.own,CC_MIN_SIZE),CC_MAX_SIZE):0;
     s.variant_size=draft.size;

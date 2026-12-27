@@ -23,6 +23,7 @@ assert "if (g_npc.variant) variants::attach();" in editor
 code=r'''
 #include "core/npc_variant.hpp"
 #include "core/document.hpp"
+#include "npc_effects.hpp"
 #include "core/snapshot.hpp"
 #include <cassert>
 #include <cstring>
@@ -198,6 +199,12 @@ std::vector<NpcEdit> g_npc_edits;
 bool hc_variant_ids(uintptr_t p,std::vector<Item>& ids){
     auto& x=actor(entity_guid(p));ids=x.hair;return x.hairRead;
 }
+namespace story_body { constexpr int head=1; int model_slot(uint32_t h){return h==1?head:0;} }
+namespace zt { constexpr uint32_t HEADS[]={1}, CHILD_ITEMS[]={0xfffffffe}; }
+template<size_t N> bool in(const uint32_t (&a)[N],uint32_t h){return std::binary_search(a,a+N,h);}
+bool model_adult(uint64_t m){return m!=8;}
+auto capture(H h,bool* complete){*complete=!incomplete;return actor(h).outfit;}
+#include "people_capture.inc"
 #include "npc_variants.inc"
 #include "npc_variant_menu.inc"
 ''' + part(editor,'bool npc_read(const std::filesystem::path&','void npc_load_all()') + part(editor,'bool pe_persist(', '// Save: what differs') + r'''
@@ -360,11 +367,18 @@ int main(){
     CHECK(g_pe.dirty && g_cc.page==P_BODY && !fs::exists("world.txt"));
     NpcEdit e,restored;
     e.model=e.look=x.model;e.variant=g_pe.variant;
+    e.effects.wet=91;e.effects.motion={.95f,1.75f,.8f,.45f,-12.f};
     CHECK(pe_persist(e,"adult",false) && npc_read("world.txt",restored));
+    CHECK(restored.effects==e.effects);
+    for (auto bad:{"wet 101","wet 1\nwet 2","wet -1","wet 10bad","jiggle butt nan","jiggle soft 2",
+                 "jiggle breast 2.5","jiggle rear_height -26","jiggle fake 0","jiggle soft .1\njiggle soft .2"}) {
+        std::ofstream("badfx.txt")<<"model 15\nsize 1.0\n"<<bad<<"\n";
+        NpcEdit invalid;CHECK(!npc_read("badfx.txt",invalid));
+    }
     CHECK(restored.variant==x.encode() && restored.look_items==x.pieces() && restored.kit==99 && restored.look_dofs==x.controls);
     std::ofstream("old.txt")<<"model 15\nlook 14\nsize 1.02\n";
     NpcEdit old;
-    CHECK(npc_read("old.txt",old) && old.model==21 && old.look==20 && old.variant.empty());
+    CHECK(npc_read("old.txt",old) && old.model==21 && old.look==20 && old.variant.empty() && !old.effects.any());
     CHECK(pool.empty() && source==a);
     printf("PASS malformed inputs, missing reads, refused item, stale load, draft commit, world reload, legacy. %d total checks, %d private stream writes\n",checks,writes);
 }

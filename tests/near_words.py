@@ -51,6 +51,7 @@ def swap(text, old, new):
 # ---- 1. Copy: Everything of the nearest person
 code = world_of("near_person.py")
 code = code[:code.index("int main()\n{")]
+code = swap(code, "void lc_arm_nearest(Ped){lc_arm(-2);}", "void lc_arm_nearest(Ped);")
 code = swap(code, "void logf(const char*,...){}", r"""std::vector<std::string> told;
 void logf(const char* f,...){char b[900];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);told.push_back(b);}""")
 code = swap(code, "bool nearest_person(Ped,uintptr_t& p,Ped& h,uint64_t& m,float& d){p=77,h={77,0},m=M,d=1;return true;}",
@@ -72,11 +73,11 @@ struct Step { std::string what; };
 std::vector<Step> g_cc_undo;
 int g_cc_undo_key = 0;
 bool cc_mark(int) { g_cc_undo.push_back({}); return true; }
-struct { std::unique_ptr<int> prior; } g_lc;
+std::string g_walk_pick;
+struct { std::unique_ptr<int> prior; struct { std::string walk; } effects; } g_lc;
 bool lc_unconfirmed() { return false; }
 void lc_staged() {}
 bool cc_other() { return g_cc_who != PERSCHAR_LUCIA; }
-bool model_child(uint64_t) { return false; }
 namespace walk {
 enum { A_OWN = 1, A_NEAREST, A_PERSON, A_DATA };
 """ + part(walk, "struct Pick {", "};") + r"""};
@@ -86,14 +87,16 @@ void set_pick(const Pick& k) { g_pick = k; }
 std::string who_name(uint32_t w) { return w == PERSCHAR_JASON ? "Jason" : "Lucia"; }
 std::string pick_text(const Pick& k) { return k.name; }
 std::string hex8(uint32_t h) { char b[12]; snprintf(b, sizeof b, "%08x", h); return b; }
-std::string pick_of(int act, int, Pick& out) {  // the nearest person's walk: found by itself, as in the mod
+std::string pick_of(int act, int, Pick& out, Ped expected={}) {
     uintptr_t p = 0; Ped h{}; uint64_t m = 0; float d = 0;
     if (act != A_NEAREST || !nearest_person({5, 0}, p, h, m, d)) return "Move within 4 m of a person first.";
+    if (expected.valid() && (expected.lo!=h.lo || expected.hi!=h.hi)) return "changed";
     out.kind = 1, out.model = m, out.name = "somebody", out.style = 0xA1A1A1A1;
     return {};
 }
 """ + fn(walk, "bool here()") + fn(walk, "void choose(const Pick& k, bool own_step, const std::string& what)") + "}\n" \
     + fn(walk, "void walk_copy_person(const CcRow& r, bool with_look)") \
+    + fn((src / "creator.inc").read_text(), "void lc_arm_nearest(") \
     + part(modes, "void cpy_everything(const CcRow& r)", "    if (r.arg < 0") + "}\n" \
     + "void press_row() {\n    CcRow r;\n    r.act = A_NEAREST;\n    enum { CPY_ALL };\n    switch (CPY_ALL) {\n" \
     + part(modes, "    case CPY_ALL:\n        cpy_everything(r);", "    case CPY_WALK:") + r"""    }
@@ -105,15 +108,18 @@ void fresh(uint32_t who = PERSCHAR_LUCIA) {
     clear(who);
     nobody = reading = gone = bodyless = false, no = nullptr, only = 0;
     g_bc_want = -1, g_src_force = false, g_cc.open = true;
-    walk::g_pick = {}, g_cc_undo.clear(), told.clear();
+    walk::g_pick = {}, g_cc_undo.clear(), told.clear(), g_cfg.look_clothes=false;
 }
 void wait(double s) { for (double t = 0; t < s; t += .05) g_now += .05, live_tick(); }
-bool untouched() { return walk::pick().kind == 0 && g_cc_undo.empty() && g_src_items.empty() && records.empty(); }
+bool untouched() { return !g_cfg.look_clothes && walk::pick().kind == 0 && g_cc_undo.empty() && g_src_items.empty() && records.empty(); }
 #define SAYS(words, name) TELL(g_cc_note == (words), "%s: F5 says \"%s\"", name, g_cc_note.c_str())
 #define NOTHING(at) TELL(untouched(), "%s: something of theirs went on (walk: %s, Undo steps: %zu)", at, walk::pick().name.c_str(), g_cc_undo.size())
 int main() {
     // taken: their look and their walk
-    fresh(), press_row(), wait(1);
+    fresh(), press_row();
+    NOTHING("pending");
+    wait(1);
+    TELL(g_cfg.look_clothes, "an adult: their clothes go on too");
     SAYS("Selected person read.", "an adult");
     TELL(g_src_items == person && walk::pick().name == "somebody", "an adult: the look and the walk go on");
     // refused: fourteen presses, as in a player's log
@@ -147,12 +153,15 @@ int main() {
     // refused a moment later: they walk away, their body cannot be read, a piece that comes with their appearance is a child's
     fresh(), press_row(), gone = true, wait(1);
     SAYS(STAY, "they walk away");
+    NOTHING("gone");
     TELL(g_src_items.empty() && records.empty() && logged("nearest person: nobody is taken - they left"), "they walk away: no line in the log says so");
     fresh(), bodyless = true, press_row(), wait(4);
     SAYS(STAY, "not read in time");
+    NOTHING("body unavailable");
     TELL(g_src_items.empty() && logged("nearest person: nobody is taken - their look was not read"), "not read in time: no line in the log says so");
     fresh(), press_row(), no = "wears something from a child's wardrobe", wait(1);
     SAYS(STAY, "refused with all their pieces");
+    NOTHING("late refusal");
     TELL(g_src_items.empty() && records.empty() && logged("child's wardrobe"), "refused with all their pieces: no line in the log says so");
     printf("%d checks, %d failed\n", checks, failed);
     return failed != 0;

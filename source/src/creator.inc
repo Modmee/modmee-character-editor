@@ -3053,6 +3053,7 @@ enum CcAct {
     , A_COPY_HEAD_BODY  // copy modes: "Their body too" under Copy > Head (chip 0 off, 1 on; copy_head_body)
     , A_SLEEP_IN  // the Outfits page's "Lucia sleeps in": the next saved outfit, after the last one the game's own (sleep_in.inc)
     , A_LOOK_MIX
+    , A_PE_WET, A_PE_JG, A_PE_FX_UNDO
 };
 struct CcState {
     bool open = false, loaded = false, cmp = false;
@@ -4237,7 +4238,13 @@ float cc_rand(float lo, float hi)
 
 // ---- the pages -------------------------------------------------------------------------------------
 // A person of the world in the editor (12-09 rebuild): see pe_begin below.
+namespace npc_fx { bool ready(); }
 struct PeSession {
+    NpcEffects effects;
+    NpcEffectHistory fx_undo;
+    uintptr_t fx_ptr=0;
+    uint64_t fx_lo=0, fx_hi=0;
+    uint32_t fx_load=0;
     std::string variant; // framed full look, independent of the per-model cache
     uint32_t kit=0;
     float variant_size=0;
@@ -5622,6 +5629,7 @@ const std::vector<Item>& npc_own() { return npc_worn_foreign() ? g_npc.fresh : g
 uint32_t npc_own_kit() { return g_npc.worn_kit && !npc_worn_foreign() ? g_npc.worn_kit : g_npc.fresh_kit; }
 bool g_npc_browse = false;  // the list of everyone is open to pick a person of the world
 struct NpcEdit {
+    NpcEffects effects;
     std::string variant; // framed full look, independent of the per-model cache
     std::vector<Item> variant_outfit;
     uint32_t kit=0;
@@ -6065,7 +6073,9 @@ bool npc_read(const std::filesystem::path& f, NpcEdit& e)
     modmee::Document document;
     if (!document.read(_wfopen(f.c_str(), L"rb"),WD_N)) return false;
     bool frozen=false;
+    unsigned effects=0;
     for (const auto& row:document.lines) {
+        if (NpcEffects::field(row) && !e.effects.read(row,effects)) return false;
         if (row.starts_with("variant ")) {
             if (frozen || row!="variant 1") return false;
             frozen=true;
@@ -6135,7 +6145,7 @@ void npc_load_all()
                          static_cast<unsigned long long>(e.model), static_cast<unsigned long long>(e.look), e.look_id.size(), e.look_items.size());
             }
         }
-        if (!e.ctl.empty() || e.size > 0 || e.skin || e.look || !e.wear.empty()) {  // what pe_apply_all saves
+        if (!e.ctl.empty() || e.size > 0 || e.skin || e.effects.any() || e.look || !e.wear.empty()) {  // what pe_apply_all saves
             e.gen = ++g_npc_gen;
             g_npc_edits.push_back(e);
         }
@@ -6184,6 +6194,7 @@ void pe_begin()
                 g_pe.over[id] = v;
             g_pe.size = e.size;
             g_pe.skin = e.skin;
+            g_pe.effects = e.effects;
             g_pe.wear = e.wear;
             g_pe.saved = true;
             if (e.look && !e.look_items.empty()) {
@@ -6210,6 +6221,7 @@ void pe_begin()
 // the file fails. The loader only reads .txt files, never the staging file.
 bool pe_persist(const NpcEdit& e, const std::string& label, bool clear)
 {
+    if (!e.effects.valid()) return false;
     const auto file = npc_file(e.model);
     if (clear)
         return DeleteFileW(file.c_str()) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -6232,6 +6244,7 @@ bool pe_persist(const NpcEdit& e, const std::string& label, bool clear)
         fprintf(f, "look %016llx\n", static_cast<unsigned long long>(e.look));
     if (e.skin)
         fprintf(f, "skin %d\n", e.skin);
+    fputs(e.effects.encode().c_str(), f);
     for (const auto& [id, v] : e.ctl)
         fprintf(f, "ctl %08x %.6f\n", id, v);
     wd_write(f, e.wear);
@@ -6265,6 +6278,11 @@ bool pe_apply_all(int session)
     }
     s.apply_until = -1;
     NpcEdit e;
+    if ((s.effects.any() || !s.fx_undo.past.empty()) && !npc_fx::ready()) {
+        g_cc_note = "Wait for this adult preview to be verified again.";
+        return false;
+    }
+    e.effects = s.effects;
     e.model = s.model;
     e.size = s.size > s.own + 0.002f ? std::clamp(s.size, std::max(s.own, CC_MIN_SIZE), CC_MAX_SIZE) : 0.f;
     e.skin = std::clamp(s.skin, -100, 100);
@@ -6279,7 +6297,7 @@ bool pe_apply_all(int session)
         else e.variant_outfit=s.variant_outfit;
     }
     e.wear = s.wear;
-    const bool clear = e.ctl.empty() && e.size <= 0 && !e.skin && !e.look && e.wear.empty();
+    const bool clear = e.ctl.empty() && e.size <= 0 && !e.skin && !e.effects.any() && !e.look && e.wear.empty();
     if (!sharing::guard() || !sharing::worldBackup()) return false;
     if (!pe_persist(e, s.label, clear)) {
         g_cc_note = "Could not save " + s.label + ". The world is unchanged. Your preview is still open.";
@@ -6348,6 +6366,7 @@ void pe_reset()
     s.over.clear();
     s.size = 0;
     s.skin = 0;
+    s.fx_undo.change(s.effects, {}, g_now);
     if (s.look) {
         for (const auto& [id, v] : s.look_dofs)
             s.back.insert(id);
@@ -6558,13 +6577,20 @@ void pe_put_saved(int idx)
     float size = 0;
     int skin = 0;
     std::vector<std::pair<uint32_t, float>> ctl;
+    NpcEffects effects;
+    unsigned fields=0;
     WearSet own, alt;  // the set for the character's own body, and the one for the other sex's
     for (const auto& row:document.lines) {
         const char* line=row.c_str();
         unsigned id = 0;
         float v = 0;
         int sv = 0;
-        if (wd_read_line(line, own)) {
+        if (NpcEffects::field(row)) {
+            if (!effects.read(row,fields)) {
+                g_cc_note="Invalid wet skin or motion settings. Nothing changed.";
+                return;
+            }
+        } else if (wd_read_line(line, own)) {
         } else if (line[0] == 'x' && wd_read_line(line + 1, alt)) {
         } else if (!strncmp(line, "look ", 5))
             look = trim(line + 5);
@@ -6616,6 +6642,8 @@ void pe_put_saved(int idx)
     // its size: only upward from the person's own (never below CC_MIN_SIZE); its skin tone
     s.size = size > s.own + 0.0015f ? std::clamp(size, std::max(s.own, CC_MIN_SIZE), CC_MAX_SIZE) : 0.f;
     s.skin = skin;
+    s.effects = effects;
+    s.fx_undo = {};
     // its wardrobe pieces: the set made for a body of this person's sex
     WearSet w = (own_sex && s.sex && own_sex != s.sex) ? alt : own;
     w.was.clear(), w.base.clear();  // (what Lucia or Jason wore before a pick: not this person's)
@@ -6738,12 +6766,7 @@ CompanionChoice read_companion(uint32_t who)
         pick.source=std::move(saved.items);
         complete_look_legs(pick.model,pick.source);
     }
-    bool adult=model_adult(pick.model);
-    for (const auto& i:pick.source) {
-        if (in(zt::CHILD_ITEMS,i.h)) { pick.model=0; break; }
-        adult=adult || in(zt::HEADS,i.h);
-    }
-    if (!adult || model_child(pick.model) || !pick.model) pick.source.clear(),pick.model=0;
+    if (!stock_heads::valid(pick.model, pick.source)) pick.source.clear(), pick.model=0;
     return pick;
 }
 bool wself_selected(uint32_t who, const std::vector<Item>& items)
@@ -8000,6 +8023,7 @@ int npc_hold_owners(const NpcEdit& e)
             in = std::min(in, hold_outfit(last = m));
     return in;
 }
+namespace npc_fx { void observe(uintptr_t, vise::NativeHandle, const NpcEdit&); }
 void npc_world_tick()
 {
     // The periodic path also applies streamed NPC edits and restores.
@@ -8102,13 +8126,14 @@ void npc_world_tick()
                 sn = PgSeen{};
                 sn.lo = h.lo, sn.hi = h.hi;
                 std::string why;
-                const auto worn = capture(h);
+                std::vector<Item> worn;
+                const bool ok = e.model == DEFAULT_SOURCE_MODEL ? !(worn = capture(h)).empty() : checked_outfit(h, p, e.model, worn, why);
                 if (worn.empty() && u.first < 3) {
                     ++u.first, u.second = g_now + 1.0;
                     sn.lo = 0;
                     continue;
                 }
-                sn.ok = !worn.empty() && (e.model == DEFAULT_SOURCE_MODEL || src_adult(worn, p, e.model, why)) ? 1 : -1;
+                sn.ok = ok ? 1 : -1;
                 if (sn.ok < 0) {
                     // Said at most once a minute per model, with how many (12-10: 350 such lines in 3 MB of log - a model
                     // with many people about, whose pieces cannot be read while they are far off or still being made).
@@ -8119,7 +8144,7 @@ void npc_world_tick()
                     ++sd.first;
                     if (sd.second <= 0 || g_now - sd.second > 60.0) {
                         logf("person edit: %d %s of model %016llx left alone - %s", sd.first, sd.first == 1 ? "person" : "people", static_cast<unsigned long long>(e.model),
-                             worn.empty() ? "their pieces could not be read" : why.c_str());
+                             why.empty() ? "their pieces could not be read" : why.c_str());
                         sd.first = 0, sd.second = g_now;
                     }
                 }
@@ -8131,6 +8156,7 @@ void npc_world_tick()
             }
             if (sn.ok <= 0)
                 continue;
+            if (!scene && e.effects.any()) npc_fx::observe(p,h,e);
             pg_hold_own(e, sn, own_held);
             if (sn.look != e.look || sn.gen != e.gen) {  // a new Save (a look, their own again, the wardrobe): asked anew
                 sn.look = e.look, sn.gen = e.gen, sn.tries = 0, sn.next = 0, sn.put = false, sn.redo.clear(), sn.quiet_until = 0, sn.open = {};
@@ -8528,11 +8554,11 @@ bool npc_pick()
             break;
         g_near_skip.push_back(p);
         std::string why;
-        worn = capture(g);
-        if (worn.empty() || model_child(m) || (m != DEFAULT_SOURCE_MODEL && !src_adult(worn, p, m, why))) {
-            logf("person edit: the person %.1f m away (model %016llx) is passed over - %s", d, static_cast<unsigned long long>(m), worn.empty() ? "their pieces could not be read" : why.empty() ? "a child's model" : why.c_str());
+        const bool ok = m == DEFAULT_SOURCE_MODEL ? !(worn = capture(g)).empty() : checked_outfit(g, p, m, worn, why);
+        if (!ok || model_child(m)) {
+            logf("person edit: the person %.1f m away (model %016llx) is passed over - %s", d, static_cast<unsigned long long>(m), why.empty() ? "their pieces could not be read" : why.c_str());
             ++refused;
-            unread = unread && worn.empty();
+            unread = unread && worn.empty() && why.empty();
             continue;
         }
         got = true;
@@ -9352,12 +9378,12 @@ void cc_doll_tick()
         }
         if (d.model && g_npc.model == d.model && !g_npc.checked) {  // someone never read: adults only, checked here, fail-closed
             const uintptr_t cp = ped_ptr_by_handle(d.h);
-            std::string why = "the copy could not be read";
-            const auto worn = capture(d.h);
-            if (!cp || worn.empty() || !src_adult(worn, cp, d.model, why)) {
+            std::string why;
+            std::vector<Item> worn;
+            if (!checked_outfit(d.h, cp, d.model, worn, why)) {
                 if (g_now - d.at < 3.0)
                     return;  // its pieces may still be loading
-                logf("person edit: %s is refused - %s", g_npc.label.c_str(), why.c_str());
+                logf("person edit: %s (model %016llx) is refused - %s", g_npc.label.c_str(), static_cast<unsigned long long>(d.model), why.empty() ? "the copy could not be read" : why.c_str());
                 const vise::NativeHandle was_h = d.h;
                 const uintptr_t was_p = ped_ptr_by_handle(d.h);
                 delete_ped(d.h);
@@ -9402,6 +9428,8 @@ void cc_doll_tick()
             if (g_cc_dirty)
                 cc_save();
             pe_begin();
+            g_pe.fx_ptr=d.ptr; g_pe.fx_lo=d.h.lo; g_pe.fx_hi=d.h.hi;
+            g_pe.fx_load=g_load_over_gen;
             g_ccam.held = false;
             if (!d.mirror.empty() && !npc_worn_foreign() && story_body::retains_model(g_npc.fresh,d.mirror))
                 d.mir = 1;  // the person's own pieces go onto the copy (not what is left of someone's look)
@@ -10741,6 +10769,7 @@ void cc_row(CcView& v, int kind, std::string text, int act = A_NONE, int arg = 0
 // clothmesh.inc: no shape is written while the editor works on another body than the played one's
 bool cm_rest() { return g_bs_on || g_pe.on || (g_subj.on && g_subj.cross); }
 #include "npc_variant_menu.inc"
+#include "npc_effects.inc"
 // "Shape of the clothes": the worn piece to change, a row per region it has, the piece back as made
 void cm_rows(CcView& v)
 {
@@ -12385,8 +12414,8 @@ void lc_copy(const CcRow& r)
         g_near_skip=skip;
         g_near_skip_model=skipModel;
         if (!found || !p) { g_cc_note="Move within 4 m of a person first."; return; }
-        donor.items=capture(person);
         std::string why;
+        donor.items=person_outfit(person,p,donor.model,why);
         if (donor.items.empty() || model_child(donor.model) || !src_adult(donor.items,p,donor.model,why)) {
             logf("nearest person: model %016llx, %.1f m away, is refused - %s", static_cast<unsigned long long>(donor.model), distance, why.empty() ? "a child's model, or too few pieces to read" : why.c_str());
             g_cc_note="Cannot verify this person's outfit. Nothing changed.";
@@ -12408,6 +12437,21 @@ void lc_copy(const CcRow& r)
 constexpr uint32_t cc_input_hash(const char* name);
 bool bs_ctl(uint32_t action);
 #include "walkstyle.inc"     // Walking style - move like another person, keep our own fighting
+// Copy Everything must not change even the walk or clothes setting if the
+// donor disappears or the complete appearance fails the final adult check.
+void lc_arm_nearest(vise::NativeHandle donor)
+{
+    if (!g_cfg.look_clothes) {
+        g_cfg.look_clothes = true;
+        ini_set("look_clothes", "1");
+    }
+    lc_arm(-2);
+    walk::Pick k;
+    if (walk::here() && walk::pick_of(walk::A_NEAREST, 0, k, donor).empty()) {
+        walk::choose(k, false, k.name + "'s walk");
+        if (g_lc.prior) g_lc.effects.walk = g_walk_pick;
+    }
+}
 #include "animation_preview.inc"
 #include "teeth_fit_game.inc"  // head_bones (12-15): the teeth into the mouth of the head worn (Auto of the Teeth group)
 bool gt_preview_piece(const Item& i);
@@ -12576,7 +12620,7 @@ std::string cd_value()
     if (pg == P_OUTFITS)
         return cr_default_word() + " outfit";
     if (pg == P_BODY)
-        return g_pe.on ? "size, skin tone, every body slider" : "size, skin, wet skin, every body slider";
+        return g_pe.on ? "size, skin, wet skin, motion, all body sliders" : "size, skin, wet skin, every body slider";
     if (pg == P_PELOOK)
         return g_pe.label + "'s own look";
     if (pg == P_FACE)
@@ -12664,6 +12708,7 @@ void cc_defaults(int arg)
             s.over.clear();
             n += (s.size > 0 ? 1 : 0) + (s.skin != 0 ? 1 : 0);
             s.size = 0, s.skin = 0;
+            if (s.fx_undo.change(s.effects, {}, g_now)) ++n;
         } else {
             for (const CcCtl* c : cc_page_ctls()) {
                 if (s.over.erase(c->id))
@@ -12862,7 +12907,7 @@ void cc_build(CcView& v)
             ch = g_pe.look != 0;
         } else if (pg == P_BODY && g_pe.on) {
             name = std::to_string(++step) + "  Body";
-            ch = g_pe.size > 0 || g_pe.skin != 0 || !g_pe.over.empty();
+            ch = g_pe.size > 0 || g_pe.skin != 0 || g_pe.effects.any() || !g_pe.over.empty();
         } else if (pg == P_BODY) {
             name = std::to_string(++step) + "  Body";
             ch = body_preset::saved.body || g_cc_size > 0 || g_cc_skin != 0 || g_cc_warmth != 0 || g_cc_wet != 0 || g_cc_marks != 0;
@@ -13156,6 +13201,7 @@ void cc_build(CcView& v)
             snprintf(b, sizeof b, "%.3f", now);
             cc_row_slider(v, "Height and build", g_pe.size > 0 ? b : "their own", std::max(now, lo), lo, CC_MAX_SIZE, lo, g_pe.size > 0, A_PE_SIZE, 0);
             cc_row_skin(v, g_pe.skin, A_PE_SKIN, "their own");
+            npc_fx::rows(v);
             cc_row(v, 4, "Part by part: Chest, Belly and the other parts in the strip at the top.");
         }
     } else if (g_cc.page == P_BODY) {
@@ -13319,7 +13365,7 @@ void cc_build(CcView& v)
         sharing::rows(v);
         pe_slots_page();
         cc_row(v, 2, "PUT A SAVED CHARACTER ON " + cc_upper(g_pe.label));
-        cc_row(v, 4, "A character you saved for Lucia or Jason goes onto " + g_pe.label + ": the look it sits on, its body sliders, size, skin tone and wardrobe pieces. "
+        cc_row(v, 4, "A character you saved for Lucia or Jason goes onto " + g_pe.label + ": the look it sits on, its body sliders, size, skin tone, wet skin, motion and wardrobe pieces. "
                      "A woman's goes on women, a man's on men.");
         if (g_pe.base_ok)
             cc_row(v, 0, su_pe_save_text(),
@@ -14890,6 +14936,11 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
     if (gs_slide(r, have_frac, frac, step, reset))
         return;
 #endif
+    if (r.act==A_PE_WET || r.act==A_PE_JG) {
+        npc_fx::set(r,have_frac,frac,step,reset);
+        return;
+    }
+    if (g_pe.on && (r.act==A_WET || r.act==A_JG)) return;
     if (r.act == A_PE_SIZE || r.act == A_PE_CTL || r.act == A_PE_SKIN) {  // a person of the world: their own record, not the played character's
         pe_set_row(r.act, r.arg, have_frac, frac, step, reset);
         return;
@@ -15560,6 +15611,9 @@ void cc_press_do(const CcRow& r, int chip)
         pe_put_saved(r.arg);
         break;
     case A_PE_SLOT_NEW: break;
+    case A_PE_FX_UNDO:
+        npc_fx::undo(r);
+        break;
     case A_PE_LOOK:
         pe_look_pick(r.arg);
         break;
@@ -16721,6 +16775,7 @@ void cc_tick()
     tk_lap("cloth shape");
     cc_wet_tick();
     jg_tick();
+    npc_fx::tick();
     tk_lap("wet, jiggle");
     const bool allowFinish=shape_library::regular() && g_cc.loaded && !g_cc.cmp && !g_load_screen &&
         !g_load_now && (g_subj.on ? g_cc.open && g_subj.tick && g_subj.who==g_cc_who && g_subj.ptr && g_subj.ptr==cc_doll_ptr() :
@@ -17565,6 +17620,7 @@ void cc_shutdown()
     slotsave::end();
     fs_shutdown();
     cf_shutdown();
+    npc_fx::pause();
     jg_shutdown();
     g_cvl.key.store(0.f);
     cc_cam_close();
@@ -17633,6 +17689,9 @@ void cc_force_close(const char* why)
 void cc_tick_part()
 {
     static steady::Part part{"F5", true};
-    if (!steady_part(part, [] { cc_tick(); }) && !part.ready(GetTickCount64()))
-        cc_force_close("its own work was cut off three times in a row");
+    if (!steady_part(part, [] { cc_tick(); })) {
+        npc_fx::pause();
+        if (!part.ready(GetTickCount64()))
+            cc_force_close("its own work was cut off three times in a row");
+    }
 }

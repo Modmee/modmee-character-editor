@@ -130,6 +130,22 @@ int wmain(int argc,wchar_t** argv){
     }
     puts("PASS single tick subscription on repeated init, including ABI 1.6 and 1.8");
     puts("PASS loader at bin/vise/plugins on simulated ABI 1.1 and modern host, refused four invalid hosts");
+    // Exercise the packaged loader in each active VISE folder. No runner
+    // binaries, desktop windows or real game folders are involved.
+    for (const auto folder : {"lmb-root", "darner", "darner/native"}) {
+        const auto active = root/folder/"plugins";
+        fs::create_directories(active/"modmee_core");
+        fs::copy_file(build/"modmee.asi",active/"modmee.asi");
+        fs::copy_file(build/"modmee_core.dll",active/"modmee_core/modmee_core.dll");
+        std::ofstream(active/"modmee.ini") << "vise_note=0\nstart_note=0\n";
+        Plugin loader(active/"modmee.asi");
+        assert(!subscriptions && loader.init(&current,&info)==VISE_OK);
+        assert(info.abi_major==1 && info.abi_minor==1 && subscriptions==1);
+        loader.shutdown(&current);
+        assert(!subscriptions && fs::is_regular_file(active/"modmee.log"));
+        printf("PASS simulated host ABI 1.%u at %s/plugins, init and shutdown\n",
+               unsigned(current.abi_minor), folder);
+    }
     if(argc==3 && std::wstring_view(argv[1])==L"--library"){
         hooks=true;
         const auto library=fs::absolute(argv[2]);

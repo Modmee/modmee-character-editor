@@ -119,7 +119,13 @@ static int sharing_test(const std::string& mode)
             variants::Look look;
             look.model=21;look.kit=99;look.frame=look.size=1.f;
             look.outfit={{zt::HEADS[0],unsigned(v)},{zt::HEADS[1],2},{zt::HEADS[2],3}};
+            // Multiple heads must stay ineligible even in a saved variant.
+            VERIFY_SHARE(!variants::acceptable(look));
+            look.outfit={{zt::HEADS[0],unsigned(v)},{1u,2},{2u,3}};
+            VERIFY_SHARE(variants::acceptable(look));
             g_pe={};
+            g_pe.effects.wet=v*10;
+            g_pe.effects.motion[1]=v==3?.5f:1.25f;
             g_pe.on=g_pe.base_ok=true;g_pe.model=21;g_pe.session=7;g_pe.label="World";
             g_pe.variant=look.encode();g_pe.skin=v==3?25:29;g_pe.size=1.10f;g_pe.over[12]=.25f;
             g_pe.changed();
@@ -200,6 +206,8 @@ static int sharing_test(const std::string& mode)
             Draft d;
             VERIFY_SHARE(dataFor(c,bytes) && Draft::decode(bytes,d));
             VERIFY_SHARE(d.skin==(d.base.outfit.front().v==3?25:29) && d.controls.at(12)==.25f && d.size==1.10f);
+            VERIFY_SHARE(d.effects.wet==(d.base.outfit.front().v==3?30:70));
+            VERIFY_SHARE(d.effects.motion[1]==(d.base.outfit.front().v==3?.5f:1.25f));
             ++count;
         }
         VERIFY_SHARE(count==2);
@@ -227,7 +235,7 @@ static int sharing_test(const std::string& mode)
         VERIFY_SHARE(identical(cc_slot_file(1),before));
         if(mode=="both") {
             sharing::Draft d;d.name="Local only";d.base.model=21;d.base.frame=d.base.size=1;
-            d.base.outfit={{zt::HEADS[0],3},{zt::HEADS[1],2},{zt::HEADS[2],3}};
+            d.base.outfit={{zt::HEADS[0],3},{1u,2},{2u,3}};
             d.skin=25;d.size=1.10f;
             VERIFY_SHARE(sharing::save(d,false));
             CcView v;sharing::rows(v);

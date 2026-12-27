@@ -77,7 +77,8 @@ bool gives(const Row& r){return !r.empty() && std::all_of(r.begin(),r.end(),[](a
 
 // ---- the world and the rest of the mod ----
 const Row person{{HEAD,7},{BODY,7},{LEGS,7},{DRESS,7}};
-Row capture(Ped){return person;}
+bool split=false, lost=false, conflict=false;
+Row capture(Ped,bool* ok=nullptr){if(ok)*ok=true;return split ? Row(person.begin()+1,person.end()) : person;}
 uint32_t equipped_outfit(Ped){return WORN;}
 bool exists(Ped p){return p.valid();}
 uintptr_t player_ptr(){return 5;}
@@ -94,13 +95,26 @@ std::vector<std::pair<uint32_t,float>> read_body(uintptr_t){return {{1,.5f}};}
 std::map<uint32_t,Row> colls;uint32_t coll_next=1;
 uint32_t coll_new(){colls[++coll_next];return coll_next;}
 bool coll_valid(uint32_t c){return c!=0xFFFFFFFF && colls.count(c);}
-bool coll_capture_appearance(uint32_t c,Ped){colls[c]={person[0],person[1],person[2]};return true;}
-Row coll_items(uint32_t c){return colls[c];}
+bool coll_capture_appearance(uint32_t c,Ped){
+    colls[c]={person[0],person[1],person[2]};
+    if (lost) colls[c].erase(colls[c].begin());
+    if (conflict) colls[c].push_back({99,1});
+    return true;
+}
+Row coll_items(uint32_t c,bool* complete=nullptr){if(complete)*complete=true;return colls[c];}
 bool coll_insert(uint32_t c,uint32_t h,uint32_t v){if(!gives(h))return false;colls[c].push_back({h,v});return true;}
 void coll_release(uint32_t c){colls.erase(c);}
 bool internal_request(uint32_t){return true;}
 std::pair<uint64_t,uint64_t> coll_request_id(uint32_t c){return {c,1};}
 void ol_drop(uint32_t& c){if(coll_valid(c))coll_release(c);c=0xFFFFFFFF;}
+Ped entity_guid(uintptr_t p){return {p,0};}
+uint64_t entity_model(Ped){return M;}
+bool model_adult(uint64_t){return false;}
+bool model_child(uint64_t){return false;}
+namespace zt {constexpr uint32_t HEADS[]={HEAD,99},CHILD_ITEMS[]={666};}
+namespace story_body {constexpr int head=HEAD; int model_slot(uint32_t){return 0;}}
+template<size_t N> bool in(const uint32_t (&a)[N],uint32_t h){return std::binary_search(a,a+N,h);}
+#include "people_capture.inc"
 
 struct Config{bool enabled=true,picked=true,picked_seen=true,capture_shape=true,hold_again=true;uint64_t src_model=DEFAULT_SOURCE_MODEL,head_model=0;uint32_t src_kit=0,source_kit=0;} g_cfg;
 bool look_given_up(){return false;}  // look_given_up.inc: tests/look_given_up.py
@@ -119,6 +133,7 @@ std::atomic<int> g_bc_want{-1};
 double g_bc_head_next=0;
 std::string g_cc_note;
 void lc_arm(int){} void lc_cancel(){} void cc_touch(){}
+void lc_arm_nearest(Ped){lc_arm(-2);}
 void full_target(uint32_t,uint64_t){}
 bool full_reselect(uint32_t){return false;}
 void complete_look_legs(uint64_t,Row&){}
@@ -168,6 +183,19 @@ bool pick(bool jason)
 }
 int main()
 {
+    split=true;
+    clear(PERSCHAR_LUCIA);
+    CHECK(pick(false) && records[M].items==person);
+    for (int n=0;n<2;++n) {
+        clear(PERSCHAR_LUCIA);
+        live_begin(false,false);
+        CHECK(live_picking() && g_live_pick.appearance_head==person[0]);
+        lost=n==0;conflict=n==1;
+        g_now+=.5;live_tick();
+        CHECK(!live_picking() && records.empty() && colls.empty() && g_src_items.empty());
+        lost=conflict=false;
+    }
+    split=false;
     // 1. Lucia. The person walks off, and she is dressed anew ten times a second as the look machine does: every piece
     //    of the look has to be given by the game.
     clear(PERSCHAR_LUCIA);

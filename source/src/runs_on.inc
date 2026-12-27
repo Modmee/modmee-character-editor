@@ -101,11 +101,17 @@ std::string runner()
     const char* kind = "a program Modmee does not know by its name";
     if (it.lower.find(L"vodka") != std::wstring::npos)
         kind = "Vodka";
+    else if (it.lower == L"darner.exe")
+        kind = it.above == L"native" ? "Darner Native" : "Darner";
     else if (it.lower.find(L"larp") != std::wstring::npos) {
         // LMB has the same names for its programs; its lmb.toml lies beside them or one folder above
         const std::filesystem::path dir = std::filesystem::path(std::wstring(path, n)).parent_path();
         std::error_code ec;
-        kind = std::filesystem::exists(dir / L"lmb.toml", ec) || std::filesystem::exists(dir.parent_path() / L"lmb.toml", ec) ? "LMB" : "CNF-Larp";
+        if (it.lower == L"larp.exe" && std::filesystem::is_regular_file(dir / L"larp_runtime.dll", ec) &&
+            std::filesystem::is_regular_file(dir / L"larp_hal.dll", ec))
+            kind = "LMB Native";
+        else
+            kind = std::filesystem::exists(dir / L"lmb.toml", ec) || std::filesystem::exists(dir.parent_path() / L"lmb.toml", ec) ? "LMB" : "CNF-Larp";
     }
     return it.file + " = " + kind + ", " + words(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }

@@ -1,23 +1,11 @@
 // ------------------------------------------------------------------------------------------------
-// Modmee jiggle: the played character's breast and butt bones follow the body on a damped spring.
+// Modmee jiggle: each bound character's breast and butt bones follow the body on a damped spring.
 // Each time the game poses the skeleton (the pose hook), the bone's place given by the animation is
 // the spring's target; the bone lags behind it and swings back. The offset is written on top of the
 // game's own value, so animation, body sliders and looks keep working. 0 = the game's own motion.
-// Only the character the player plays is touched (always an adult: see the checks in plugin.cpp).
+// NPCs have separate, adult-verified bindings. Player fit, diagnostics and test kicks stay player-only.
 // ------------------------------------------------------------------------------------------------
-struct JgCtl {
-    const char *key, *label;
-    float lo, hi, def;
-};
-const JgCtl JG_CTLS[] = {
-    {"breast", "Breast bounce", 0.f, 2.f, 0.f},
-    {"butt", "Butt bounce", 0.f, 2.f, 0.f},
-    {"soft", "Bounce softness", 0.f, 1.f, 0.5f},
-    {"settle", "Bounce settling", 0.f, 1.f, 0.5f},
-    {"rear_height", "Butt height", -25.f, 25.f, 0.f},
-};
-constexpr int JG_HEIGHT = 4;
-constexpr int JG_N = static_cast<int>(std::size(JG_CTLS));
+#include "npc_effects.hpp"
 float g_jg_v[JG_N] = {0.f, 0.f, 0.5f, 0.5f};
 bool g_jg_dirty = true;
 constexpr float JG_MAX_OFF = 0.05f;  // metres a bone may leave its place
@@ -43,29 +31,25 @@ std::atomic<uint32_t> g_jg_hits{0}, g_jg_faults{0};
 // clothes over them get the same push (fit.inc). Written and read on the posing thread, one pass after the other.
 float g_jg_out[4][3] = {};
 std::atomic<int> g_jg_peak{0}, g_jg_kick{0};  // peak: largest offset written, in 1/100 mm
+namespace npc_motion { void pose(uintptr_t); void stop(); }
 void jg_fault()
 {
+    npc_motion::stop();
     g_jg_live.store(nullptr, std::memory_order_release);
     g_jg_faults.fetch_add(1, std::memory_order_relaxed);
 }
-// Called by the pose hook on whatever thread posed this skeleton.
-void jg_pose(uintptr_t skel)
+// Only player passes publish offsets for fit.inc. A different NPC may
+// be posing concurrently on another game thread.
+void jg_solve(JgSet* S, uintptr_t skel, float (*out)[3], uintptr_t expected=0)
 {
-    JgSet* S = g_jg_live.load(std::memory_order_acquire);
-    if (!S || S->skel != skel)
-        return;
     const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
-    if (!buf || n != S->slots)
+    if (!buf || n != S->slots || (expected && buf!=expected))
         return;
-    static double qpf = 0;
-    LARGE_INTEGER now;
+    LARGE_INTEGER now, f;
     QueryPerformanceCounter(&now);
-    if (qpf == 0) {
-        LARGE_INTEGER f;
-        QueryPerformanceFrequency(&f);
-        qpf = static_cast<double>(f.QuadPart);
-    }
+    QueryPerformanceFrequency(&f);
+    const double qpf = static_cast<double>(f.QuadPart);
     double dt = S->last ? static_cast<double>(now.QuadPart - S->last) / qpf : 0;
     const bool fresh = dt <= 0 || dt > 0.25;  // first pass, or the game stood still (pause, loading): start from rest
     const bool again = !fresh && dt < 0.002;  // a second pass in the same frame: the same offset goes on again, no time passes
@@ -74,9 +58,9 @@ void jg_pose(uintptr_t skel)
     dt = again ? 0 : std::min(dt, 1.0 / 30);
     const auto upd = reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva);
     upd(skel);  // the object-space transforms of this pose (the parents' places are read from them)
-    const int kick = g_jg_kick.exchange(0);
+    const int kick = out ? g_jg_kick.exchange(0) : 0;
     bool wrote = false;
-    memset(g_jg_out, 0, sizeof g_jg_out);
+    if (out) memset(out, 0, sizeof g_jg_out);
     for (int i = 0; i < S->n; ++i) {
         JgEnt& e = S->e[i];
         if (e.slot < 0 || e.slot >= n || e.pslot < 0 || e.pslot >= n)
@@ -119,7 +103,7 @@ void jg_pose(uintptr_t skel)
                 o *= JG_MAX_OFF / len;
             len = JG_MAX_OFF;
         }
-        memcpy(g_jg_out[(e.grp * 2 + e.side) & 3], off, 12);
+        if (out) memcpy(out[(e.grp * 2 + e.side) & 3], off, 12);
         const float qc[4] = {-P[0], -P[1], -P[2], P[3]};
         float lo[3];
         st_qrot(qc, off, lo);
@@ -133,12 +117,18 @@ void jg_pose(uintptr_t skel)
         e.seen = true;
         wrote = true;
         const int um = static_cast<int>(len * 100000.f);
-        if (um > g_jg_peak.load(std::memory_order_relaxed))
+        if (out && um > g_jg_peak.load(std::memory_order_relaxed))
             g_jg_peak.store(um, std::memory_order_relaxed);
     }
     if (wrote)
         upd(skel);
-    g_jg_hits.fetch_add(1, std::memory_order_relaxed);
+    if (out) g_jg_hits.fetch_add(1, std::memory_order_relaxed);
+}
+void jg_pose(uintptr_t skel)
+{
+    JgSet* S = g_jg_live.load(std::memory_order_acquire);
+    if (S && S->skel == skel) jg_solve(S, skel, g_jg_out);
+    else npc_motion::pose(skel);
 }
 // Hip height. The game holds her hips at her own height whatever size the body has (measured 12-08: hips 1.05 m
 // at sizes 0.942, 1.000 and 1.110, feet planted), so a bigger body stands and walks on bent knees. The root bone
@@ -1774,6 +1764,16 @@ bool jg_active(int group) { return g_jg_v[group]>0 || (group==1 && g_jg_v[JG_HEI
 bool jg_any() { return jg_active(0) || jg_active(1); }
 double g_jg_proof_at = 0;
 uint32_t g_jg_proof_hits = 0;
+void jg_tune(JgSet* S, const float* v, float& hz, float& zeta)
+{
+    S->rear_m = std::clamp(v[JG_HEIGHT],-25.f,25.f) * 0.001f;
+    S->amt[0] = std::clamp(v[0], 0.f, 2.f), S->amt[1] = std::clamp(v[1], 0.f, 2.f);
+    hz = 6.0f - 3.5f * std::clamp(v[2], 0.f, 1.f);       // soft: slower swing
+    zeta = 0.45f - 0.37f * std::clamp(v[3], 0.f, 1.f);  // settling 0: stops at once, 1: swings on
+    const float w = 6.2831853f * hz;
+    S->k = w * w, S->c = 2.f * zeta * w;
+}
+
 // (Re)binds the springs to the played character's skeleton. Game thread.
 void jg_bind(bool say)
 {
@@ -1793,12 +1793,8 @@ void jg_bind(bool say)
     JgSet* S = live == &g_jg_sets[0] ? &g_jg_sets[1] : &g_jg_sets[0];
     *S = {};
     S->skel = s.obj, S->slots = s.n;
-    S->rear_m = std::clamp(g_jg_v[JG_HEIGHT],-25.f,25.f) * 0.001f;
-    S->amt[0] = std::clamp(g_jg_v[0], 0.f, 2.f), S->amt[1] = std::clamp(g_jg_v[1], 0.f, 2.f);
-    const float hz = 6.0f - 3.5f * std::clamp(g_jg_v[2], 0.f, 1.f);       // soft: slower swing
-    const float zeta = 0.45f - 0.37f * std::clamp(g_jg_v[3], 0.f, 1.f);  // settling 0: stops at once, 1: swings on
-    const float w = 6.2831853f * hz;
-    S->k = w * w, S->c = 2.f * zeta * w;
+    float hz, zeta;
+    jg_tune(S, g_jg_v, hz, zeta);
     int missing = 0;
     auto slot_of = [&](int b) {
         int16_t slot = -1;
@@ -1902,3 +1898,4 @@ int jg_find(const std::string& key)
             return c;
     return -1;
 }
+#include "npc_motion.inc"

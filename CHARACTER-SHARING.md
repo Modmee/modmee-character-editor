@@ -1,6 +1,6 @@
 # Saving and sharing characters
 
-0.43.3. Use the same build on both sides for edited NPCs. Tests used disposable profiles and simulated actors. Gameplay verification is pending.
+0.43.4. Use the same build on both sides for edited NPCs. Tests used disposable profiles and simulated actors. Gameplay verification is pending.
 
 ## F5 → Saved characters
 
@@ -23,5 +23,7 @@
 ## Compatibility and limits
 
 Existing story slots, the shared folder, original variant folders and legacy person files remain readable. A legacy person file with no snapshot cannot reconstruct an original procedural identity. An embedded rc.2 snapshot is checked as a whole. Missing or malformed snapshot data is refused when marked as present. Newer story settings require a compatible reader. Keep the original attachment if game content is unavailable.
+
+Edited NPCs can carry Wet skin and Motion in a private draft, recovery copy or shared file. Missing settings use the game defaults. The original variant stays unchanged. A saved file cannot establish age. Each preview and world actor needs live verification, and motion depends on the available bones. The [NPC Body guide](EDITOR-GUIDE.md#wet-skin-and-motion-for-npcs) explains the controls.
 
 NPC previews are partial. Stock colour IDs are comparison data. Hidden face seeds, unsupported materials, motion, body limits, missing controls and unavailable items can change the result. Check the preview and status. Missing wearable items are logged by ID. No assets or live game saves are bundled in the character files.

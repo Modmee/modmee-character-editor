@@ -302,13 +302,8 @@ void ol_load(uint32_t who)
     for (auto i:saved.own_cloth)
         if (!in(zt::CHILD_ITEMS,i.h)) g_ol.own_cloth.push_back(i);
     // what was saved is checked again: only pieces with an adult head among them, nothing of a child's
-    bool head = model_adult(g_ol.model), child = model_child(g_ol.model);
-    for (const auto& i : g_ol.items) {
-        head = head || std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), i.h);
-        child = child || std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), i.h);
-    }
-    for (auto i:g_ol.own) child=child || in(zt::CHILD_ITEMS,i.h);
-    if (!head || child || g_ol.own.empty()) {
+    const bool child = std::any_of(g_ol.own.begin(), g_ol.own.end(), [](auto i) { return in(zt::CHILD_ITEMS, i.h); });
+    if (!stock_heads::valid(g_ol.model, g_ol.items) || child || g_ol.own.empty()) {
         logf("whole look: the saved look for %08x is not usable - his own look stays", who);
         ol_reset(g_ol.who);
         return;
@@ -1165,6 +1160,7 @@ void ol_tick()
         std::vector<Item> all;
         if (coll_valid(ca) && coll_capture_appearance(ca, o.src))
             all = coll_items(ca);
+        const bool consistent = stock_heads::consistent(o.model, outfit, all);
         for (const auto& i : outfit)
             if (!contains(all, i.h)) {
                 all.push_back(i);
@@ -1172,8 +1168,8 @@ void ol_tick()
                     coll_insert(ca, i.h, i.v);
             }
         const uintptr_t mp = ped_ptr_of(o.src, o.model);
-        std::string why;
-        const bool adult = src_adult(all, mp, o.model, why);  // on what was just read; anything unreadable is a no
+        std::string why = consistent ? "" : "unreadable, child or conflicting source pieces";
+        const bool adult = consistent && src_adult(all, mp, o.model, why);  // on what was just read; anything unreadable is a no
         std::vector<std::pair<uint32_t, float>> dofs;
         if (adult)
             dofs = read_body(mp);

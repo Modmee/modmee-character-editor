@@ -21,10 +21,35 @@ struct WdLibrary {
     bool scanning = false, prepared = false;
     std::unordered_set<uint32_t> skip, protectedSlots;
     std::vector<WdLibraryEntry> pending, accepted;
+    std::unordered_map<uint32_t, std::string> mask_labels;
     size_t refused = 0, empty = 0, incomplete = 0, identity = 0, unmapped = 0;
     size_t counts[4] = {};  // original mask and pigment groups only
 };
 WdLibrary g_wd_library;
+// Display only. Read at most 64 KiB plus one byte even if the file grows.
+// Keep the labels separate from the live discovery and outfit checks.
+void wd_mask_labels(WdLibrary& r)
+{
+    std::ifstream file(g_dir / MM_BASE L"_masks.tsv", std::ios::binary);
+    if (!file) return;
+    std::string data(65537, '\0');
+    file.read(data.data(), data.size());
+    if (file.bad() || !file.eof() || file.gcount() > 65536) return;
+    data.resize(size_t(file.gcount()));
+    std::istringstream names(data);
+    std::string line;
+    while (std::getline(names, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() < 10 || line.size() > 62 || line[8] != '\t' ||
+            line.find_first_not_of("0123456789abcdefABCDEF") != 8)
+            continue;
+        const auto id = static_cast<uint32_t>(std::stoul(line.substr(0, 8), nullptr, 16));
+        const auto label = line.substr(9);
+        if (id && id != 0xFFFFFFFFu && label.find_first_not_of(' ') != std::string::npos &&
+            label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-().") == std::string::npos)
+            r.mask_labels.try_emplace(id, label);
+    }
+}
 bool wd_library_tick(int budget, WdSlice slice = {})
 {
     auto& r = g_wd_library;
@@ -33,6 +58,7 @@ bool wd_library_tick(int budget, WdSlice slice = {})
         auto& protected_slots = r.protectedSlots;
         if (!r.started) {
             r.started = true;
+            wd_mask_labels(r);
             const size_t n = g_wd_slot.size() + std::size(WD_LIBRARY);
             skip.reserve(n + std::size(pp::PIECES));
             r.pending.reserve(n);
@@ -149,6 +175,10 @@ std::string wd_library_label(const WdLibraryEntry& e)
                        e.slot == 0x9EE0C21Au ? "Duffel bag" : e.slot == 0xA0D27180u ? "Backpack" :
                        e.slot == 0xCB9390D3u ? "Belt attachment" :
                        WD_SHORT[e.kind];
+    if (!e.name && e.slot == WD_MASK) {
+        const auto it = g_wd_library.mask_labels.find(e.h);
+        if (it != g_wd_library.mask_labels.end()) base = it->second.c_str();
+    }
     char label[80];
     snprintf(label, sizeof label, "%s %08X", base, e.h);
     return label;

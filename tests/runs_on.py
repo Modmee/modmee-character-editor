@@ -169,6 +169,12 @@ int main(int,char** argv){
     check(runner((here/"cnf/bin/larp.exe").wstring()).find("runs in: larp.exe = CNF-Larp, ")==0,"CNF-Larp");
     check(runner((here/"lmb/bin/larp-znver5.exe").wstring()).find("runs in: larp-znver5.exe = LMB, ")==0,"LMB has the same names, and its own file one folder above");
     check(runner((here/"lmb/Larp.exe").wstring()).find("runs in: Larp.exe = LMB, ")==0,"or beside it");
+    fclose(fopen((here/"lmb/larp_runtime.dll").c_str(),"w"));
+    fclose(fopen((here/"lmb/larp_hal.dll").c_str(),"w"));
+    check(runner((here/"lmb/larp.exe").wstring()).find("runs in: larp.exe = LMB Native, ")==0,"converted root runtime");
+    check(runner((here/"lmb/bin/larp.exe").wstring()).find("runs in: larp.exe = LMB, ")==0,"hosted copy on the same disk");
+    check(runner(L"E:\\Private\\NATIVE\\Darner.exe").find("runs in: Darner.exe = Darner Native, ")==0,"Darner generated child");
+    check(runner(L"E:\\Private\\darner.exe").find("runs in: darner.exe = Darner, ")==0,"Darner outer program");
     check(runner(L"E:\\x\\vodka-ab.exe").find("runs in: vodka-ab.exe = Vodka, ")==0,"another build of Vodka");
     check(runner(L"E:\\x\\GameLauncher.exe").find("runs in: GameLauncher.exe = a program Modmee does not know by its name, ")==0,"one we do not know");
     check(runner(L"spiel\x00e4\x4e2d.exe").find("runs in: spiel??.exe = ")==0,"letters the log cannot take");

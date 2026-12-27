@@ -48,13 +48,13 @@ endfunction()
 
 # Pin the Developer SDK archive headers, including the two transitive includes.
 # The runtime ABI is checked independently in vise_compat.hpp.
-option(MODMEE_VERIFY_VISE "Require exact VISE 1.0.0 Windows Developer SDK headers" ON)
+option(MODMEE_VERIFY_VISE "Require exact VISE 1.1.0 Windows Developer SDK headers" ON)
 function(check_vise_header name expected)
   set(header "${VISE_SDK}/${name}")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${header}")
   file(SHA256 "${header}" actual)
   if(NOT actual STREQUAL expected)
-    message(FATAL_ERROR "Expected VISE 1.0.0 Developer SDK header: ${header}")
+    message(FATAL_ERROR "Expected VISE 1.1.0 Developer SDK header: ${header}")
   endif()
 endfunction()
 if(MODMEE_VERIFY_VISE)
@@ -62,8 +62,8 @@ if(MODMEE_VERIFY_VISE)
   check_vise_header(vise.hpp 219a77f9b08da20654ba05de00ab3dbbc9fe59024c0d3c8859a723ae6851f9a2)
   check_vise_header(vise_game.hpp 6f6f587acd393bd74ae020dfbda44008ef50121e38a6df442dc2cbc3599bff4e)
   check_vise_header(vise_natives.hpp d030305f20e6f5e9d31869925e31899670137dd2e6cf7194ece63add8fda031c)
-  check_vise_header(vise/game_ui.hpp f52bb82d3e04609f2c2b93033655d28f848c96b11bd009673ce7b9d65d13c350)
-  message(STATUS "Verified VISE 1.0.0 Developer SDK (ABI 1.10)")
+  check_vise_header(vise/game_ui.hpp a022bfb7cb15af16934b48c53946810406fca6d35021b1ab55f1641d0d806fd1)
+  message(STATUS "Verified VISE 1.1.0 Developer SDK (ABI 1.10)")
 endif()
 
 # The VISE plugin: a small loader that runs the core from a copy and reloads it when it changes.

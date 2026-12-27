@@ -1,8 +1,8 @@
-# Modmee 0.43.3 editor guide
+# Modmee 0.43.4 editor guide
 
 **Thank you to [worldsmith by worldsmithh](https://git.gtahub.st/WorldSmith/WorldSmithTrainerVI) and the WorldSmith contributors.** Their camera and distance targeting, tracking of displaced clothing, multilingual search, numeric entry and step controls, regional shape weighting and checks for module dependencies and exports inspired all six changes. Modmee implements these methods with its own editor, actor checks and packaging tools. No WorldSmith artwork or binaries are included.
 
-Open **F5 → Settings → Credits** to see the credit in the editor. The [full notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.3/NOTICE-worldsmith.md) is also in `Licenses/NOTICE-worldsmith.md` in the Universal ZIP. Modmee retains the research credits for **KLVS and Z-ROX**. The importers for characters and clothes build on **[VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots** (MIT, `Licenses/NOTICE-vicepeds.md`).
+Open **F5 → Settings → Credits** to see the credit in the editor. The [full notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.4/NOTICE-worldsmith.md) is also in `Licenses/NOTICE-worldsmith.md` in the Universal ZIP. Modmee retains the research credits for **KLVS and Z-ROX**. The importers for characters and clothes build on **[VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots** (MIT, `Licenses/NOTICE-vicepeds.md`).
 
 **LMB performance warning.** Installing or repairing on supported LMB setups disables the bundled lock, job queue and frame heap optimizations for **every launch from the selected folder** until reverted. Setup may also disable conflicting recomp sync. FPS may drop. This release has no FPS fix or live performance results.
 
@@ -70,6 +70,16 @@ Open **F5 → Clothes → Custom clothing**. See [the garment guide](GARMENT-STU
 * **Body → Regional fat / Regional muscle** adds a weighted change to the current shape. The regular whole-body sliders still set all parts together. Mixed means that individual values differ. The fraction reports available members. Both inputs must exist for a native fat pair. Delete or reset to zero removes the regional change while retaining later fine adjustments within the bounds. Undo and Redo include the offset. The separate imported model Body panel uses its own integer fit slots and mesh preview. Save fit keeps the resulting individual controls. Saved profiles store the shape only. On a fresh load that shape becomes the new starting point. This is visual shaping and does not change native fitness stats.
 * **Character → Any person → NPC variants → Choose nearby adult** freezes up to eight eligible adults from the closest twelve candidates inside 4 m. The Camera label suggests an angle within about 20 degrees of the final camera direction. Walls and nearer people can obscure it. Select a numbered person, then confirm the private preview. The list shows distance and outfit ID. Rescan if the person changed, moved away or became unreadable. Capture nearest adult remains available. See [NPC variants](NPC-VARIANTS.md) for saving, sharing and preview limitations.
 * **Saved characters → Save local diagnostic report** writes modmee_diagnostics.txt beside the plugin. The latest 32 distinct consecutive wardrobe events identify lead, actor handle, load, wardrobe revision and dress sequence. Item and variant IDs are hexadecimal. Selected and requested pairs can differ from observed ones. A variant means the same item was seen in a different state. Cleared entries and empty kinds represent explicit removals. Pending and incomplete records do not infer absence. At most 256 pair fields appear per record. The trace cannot restore anything. The existing checked wardrobe code retains control of recovery.
+
+## Wet skin and motion for NPCs
+
+Open **F5 → Character → Any person**, choose an adult, then open **Body**. For someone nearby, use **F5 → Character → The nearest person → Body**. Wait for the private preview to pass the adult check.
+
+* **Wet skin** goes from 0 to 100%. Zero returns control to the game.
+* **Motion (Jiggle)** shows **Breast bounce** and **Butt bounce** where the skeleton has both matching bones. **Bounce softness** and **Bounce settling** adjust enabled springs. Bounce needs movement and may be hard to see on the stationary copy. **Butt height** adjusts the resting position by up to 25 mm in either direction.
+* Drag a slider or use Left/Right. Delete resets one slider. **Undo Wet skin or Motion** reverses the last change to these settings in this preview. **Return to Defaults** also resets the other Body sliders.
+
+**Saved characters → Save current character** keeps a private copy. Confirm **Apply to all** twice within four seconds to update verified adults of the same model. World motion supports up to 24 simultaneous NPCs. Wet skin works independently of the available motion bones. The editor skips these effects during loading, swaps and cutscenes.
 
 ## Other people of a group
 

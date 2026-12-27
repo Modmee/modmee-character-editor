@@ -363,6 +363,7 @@ vise::NativeHandle real_player_ped() { return {1}; }
 bool nearest_person(vise::NativeHandle, uintptr_t& p, vise::NativeHandle& g, uint64_t& m, float& d) { if (!g_near) return false; p = 77, g = {7}, m = g_near, d = 2; return true; }
 std::vector<Item> g_near_items;
 std::vector<Item> capture(vise::NativeHandle) { return g_near_items; }
+std::vector<Item> person_outfit(vise::NativeHandle h, uintptr_t, uint64_t, std::string&) { return capture(h); }
 uint32_t equipped_outfit(vise::NativeHandle) { return 0x31979dc0u; }
 // walkstyle.inc (12-15): the Walk chip's and Everything's walk copy, the own walk back (recorded)
 std::vector<std::string> g_walk_calls;

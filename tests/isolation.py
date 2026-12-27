@@ -28,6 +28,8 @@ skin_code = ''.join(extract(start, end, skin) for start, end in [
 
 code = r'''
 #include <algorithm>
+#include "npc_effects.hpp"
+namespace npc_fx {bool verified=true; bool ready(){return verified;}}
 #include <atomic>
 #include <cassert>
 namespace sharing {bool closing(){return true;} bool guard(){return true;} bool worldBackup(){return true;}} // storage exercised by character_sharing.py
@@ -318,6 +320,11 @@ struct Grab {uint32_t ver=0;};
 struct {std::mutex mx, vx; bool owed=false; std::vector<CcEv> ev; CcView view; Grab grab;} g_ccui;
 struct {Grab p; bool dirty;} g_cgw;
 ''' + extract('struct CcWin {', 'std::vector<std::string> cc_chips(') + r'''
+// The motion and wetness runtime is exercised in npc_effects.py.
+namespace npc_fx {
+void set(const CcRow&,bool,float,int,bool){assert(false);}
+void rows(CcView&){}
+}
 bool cc_face_wait(){return false;}
 namespace shape_library {bool regular(){return !g_pe.on;}}
 bool g_load_now=false,g_load_screen=false;
@@ -735,6 +742,21 @@ int main(int argc,char** argv){
     assert(!g_pe.saved && !g_pe.dirty && g_npc_edits.empty() && !std::filesystem::exists("npc.txt"));
     g_pe.changed();
     assert(!pe_apply_all(8) && pe_apply_all(8));
+    g_pe.effects.wet=28;
+    g_pe.effects.motion[1]=1.5f;
+    g_pe.changed();
+    npc_fx::verified=false;
+    assert(!pe_apply_all(8) && !pe_apply_all(8) && g_npc_edits.empty());
+    npc_fx::verified=true;
+    assert(!pe_apply_all(8) && pe_apply_all(8));
+    assert(contents().find("wet 28\njiggle butt 1.5\n")!=std::string::npos);
+    assert(g_npc_edits.size()==1 && g_npc_edits[0].effects==g_pe.effects);
+    pe_begin();
+    assert(g_pe.effects.wet==28 && g_pe.effects.motion[1]==1.5f && g_pe.fx_undo.past.empty());
+    g_pe.effects={}; g_pe.changed(); g_pe.base_ok=true;
+    assert(!pe_apply_all(g_pe.session) && pe_apply_all(g_pe.session) && g_npc_edits.empty());
+    assert(!std::filesystem::exists("npc.txt"));
+    puts("PASS effect-only world update requires verified confirmation, reopens and clears");
     puts("PASS changed preview requires fresh confirmation, five file failures preserve world and disk, update and reset succeed");
     switches();
     queued_rows();

@@ -39,6 +39,11 @@ namespace Modmee.Setup
         internal static LmbConfig Inspect(Installation target)
         {
             var plan=new LmbConfig();
+            if (target.NativeNotice != null)
+            {
+                plan.Notice=target.NativeNotice;
+                return plan;
+            }
             if (!target.IsLmb) return plan;
             string home=target.LmbRoot;
             plan.Notice="LMB layout or version not supported for lock settings. No launcher changes. See START HERE.";

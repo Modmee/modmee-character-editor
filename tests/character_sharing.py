@@ -108,6 +108,7 @@ int main(int argc,char**argv){
         g_pe.on=g_pe.base_ok=g_pe.dirty=true;g_pe.label="World";g_pe.session=17;
         g_pe.own=1;g_pe.base=source.controls;g_pe.model=21;g_pe.skin=14;
         g_pe.over[1]=.44f;g_cc.page=P_SAVED;
+        g_pe.effects.wet=72;g_pe.effects.motion={1.7f,.5f,.4f,.7f,-4.f};
         CHECK(sh::press({sh::SaveNPC,17,""},-1));g_slot_edit={};
         auto card=selected();
         CHECK(sh::press(card,102));
@@ -123,10 +124,11 @@ int main(int argc,char**argv){
         attach();apply_controls();g_pe.base_ok=true;g_now+=2;
         tick();CHECK(ui.checked && ui.equipped && !ui.matched);sh::tick();apply_controls();
         CHECK(g_pe.skin==14 && g_pe.over.at(1)==.44f && copy.outfit==source.outfit);
+        CHECK(g_pe.effects.wet==72 && g_pe.effects.motion==std::array<float,5>{1.7f,.5f,.4f,.7f,-4.f});
         CHECK(g_cc_note.find("Partial")!=std::string::npos && !fs::exists("world.txt"));
         puts("PASS ordinary NPC Save Share Import Load to private preview, partial status, no world file");
         NpcEdit e;
-        e.model=21;e.variant=source.encode();e.skin=41;e.size=1.1f;
+        e.model=21;e.variant=source.encode();e.skin=41;e.size=1.1f;e.effects=g_pe.effects;
         CHECK(pe_persist(e,"original",false));
         std::string prior;CHECK(sh::read("world.txt",prior));CHECK(sh::worldBackup());
         CHECK(sh::identical("world.txt",prior));
@@ -134,7 +136,7 @@ int main(int argc,char**argv){
         bool recovered=false;
         for (auto c:sh::cards) {
             sh::Draft d;
-            if (sh::dataFor(c,bytes) && sh::Draft::decode(bytes,d) && d.skin==41 && d.base==source) recovered=true;
+            if (sh::dataFor(c,bytes) && sh::Draft::decode(bytes,d) && d.skin==41 && d.effects==e.effects && d.base==source) recovered=true;
         }
         CHECK(recovered);
         puts("PASS separate prior world preset retained byte-for-byte and backed up for private recovery");
@@ -142,7 +144,7 @@ int main(int argc,char**argv){
         // Apply accepts the editor's own file, so the saved edit can still be changed and reset.
         g_pe={};g_pe.on=g_pe.base_ok=true;g_pe.model=21;g_pe.session=20;g_pe.label="아베 곤잘레스";
         NpcEdit n;
-        n.model=21;n.skin=10;
+        n.model=21;n.skin=10;n.effects.wet=50;n.effects.motion[1]=2;
         NpcEdit look;
         look.model=21;look.variant=source.encode();
         for (NpcEdit edit:{n,look}) {

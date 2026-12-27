@@ -567,7 +567,7 @@ inline bool parse(const std::string& text, File& f, const std::function<bool(uin
             f.names[h] = clean_text(l.substr(6 + static_cast<size_t>(at)), 80);
     }
     static const char* const SAVED[] = {"look", "headfrom", "size", "skin", "wet", "warmth", "marks", "cloth", "haircol", "hairmap1", "hairmap2", "head", "c", "face", "jiggle", "fit", "gen"};
-    static const char* const PERSON[] = {"model", "label", "size", "look", "skin", "ctl"};
+    static const char* const PERSON[] = {"model", "label", "size", "look", "skin", "ctl", "wet", "jiggle"};
     const bool saved = f.h.kind == "saved";
     bool model_seen = false;
     for (size_t j = i + 1; j < lines.size(); ++j) {

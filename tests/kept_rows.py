@@ -34,6 +34,8 @@ code = r'''
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
+#define MM_BASE L"modmee"
 #include <iterator>
 #include <map>
 #include <set>

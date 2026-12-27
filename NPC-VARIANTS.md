@@ -1,6 +1,10 @@
-# NPC variants in 0.43.3
+# NPC variants in 0.43.4
 
 For game build 1.0.2.1. Keep the usual people file, editor data and loader layout. Back up your saves and profiles. Gameplay testing is pending.
+
+**Adult verification in 0.43.4.** Nearby reads now check both the equipped items and the separate appearance. If the head is only in the appearance, the same person, outfit and appearance must still be present on a second read. A name, head slot or body size by itself cannot prove age. The child model and item exclusions, minimum stature and completeness checks remain active. An unreadable, changing or conflicting record can still stop a copy. Check the refusal reason in `plugins/modmee.log` and remove any private paths before sharing it.
+
+For example, `sfh_taxi_f_00` maps to model key `f8f1e574579fd5c0`. One stock variation carries the already listed head `85a1a2e7`. Variation `0f964cbb` uses `dd2c4a8d` with state `44e21c90`. The catalogue identifies head slot `378ad10c` and the variation records a grown build with age code `m`. Supplemental records in `stock_heads.inc` require the matching model, item and state. No general exception applies to the taxi model. The exact head and stature in a reported game session are unknown.
 
 Up to 0.42.6 the game refused every outfit chosen on this page, and every saved person whose outfit it lists: Modmee asked for the outfit in a way the game does not know. F5 said "The game refused the copy of this person. Try again in free roam." 0.42.7 names the outfit the way the game itself does (`outfit_by_name` in `modmee.ini`). The page, and a person saved there and shown again in the same game: seen right in the game on 24 December 2026. Not tried yet: a saved person after the game was started again.
 
