@@ -14,10 +14,12 @@ root = Path(__file__).resolve().parents[1]
 live = (root / "source/src/iris_live.inc").read_text()
 start = live.index("std::filesystem::path path_utf8(")
 code = live[start:live.index("std::string utf8(", start)]
+saved = live[live.index("std::atomic<uint32_t> g_want_lucia"):live.index("// Read the story eye catalogue")]
 has_toml = "std::string toml_text(" in code
 
 fixture = r"""
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstdarg>
 #include <cstdint>
@@ -31,6 +33,8 @@ fixture = r"""
 #include <string>
 #include <string_view>
 #include <vector>
+#include <sstream>
+#include "iris_any.hpp"
 #include "garment_studio/gs_gamefiles.hpp"
 namespace fs = std::filesystem;
 using DWORD = uint32_t;
@@ -56,6 +60,8 @@ void logf(const char* f, ...) {
 }
 struct Cfg { bool iris_own_lookup = true, iris_find_folder = true; } g_cfg;
 fs::path g_dir;
+constexpr uint32_t PERSCHAR_LUCIA = 1, PERSCHAR_JASON = 2;
+""" + saved + r"""
 mgs::gamefiles::Inputs studio;  // what windows_inputs() reads on Windows
 int asked_studio;
 namespace mgs::gamefiles { Inputs windows_inputs(const fs::path& ini) { assert(ini == g_dir / "modmee.ini"); ++asked_studio; return studio; } }
@@ -158,6 +164,30 @@ game_dir = "D:\Games\new\Users")") == R"(D:\Games\new\Users)", "a basic string w
     want(toml("[meta]\ngame_dir = 'open").empty() && toml("[meta]\ngame_dir = 7\n").empty() && toml("[meta]\ngame_dir =").empty() && toml("").empty(),
          "a broken value is no folder");
 #endif
+    // Apply and Reset share one file for both characters. A restore since F5 read it must win.
+    const auto file = saved_path();
+    auto read = [&] { std::ifstream f(file, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+    auto save = [](int rgb) { saved_set(PERSCHAR_LUCIA, rgb); return saved_store(); };
+    const std::string original = "00000001\t112233\n00000002\t445566\n", restored = "00000001\t112233\n00000002\t778899\n";
+    for (int rgb : {0xabcdef, -1}) {
+        write(file, original); saved_load();
+        write(file, restored);
+        want(!save(rgb) && read() == restored && !fs::exists(g_dir / "modmee_iris.tmp"),
+             rgb < 0 ? "Reset preserves the restored file" : "Apply preserves the restored file");
+        saved_load();
+        want(save(rgb) && read() == std::string("00000002\t778899\n") + (rgb < 0 ? "" : "00000001\tABCDEF\n"),
+             "retry keeps the other character's restored colour");
+    }
+    fs::remove(file);
+    want(!save(0x112233) && !fs::exists(file), "a removed file stays removed");
+    fs::remove(file); saved_load();
+    write(file, restored);
+    want(!save(0x112233) && read() == restored, "a newly restored file stays intact");
+    fs::remove(file); saved_load();
+    want(save(0x112233) && save(0x445566) && read() == "00000001\t445566\n", "first and following saves work");
+    const std::string large(4097, 'x');
+    write(file, large); saved_load();
+    want(!save(0xabcdef) && read() == large, "a file too large to load stays intact");
     printf("%d checks, %d failed\n", checks, bad);
     return bad != 0;
 }

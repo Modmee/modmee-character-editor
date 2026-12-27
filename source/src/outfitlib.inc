@@ -19,6 +19,7 @@ struct SuOutfitLast {
     int n = 0;
     uint32_t fp = 0;
 } g_su_outfit_last;                  // the outfit put on last (the Copy to 1-60 row)
+uint32_t g_su_outfit_arm_fp = 0;     // contents shown at the first Replace or Remove press
 olib::Store& su_outfit_store()
 {
     static olib::Store s;
@@ -234,10 +235,11 @@ void su_outfit_rows(CcView& v, int body, const std::string& who)
     }
     auto fold = [&](const olib::Entry& o) {  // ui3: a saved outfit's MORE, under its line
         const int n = static_cast<int>(o.n);
-        const bool armed = g_ui3_arm_n == -n && g_now - g_ui3_arm_t < 4.0;
+        const bool armed = g_ui3_arm_n == -n && g_su_outfit_arm_fp == o.fp && g_now - g_ui3_arm_t < 4.0;
         cc_row(v, 2, "Outfit " + std::to_string(n) + ": more");
         cc_row(v, 0, "Replace with what " + who + " wears now", A_UI3_OUTFIT, 0, armed && g_ui3_arm_op == 0 ? "press again" : "press twice");
         v.rows.back().transaction = g_cc_who;
+        v.rows.back().outfitFp = o.fp;
         sleep_in::more(v, n);
         if (n > static_cast<int>(olib::kClassicMax)) {
             cc_row(v, 0, "Copy to a free place 1-60", A_UI3_OUTFIT, 5, "older builds");
@@ -245,6 +247,7 @@ void su_outfit_rows(CcView& v, int body, const std::string& who)
         }
         cc_row(v, 0, "Remove", A_UI3_OUTFIT, 2, armed && g_ui3_arm_op == 2 ? "press again" : "press twice");
         v.rows.back().transaction = g_cc_who;
+        v.rows.back().outfitFp = o.fp;
     };
     int gx = 0;
     const olib::Entry* inLine = nullptr;  // the open outfit, when it is in the line being laid

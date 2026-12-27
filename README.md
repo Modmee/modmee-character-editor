@@ -11,6 +11,19 @@
 
 **Want to film your characters?** [**Modmee Director**](https://github.com/Modmee/modmee-director) is our movie editor for the story mode of GTA VI. Record a scene, go back into it and look at it from any side, set your cameras, cut it, and save it as a film with sound. With Modmee 0.43.0 or newer, people keep the faces and bodies you gave them. It is a mod of its own and an **experimental pre-release**: expect bugs, and read on its page what does not work yet.
 
+## 0.43.6-rc.1 · Experimental save and recovery fixes
+
+[Download the Windows x64 Universal ZIP](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.6-rc.1/ModmeeCharacterEditor-0.43.6-rc.1-Universal.zip) · [Release notes and checksum](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.6-rc.1)
+
+Back up your saves, settings and `modmee_saved` first. This is an Experimental build based on [stable 0.43.5](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.5). Gameplay has not been verified. The optional character tools still come from 0.43.5.
+
+- A failed save retry no longer undoes a later Rename or Replace. Select a changed shared file again before importing it. NPC backups preserve the tattoos you picked after clearing the original set.
+- Check a saved outfit again if it changed between confirmation presses. Wardrobe stars can reuse a freed place at the limit and detect a restored favourites list.
+- Eye colour saves check for changes on disk. A second colour can show its own warning while it waits for the player.
+- GTAFits checks stars again before replacing a full library's oldest unstarred outfit. It protects restored bookmarks and releases hidden thumbnails after searches.
+- Language scans pick up newly available packs, keep reserved codes out of the menu and preserve whole characters in long names.
+- Setup keeps backups in order after a clock change, preserves both copies when names collide and checks for an occupied `restored.txt` before Undo or Recover changes files.
+
 ## 0.43.5 · Playable NPC Editor
 
 Back up your saves and keep a separate copy of your original look. This release was tested offline. In-game checks are still pending.

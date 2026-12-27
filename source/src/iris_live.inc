@@ -29,16 +29,30 @@ void publish_wants()
     g_want_lucia.store(l < 0 ? 0 : 0x1000000u | uint32_t(l), std::memory_order_release);
     g_want_jason.store(j < 0 ? 0 : 0x1000000u | uint32_t(j), std::memory_order_release);
 }
+// Both characters share this file. Keep the exact bytes we read, including the difference between empty and absent.
+struct SavedFile {
+    bool readable = false, present = false;
+    std::string text;
+} g_saved_file;
+SavedFile read_saved_file()
+{
+    std::error_code ec;
+    const auto path = saved_path();
+    const auto n = std::filesystem::file_size(path, ec);
+    if (ec == std::errc::no_such_file_or_directory)
+        return {true, false, {}};
+    if (ec || n > 4096)
+        return {};
+    std::ifstream f(path, std::ios::binary);
+    std::string text(size_t(n), '\0');
+    if (!f.read(text.data(), std::streamsize(n)) || f.peek() != EOF || f.bad())
+        return {};
+    return {true, true, std::move(text)};
+}
 void saved_load()
 {
-    g_saved.clear();
-    std::error_code ec;
-    if (std::filesystem::file_size(saved_path(), ec) <= 4096 && !ec) {
-        std::ifstream f(saved_path(), std::ios::binary);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        g_saved = iris_any::saved_parse(ss.str());
-    }
+    g_saved_file = read_saved_file();
+    g_saved = iris_any::saved_parse(g_saved_file.text);
     publish_wants();
 }
 bool saved_store()
@@ -55,11 +69,18 @@ bool saved_store()
         if (!f)
             return false;
     }
+    // Apply and Reset already reload on failure. Never replace a restore with a stale selection.
+    const auto now = read_saved_file();
+    if (!now.readable || !g_saved_file.readable || now.present != g_saved_file.present || now.text != g_saved_file.text) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
     std::filesystem::rename(tmp, saved_path(), ec);
     if (ec) {
         std::filesystem::remove(tmp, ec);
         return false;
     }
+    g_saved_file = {true, true, text};
     publish_wants();
     return true;
 }

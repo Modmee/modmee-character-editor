@@ -210,7 +210,8 @@ bool un_manual_on(){return false;}
 int g_bs_rt=-1;
 ''' + next(l for l in (src / 'bodyswap.inc').read_text().splitlines() if l.startswith('bool bs_enabled() {')) + r'''
 struct Language {struct Pack{std::string name,code;};std::vector<Pack> packs;std::string code;
- int index_of(const std::string&)const{return 0;}void scan(){}void load(std::string){}bool known(std::string){return true;}}g_ui_language;
+ int index_of(const std::string&)const{return 0;}void load(std::string){}}g_ui_language;
+void ui_lang_init(){}
 std::string ui_lang_safe_code(std::string s){return s;}
 std::atomic<int> g_lk_want[2],g_lk_naked;
 ''' + creator[creator.index('namespace cpad {\nconstexpr uint32_t START'):creator.index('struct CcPadPage {')] + fn(creator,'uint32_t cc_pad_combo(') + '\n' + creator[creator.index('constexpr int SU_CLOTHES_FILTER'):creator.index('void su_settings_rows(')].replace('#include "clock_still.inc"\n', CLOCK_ROW) + '\n' + fn(creator,'void su_setting_press(') + '\n' + fn(creator,'void wd_layer_mode(int mode)\n{') + '\n' + '\n'.join(fn(wear_ui,head) for head in ('int wd_clothing_body()', 'int wd_ui_sex()', 'void wd_clothes_filter_row(', 'void wd_clothes_filter_press(')) + r'''

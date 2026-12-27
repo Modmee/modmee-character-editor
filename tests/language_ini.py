@@ -274,7 +274,8 @@ int main(int argc, char** argv)
             write_ini(arg);
             load_cfg(false);  // the game's tick, within a second
         } else if (what == "pack") {
-            std::filesystem::copy_file(g_dir / "modmee_language.zh-CN.tsv", g_dir / ("modmee_language." + arg + ".tsv"));
+            const auto file = arg == "legacy" ? "modmee_language.tsv" : "modmee_language." + arg + ".tsv";
+            std::filesystem::copy_file(g_dir / "modmee_language.zh-CN.tsv", g_dir / file);
         } else {
             tick([&] {  // the page is built, then the press goes on from the value it shows
                 cc_build(v);
@@ -319,6 +320,15 @@ CASES = [
 PRESSES = [
     ('language=en\n', ['right:', 'right:', 'left:', 'left:'], 'en', 4, 'ko-KR zh-CN ko-KR en'),  # as on 23 December
     ('language=en\n', ['pack:zz-ZZ', 'again:', 'left:'], 'zz-ZZ', 2, 'en zz-ZZ'),  # the new pack is the last in the list
+    # A missing pack turns up. Look again should now give the same words as a start with the saved choice.
+    ('language=zz-ZZ\n', ['pack:zz-ZZ', 'again:'], 'zz-ZZ', 1, 'zz-ZZ'),
+    ('language=file\n', ['pack:legacy', 'again:'], 'file', 1, 'file'),
+    ('', ['pack:legacy', 'again:'], 'file', 1, ''),
+    ('language=en\n', ['pack:legacy', 'again:'], 'en', 1, 'en'),
+    # The codes for built-in English and the legacy file cannot double as extra choices.
+    ('language=en\n', ['pack:en', 'again:', 'right:'], 'ko-KR', 2, 'en ko-KR'),
+    ('language=en\n', ['pack:file', 'again:', 'right:'], 'ko-KR', 2, 'en ko-KR'),
+    ('language=en\n', ['pack:en-GB', 'again:', 'right:'], 'en-GB', 2, 'en en-GB'),
 ]
 # nothing to read again: Settings > Language loaded its pack already, or the file names the same language
 QUIET = [
@@ -332,6 +342,18 @@ with tempfile.TemporaryDirectory() as d:
     exe = d + '/language_ini'
     subprocess.run(['clang++', '-std=c++20', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                     '-pthread', str(file), '-o', exe], check=True)
+    # The Settings row keeps at most 48 bytes of a pack name, ending on a whole UTF-8 character.
+    custom = pathlib.Path(d) / 'custom'
+    custom.mkdir()
+    for letter in ('x', 'é', '한', '🚙'):
+        for room in range(5):
+            prefix = 'A' * (48 - room)
+            name = prefix + '|\t' + letter + 'Z'
+            want = (prefix + letter + 'Z').encode()[:48].decode('utf-8', errors='ignore')
+            (custom / 'modmee_language.zz.tsv').write_text('#name: ' + name + '\n', encoding='utf-8')
+            states = subprocess.check_output([exe, str(custom), 'language=en\n', 'press:zz'], text=True).splitlines()
+            for state in states[1:4]:  # panel, game threads and a fresh start
+                assert state.startswith('zz / ') and state.endswith(' / ' + want + ' of 2'), (name, state)
     bad, words = [], {}
     for n, (start, steps, want, draw, *path) in enumerate(CASES + PRESSES + QUIET):
         folder = pathlib.Path(d) / f'plugins{n}'
@@ -364,4 +386,5 @@ with tempfile.TemporaryDirectory() as d:
     if bad:
         sys.exit(f'{len(bad)} of {len(CASES) + len(PRESSES) + len(QUIET)}: the menu does not follow the language chosen or saved')
     print(f'PASS language_ini: {len(CASES)} saves of modmee.ini while the game runs draw what a start with that file '
-          f'draws; {len(QUIET)} without a new language read no pack again; presses go on from the row on every thread of the game')
+          f'draws; {len(QUIET)} without a new language read no pack again; {len(PRESSES)} press sequences including rescans '
+          f'agree on every thread of the game')

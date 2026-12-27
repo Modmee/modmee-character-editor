@@ -272,6 +272,28 @@ int main(int argc,char**argv){
         auto bytes=ix::write(old,body);
         ix::File generic;
         CHECK(ix::parse(bytes,generic,[](uint32_t){return true;}) && generic.dropped==38);
+        // A variant saved after Tattoos > None and a new design keeps only the chosen ink.
+        auto ink=[&](std::initializer_list<std::string> rows,sh::Draft& d){
+            auto lines=body;
+            lines.insert(lines.end(),rows);
+            const auto text=ix::write(old,lines);
+            ix::File f;
+            CHECK(ix::parse(text,f,[](uint32_t){return true;}));
+            return sh::legacyDraft(text,f,d);
+        };
+        const std::string design="wear 38 00000046:00000001",only="inkonly 38",off="wearoff 38 00000047:00000002";
+        sh::Draft marked,again;
+        CHECK(ink({design,only},marked));
+        CHECK(sh::Draft::decode(marked.encode(),again) && again.base==base && again.wear.ink_only());
+        CHECK(again.wear.kinds.at(38)==std::vector<Item>{{70,1}});
+        sh::Draft missing,dup,mixed,reverse,early,conflict;
+        CHECK(!ink({only},missing));
+        CHECK(!ink({design,only,only},dup));
+        CHECK(!ink({design,off,only},mixed));
+        CHECK(!ink({design,only,off},reverse));
+        CHECK(!ink({off,design,only},early));
+        CHECK(!ink({design,only,"wearoff 38 00000046:00000001"},conflict));
+        puts("PASS embedded NPC snapshot preserves selected tattoos only and refuses misplaced or conflicting markers");
         sh::importBytes(bytes,"rc2.txt");auto chosen=selected();CHECK(sh::press(chosen,-1));
         replay(base);sh::tick();
         CHECK(g_pe.variant==frozen && g_pe.skin==25 && g_pe.size==1.10f && g_pe.over.at(1)==.5f);

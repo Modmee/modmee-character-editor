@@ -155,8 +155,9 @@ bool readStars(const std::filesystem::path& path,Stars& dest){
     return f.read(data.data(),std::streamsize(data.size()))&&dest.read(data);
 }
 // False while the file is damaged or cannot be read. It stays as it is then, and the next use looks at it again.
-bool loadStars(){
-    if(starsRead)return true;
+bool loadStars(bool reload=false){
+    if(starsRead&&!reload)return true;
+    stars={};
     std::error_code ec;
     const auto path=starsPath();
     const bool there=std::filesystem::exists(path,ec);
@@ -203,11 +204,17 @@ void close(){
 void photos(){
     ui.photoDue=0;
     if(ui.filter==kOffline||!ui.error.empty())return;
-    // The site's lists end after 60 outfits, Starred does not: a long one lets go of the pictures of its other pages.
-    if(std::count_if(ui.cards.begin(),ui.cards.end(),[](const Card& c){return !!c.photo;})>60)
-        for(size_t n=0;n<ui.hits.size();++n)if(n/pageSize!=size_t(ui.page))ui.cards[ui.hits[n]].photo.reset();
+    const size_t first=ui.page*pageSize,last=std::min(first+pageSize,ui.hits.size());
+    // Starred can hold more than 60 pictures. Keep this page and release even those hidden by the search.
+    if(std::count_if(ui.cards.begin(),ui.cards.end(),[](const Card& c){return !!c.photo;})>60){
+        size_t next=first;  // matches() returns card indices in order
+        for(size_t i=0;i<ui.cards.size();++i){
+            if(next<last && ui.hits[next]==i)++next;
+            else ui.cards[i].photo.reset();
+        }
+    }
     Job j;
-    for(size_t n=ui.page*pageSize;n<ui.hits.size()&&n<(ui.page+1)*pageSize;++n){
+    for(size_t n=first;n<last;++n){
         auto& card=ui.cards[ui.hits[n]];
         if(!card.photo&&!card.file.empty()&&!(ui.filter==kStarred&&offline::find(card.id)))j.photos.push_back(card);
     }
@@ -524,8 +531,25 @@ void setStar(const std::string& id,const std::string& title,const std::string& f
         g_cc_note="Starred is full ("+std::to_string(Stars::maxEntries)+" outfits). Remove a star first.";return;
     }
     const auto data=next.encode();
+    bool changed=false;
     if(!publish_file(starsPath(),true,[&](FILE* f){return fwrite(data.data(),1,data.size(),f)==data.size();},
-                     [&](const auto& path){Stars check;return readStars(path,check)&&check.encode()==data;})){
+                     [&](const auto& path){
+                         Stars check;
+                         if(!readStars(path,check)||check.encode()!=data)return false;
+                         // A restore or edit since the list was displayed invalidates this click.
+                         const auto before=stars.encode();
+                         changed=!loadStars(true)||stars.encode()!=before;
+                         return !changed;
+                     })){
+        if(changed){
+            g_cc_note=starsRead?"Starred outfits changed on disk. Review the list and try again.":
+                                "Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.";
+            if(ui.filter==kStarred&&ui.detail.empty()){
+                starredCards();
+                if(!starsRead)ui.error=g_cc_note;
+            }
+            return;
+        }
         g_cc_note="Could not save your starred outfits. The list is unchanged.";return;
     }
     stars=std::move(next);

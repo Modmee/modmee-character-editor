@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -31,10 +32,32 @@ namespace Modmee.Setup
             return null;
         }
 
-        public bool Interrupted()
+        static bool Pending(string dir)
         {
-            string dir = Last();
             return dir != null && File.Exists(Files.At(dir, "pending.txt"));
+        }
+
+        public bool Interrupted() { return Pending(Last()); }
+
+        // Last sorts by folder name. Keep a new journal ahead of the previous one even if
+        // the clock went back or both installations finished in the same clock tick.
+        static string NextId(string last)
+        {
+            const string format = "yyyyMMddHHmmssfffffff";
+            var culture = CultureInfo.InvariantCulture;
+            string stamp = DateTime.UtcNow.ToString(format, culture);
+            if (last != null)
+            {
+                string previous = Path.GetFileName(last).Substring(0, format.Length);
+                if (String.CompareOrdinal(previous, stamp) >= 0)
+                {
+                    DateTime time;
+                    if (!DateTime.TryParseExact(previous, format, culture, DateTimeStyles.None, out time) || time == DateTime.MaxValue)
+                        throw new IOException("Cannot date a new backup after " + last);
+                    stamp = time.AddTicks(1).ToString(format, culture);
+                }
+            }
+            return stamp + "-" + Guid.NewGuid().ToString("N");
         }
 
         // One writer per installation. Never lock or edit a different runner.
@@ -95,7 +118,8 @@ namespace Modmee.Setup
             stuck.Clear();
             using (Writer())
             {
-                if (Interrupted()) throw new IOException("Recover the interrupted installation first.");
+                string last = Last();
+                if (Pending(last)) throw new IOException("Recover the interrupted installation first.");
                 Closed(Files.At(root, "vise_core.dll"));
                 var target = new Installation(root);
                 var keys = payload.Select(target);
@@ -104,9 +128,7 @@ namespace Modmee.Setup
                 if (config.Dest!=approved.Dest || config.Old!=approved.Old || config.Next!=approved.Next)
                     throw new IOException("LMB settings changed. Review the destination again.");
                 if (keys.Count == 0 && !config.Changed) return null;
-                string id = DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff", System.Globalization.CultureInfo.InvariantCulture)
-                    + "-" + Guid.NewGuid().ToString("N");
-                string dir = Files.At(history, id);
+                string dir = Files.At(history, NextId(last));
                 var found = new List<Entry>();
                 if (config.Changed)
                 {
@@ -492,7 +514,10 @@ namespace Modmee.Setup
                 string dir = Last();
                 if (dir == null || !String.Equals(dir, expected, StringComparison.OrdinalIgnoreCase) || !Interrupted())
                     throw new IOException("Backup changed. Refresh the installation.");
-                string old = Files.At(root, Aside), to = Files.At(old, Path.GetFileName(dir));
+                string old = Files.At(root, Aside), name = Path.GetFileName(dir), to = Files.At(old, name);
+                // A copy of the same backup may already be here. Keep both without merging their files.
+                for (int n = 2; Directory.Exists(to) || File.Exists(to); n++)
+                    to = Files.At(old, name + "-" + n);
                 Directory.CreateDirectory(old);
                 Directory.Move(dir, to);
                 Stuck = false;
@@ -558,6 +583,13 @@ namespace Modmee.Setup
                 rows.Add(row);
             }
             if (rows.Count == 0) throw new IOException("Empty backup journal.");
+            // Undo and Recover must be able to finish the journal before changing any files.
+            if (undo)
+            {
+                string restored = Files.At(dir, "restored.txt");
+                if (File.Exists(restored) || Directory.Exists(restored))
+                    throw new IOException("Move this file or folder out of the backup and try again: " + restored);
+            }
             began = true;
             if (Path.GetFileName(journal) == "installed.txt")
             {

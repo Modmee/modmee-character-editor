@@ -157,7 +157,37 @@ int offlinePage(){
         auto r=intact.items[0];r.outfit.id=to_string(701+offline::limit-1-i);
         r.outfit.title="Look "+r.outfit.id;many.items.push_back(r);
     }
-    ofstream(file,ios::binary)<<offline::encode(many);
+    // A visit can wait on disk while the player goes back and stars an older review.
+    const string full=offline::encode(many);
+    for(int change=0;change<3;++change){
+        ofstream(file,ios::binary)<<full;
+        boot(false);drain();
+        feed({{"999","New","",{}},{"702","Look","",{}}});CHECK(click(Select,0));
+        release.store(false);
+        CHECK(g_disk.give([&]{while(!release.load())this_thread::yield();}));
+        page("999","New",2,parsed.tags);
+        bool back=click(Back,0);
+        if(change<2)back=back&&star(Select,1)&&starred(Select,1)==(change==0);
+        else setFile("damaged");
+        release.store(true);drain();
+        CHECK(back&&!filesystem::exists(pending));
+        if(change==2)CHECK(says("Could not read your starred outfits")&&bytes(file)==full&&starFile()=="damaged");
+        else{
+            boot();drain();
+            CHECK(offline::find("701")&&offline::find("999")&&bool(offline::find("702"))==(change==0)&&
+                  bool(offline::find("703"))==(change==1));
+        }
+    }
+    setFile(keptStar);
+    ofstream(file,ios::binary)<<full;
+    // A broken star list cannot tell us which review is safe to replace.
+    const auto broken=keptStar.substr(0,keptStar.size()-4);
+    setFile(broken);boot(false);drain();
+    feed({{"999","New","",{}}});CHECK(click(Select));
+    page("999","New",2,parsed.tags);drain();
+    CHECK(bytes(file)==full&&offline::find("701")&&!offline::find("999"));
+    CHECK(starFile()==broken&&says("Could not read your starred outfits")&&find(Try)>0);
+    setFile(keptStar);
     boot();drain();CHECK(cards()==6&&says("Page 1 of 8")&&v.rows.size()<16);
     CHECK(click(Page,1)&&cards()==6&&ui.page==1&&gtafits::jobs.empty());
     page_cc.search="look 701";build();

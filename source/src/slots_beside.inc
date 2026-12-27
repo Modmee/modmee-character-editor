@@ -560,6 +560,10 @@ void take()
     while (!going.empty() && going.front()->done.load(std::memory_order_acquire)) {
         const auto j = std::move(going.front());
         going.pop_front();
+        // An earlier refusal can reach kept after send() queued this press. Retire it in press order
+        // once the newer edit is saved or will itself be retried. A new character needs its own place.
+        if (!j->again && j->what != What::New && (over(*j) || j->got == Got::Disk))
+            std::erase_if(kept, [&](const JobPtr& k) { return k->who == j->who && k->what == j->what && k->want == j->want; });
         if (over(*j)) {
             std::erase(kept, j);
             saved(j);

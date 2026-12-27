@@ -162,6 +162,10 @@ int main(int argc,char** argv){
         std::string t=argv[i];
         for(size_t at=0;;){const auto e=t.find(':',at);a.push_back(t.substr(at,e-at));if(e==t.npos)break;at=e+1;}
         if(a[0]=="lock")locked=true;
+        else if(a[0]=="restore"){
+            assert(wd_load_favorites());
+            std::filesystem::copy_file(g_dir/"restore.txt",wd_favorites_path(),std::filesystem::copy_options::overwrite_existing);
+        }
 #if __has_include("wardrobe_kept.inc")
         else if(a[0]=="click"){  // may the row go on? the game takes it (1), refuses it (0), has no time (2)
             taken=a[2]=="1";busy=a[2]=="2";
@@ -321,6 +325,36 @@ with tempfile.TemporaryDirectory() as tmp:
         p.start(others, f'star:{A:08x}')
     r = p.start(others)
     check('without its star it is as before', rest(r) == rest(plain) and (not p.kept.exists() or b'85cf0f27' not in p.kept.read_bytes()))
+
+    # A restore while the wardrobe is open cannot be undone by a click based on the old stars.
+    for remove in (False, True):
+        p = new()
+        target = [(A, BASE)] if remove else []
+        p.stars((C, BASE), *target)
+        restored = p.fav.read_bytes()
+        backup = p.dir / 'restore.txt'
+        p.fav.rename(backup)
+        p.stars((B, BASE), *target)
+        p.start(with_a)
+        before = p.kept.read_bytes()
+        star = f'star:{A:08x}'
+        action = 'remove' if remove else 'add'
+        r = p.start(with_a, 'restore', star)
+        check(f'{action}: the restored stars and kept rows survive the stale click',
+              p.fav.read_bytes() == restored and p.kept.read_bytes() == before and not list(p.dir.glob('*.pending')))
+        check(f'{action}: the list refreshes and asks for review',
+              [of(r, h)[0][5] for h in (A, B, C)] == [int(remove), 0, 1] and 'note Wardrobe changed. Review the list again.' in p.log)
+        p.stars((B, BASE), *target)
+        p.start(with_a, 'restore', star, star)
+        r = p.start(with_a)
+        check(f'{action}: a fresh click keeps the other restored star after restart',
+              [of(r, h)[0][5] for h in (A, B, C)] == [int(not remove), 0, 1])
+    p = new()
+    p.stars((B, BASE))
+    (p.dir / 'restore.txt').write_text('broken')
+    r = p.start(with_a, 'restore', f'star:{A:08x}')
+    check('a damaged list stays intact after a stale click', p.fav.read_text() == 'broken' and not list(p.dir.glob('*.pending'))
+          and 'note Could not save favorites. Your list is unchanged.' in p.log)
 
     # 2. Hair copied from a person of the street, in a colour of theirs.
     p = new()
@@ -526,6 +560,22 @@ with tempfile.TemporaryDirectory() as tmp:
         check('512 rows come back', len(r) == len(plain_a) + 512 and len({x[0] for x in r if not x[6]}) == len([x for x in r if not x[6]]))
         check('one more star is saved, its row is not', p.kept.read_bytes() == before and b'85cf0f27' in p.fav.read_bytes())
         check('in small steps too', p.start(with_a, 'yield') == p.start(with_a))
+        # Removing a star frees its place immediately, even when the list is built only once.
+        old = many[255][0]
+        swap = (f'star:{old:08x}', f'star:{A:08x}')
+        for undo in (False, True):
+            p = new()
+            p.keep(*many)
+            p.stars(*[(x[0], x[1]) for x in many])
+            again = list(reversed(swap)) if undo else []
+            p.start(with_a, *swap, f'click:{old:08x}:1', *again)
+            check('the unstarred row can still be clicked this session', 'click 1' in p.log)
+            stars = {x[0] for x in p.start(others) if x[5]}
+            expected = {x[0] for x in many}
+            if not undo:
+                expected = (expected - {old}) | {A}
+            check('after restart all 512 stars are listed' + (' after swapping back' if undo else ' after replacement'),
+                  stars == expected)
     else:
         failed.append('this tree keeps no rows')
 

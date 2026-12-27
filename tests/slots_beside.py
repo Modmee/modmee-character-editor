@@ -587,6 +587,24 @@ void broken(const fs::path& home) {  // the disk refuses, for a while or for lon
     cc_slot_del(1);
     settle(6);
     check(!fs::exists(at(1)) && listed(1).empty(), "a removed character does not come back");
+
+    // Both presses arrive before F5 hears that the disk refused the first one.
+    folder(home / "newer");
+    wear(1); save(); g_slot_edit = {}; settle();
+    wear(2); save(); g_slot_edit = {}; settle();
+    full = true;
+    wear(3); cc_slot_replace(1);
+    rename(1, "Earlier");
+    rename(2, "Keep");
+    check(g_disk.give([] { full = false; }), "the disk accepts the next saves");
+    wear(4); cc_slot_replace(1);
+    rename(1, "Later");
+    settle();
+    check(skin(at(1)) == "4" && name_of(at(1)) == "Later" && name_of(at(2)).empty(), "the later look and name were saved before the retry");
+    settle(6);
+    check(skin(at(1)) == "4", "a refused Replace cannot undo a newer Replace on retry");
+    check(name_of(at(1)) == "Later" && listed(1) == "Later", "a refused Rename cannot undo a newer Rename on retry");
+    check(name_of(at(2)) == "Keep" && !any_row("Not saved yet"), "the other place still gets its retry");
 }
 
 void later(const fs::path& home, int what_comes) {

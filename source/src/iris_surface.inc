@@ -793,6 +793,7 @@ void editor(uint32_t who) {
         if (old!=copy.rgb) {
             saved_set(who,copy.rgb);
             if (!saved_store()) { saved_load(); say("Could not save modmee_iris.tsv."); return; }
+            g_held_player={};  // A new saved colour can wait for the same reason as the last one.
         }
         g_ask={who,copy.rgb,true};
         g_applied={true,who,copy.rgb};

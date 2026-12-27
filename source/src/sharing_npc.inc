@@ -109,12 +109,17 @@ bool legacyDraft(std::string_view bytes,const ix::File& f,Draft& d)
     }
     if (!marker || dropped!=f.dropped || !variants::Look::decode(snapshot,d.base) || d.base.model!=f.h.model) return false;
     d.name=f.h.name;
-    bool sized=false,tinted=false;
+    bool sized=false,tinted=false,inkOnly=false,inkOff=false;
     unsigned fields=0;
     for (auto& row:f.body) {
         if (NpcEffects::field(row)) {
             if (!d.effects.read(row,fields)) return false;
-        } else if (row.starts_with("wear")) {
+        } else if (row.starts_with("wear") || row=="inkonly 38") {
+            if (row.starts_with("wearoff ")) inkOff=true;
+            if (row=="inkonly 38") {
+                if (inkOnly) return false;
+                inkOnly=true;
+            }
             if (!modmee::Document::wardrobe(row,WD_N) || !wd_read_line(row.c_str(),d.wear)) return false;
         } else if (row.starts_with("size ")) {
             if (sized) return false;
@@ -137,6 +142,8 @@ bool legacyDraft(std::string_view bytes,const ix::File& f,Draft& d)
                 b.ptr!=row.data()+row.size() || !d.controls.emplace(id,v).second) return false;
         } else if (!row.starts_with("model ") && !row.starts_with("label ")) return false;
     }
+    // The wardrobe reader ignores misplaced markers. Require one intact, exclusive selection.
+    if (inkOnly && (inkOff || d.wear.tattoo_off.empty() || !d.wear.ink_only())) return false;
     return sized && !d.encode().empty();
 }
 bool current(Draft& d)

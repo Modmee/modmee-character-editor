@@ -136,6 +136,23 @@ class InstallerAside
 
     static void Refusals()
     {
+        Case("Recover leaves the files alone when restored.txt already exists", () => {
+            string root = Fresh("recover-marker"), dir = Stopped(root);
+            Put(Path.Combine(dir, "restored.txt"), "keep this file");
+            LeadsOn(root, dir, "restored.txt");
+        });
+        Case("Undo leaves the installation intact when a folder occupies restored.txt", () => {
+            string root = Fresh("undo-marker");
+            var tx = new Transaction(files, root);
+            string dir = tx.Install(), marker = Path.Combine(dir, "restored.txt");
+            Put(Path.Combine(marker, "note"), "keep this folder");
+            var before = Shot(root, true);
+            Need(Try(() => tx.Undo(dir)) != null && !Stuck(tx), "Undo should stop before recovery");
+            Same(Shot(root, true), before, "Undo changed files or the journal");
+            Directory.Move(marker, marker + ".saved");
+            tx.Undo(dir);
+            Need(tx.Last() == null && Text(Place(root, Plugin)) == "the plugin before", "retry Undo");
+        });
         Case("the list was cut off in the middle of a line", () => {
             string root = Fresh("cut"), dir = Stopped(root), list = Path.Combine(dir, "pending.txt");
             string text = File.ReadAllText(list);
@@ -283,6 +300,45 @@ class InstallerAside
 
     static void Neighbours()
     {
+        foreach (bool stopped in new[] { false, true })
+        Case((stopped ? "Recover" : "Undo") + " after the clock went back", () => {
+            string root = Fresh(stopped ? "clock-stop" : "clock-done");
+            string first = new Transaction(files, root).Install();
+            // Simulate a fast clock on the first install without changing the system time.
+            string older = Path.Combine(Path.GetDirectoryName(first), "209912312359599999999" + Path.GetFileName(first).Substring(21));
+            Directory.Move(first, older);
+            Put(Place(root, People), "between installs");
+            var before = Shot(root, false);
+            string second = stopped ? Stopped(root) : new Transaction(files, root).Install();
+            var tx = new Transaction(files, root);
+            Need(tx.Last() == second && tx.Interrupted() == stopped, "setup selected the older backup");
+            if (stopped) Need((Try(() => tx.Install()) ?? "").Contains(Wait), "Install did not wait for Recover");
+            tx.Undo(second);
+            Same(Shot(root, false), before, "files from just before the second install");
+            Need(tx.Last() == older && !tx.Interrupted(), "the first backup is no longer available");
+        });
+        foreach (var kind in new[] { "file", "folder" })
+        Case("a " + kind + " already has the backup's name in " + Old, () => {
+            string root = Fresh("same-" + kind), dir = Stopped(root);
+            string old = Path.Combine(root, Old), taken = Path.Combine(old, Path.GetFileName(dir));
+            string kept = Put(kind == "file" ? taken : Path.Combine(taken, "pending.txt"), "kept");
+            Put(taken + "-2", "also kept");
+            Put(Place(root, Core), "a later edit");
+            var before = Shot(root, false);
+            var saved = Shot(dir, true);
+            var tx = new Transaction(files, root);
+            Need(Try(() => tx.Undo(dir)) != null && Stuck(tx), "no way on");
+            string to = SetAside(tx, dir);
+            Need(Path.GetDirectoryName(to) == old && !Directory.Exists(dir) && !tx.Interrupted(), "still waiting");
+            Same(Shot(to, true), saved, "the moved backup");
+            Same(Shot(root, false), before, "files after the move");
+            string next = tx.Install();
+            Need(next != null && Whole(root), "Install after the move");
+            tx.Undo(next);
+            Same(Shot(root, false), before, "Undo after the move");
+            Same(Shot(to, true), saved, "backup after Undo");
+            Need(Text(kept) == "kept" && Text(taken + "-2") == "also kept", "old copies changed");
+        });
         Case("only the stopped operation goes: older backups stay, and so does what lies in the folder already", () => {
             string root = Fresh("neighbours");
             Put(Place(root, People), "people of a version before");

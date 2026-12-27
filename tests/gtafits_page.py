@@ -153,6 +153,23 @@ int starring(){
         *fault=false;
         CHECK(!filesystem::exists(g_dir/"modmee_gtafits_stars.txt.pending"));
     }
+    // A backup restored or damaged after the first read must not be replaced by a stale click.
+    const string restored="Modmee GTAFits stars 1\n88\tNewer\tnew.webp\nend\n";
+    setFile(good);restart();CHECK(click(Filter,0,3)&&cards()==1&&stars.has(77));
+    const auto previous=v.rows[size_t(find(Select,0))];
+    setFile(restored);
+    CHECK(star(Select,0)&&starFile()==restored&&stars.has(88)&&!stars.has(77)&&says("Newer"));
+    CHECK(gf::star(previous)&&starFile()==restored&&!filesystem::exists(g_dir/"modmee_gtafits_stars.txt.pending"));
+    CHECK(click(Filter,0,0));feed({{"3001","Cafe","a.webp",{}}});
+    const string damaged=restored.substr(0,restored.size()-4);
+    setFile(damaged);
+    CHECK(star(Select,0)&&starFile()==damaged&&!starsRead&&!starred(Select,0));
+    setFile(restored);
+    CHECK(click(Filter,0,3)&&cards()==1&&stars.has(88)&&says("Newer"));
+    CHECK(click(Filter,0,0));feed({{"3001","Cafe","a.webp",{}}});
+    CHECK(star(Select,0)&&stars.has(3001)&&stars.has(88)&&starFile().find("88\tNewer\tnew.webp")!=string::npos);
+    restart();CHECK(stars.has(3001)&&stars.has(88)&&!stars.has(77));
+    puts("PASS changed GTAFits star file preserved, list reloaded and fresh edit kept after restart");
     // Full, with the longest names there can be: all come back, and the next one is refused.
     string full="Modmee GTAFits stars 1\n";
     for(size_t i=0;i<Stars::maxEntries;++i)full+=to_string(4000000000u+uint32_t(i))+"\t"+string(80,'t')+"\t"+string(200,'f')+"\n";
@@ -177,6 +194,24 @@ int starring(){
     ui.page=681;CHECK(click(Page,682) && cards()==4);
     for(int k=0;k<4;++k)CHECK(star(Select,4092+3-k));
     CHECK(cards()==6 && ui.page==681);
+    // A new search hides the previous matches. Their pictures still count towards the same limit.
+    string groups="Modmee GTAFits stars 1\n";
+    for(int n=0;n<72;++n)groups+=to_string(7000+n)+"\tSet "+to_string(10+n/6)+"\t"+to_string(n)+".webp\n";
+    setFile(groups+"end\n");restart();CHECK(click(Filter,0,3));
+    for(int group=10;group<=21;++group){
+        gtafits::jobs.clear();
+        page_cc.search="Set "+to_string(group);build();ticks+=250;build();
+        CHECK(cards()==6 && gtafits::jobs.size()==1 && gtafits::jobs.back().photos.size()==6);
+        for(const auto& c:gtafits::jobs.back().photos){
+            gtafits::Result r;r.photoId=c.id;r.photo=photo();receive(std::move(r));
+        }
+        CHECK(shots()<=66);
+        if(group==20){  // Same first six pictures when the search widens. No need to fetch them again.
+            gtafits::jobs.clear();page_cc.search="Set 2";build();ticks+=250;build();
+            CHECK(ui.hits.size()==12 && gtafits::jobs.empty());
+            for(size_t i=0;i<6;++i)CHECK(ui.cards[ui.hits[i]].photo);
+        }
+    }
     filesystem::remove(starsPath());gf::close();stars={};starsRead=false;
     return 0;
 }

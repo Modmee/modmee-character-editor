@@ -59,11 +59,17 @@ bool wd_people_has(uint32_t h)
 bool wd_keep_data(const WdExtra& x)
 {
     const auto* held=g_wd_kept.find(x.h,x.v);
-    if (x.stock || x.featured || x.back || x.h==WD_LUCIA_HAIR || (held && (held->owner || !x.model)) || wd_people_has(x.h) ||
-        (!x.model && !wd_library_has(x.h))) return false;
+    if (x.stock || x.featured || x.h==WD_LUCIA_HAIR || (held && (x.back || held->owner || !x.model)) || wd_people_has(x.h) ||
+        (!x.model && !x.kept_place && !wd_library_has(x.h))) return false;
     WdKeptRow r;
     r.h=x.h, r.v=x.v, r.place=wd_slot(x.h), r.owner=x.model, r.kind=x.kind, r.sex=x.sex, r.label=x.label;
-    if (!held) return g_wd_kept.put(std::move(r));
+    if (!held) {
+        if (!r.place) r.place=x.kept_place;
+        // The list may not rebuild between taking a star off and adding another.
+        if (g_wd_kept.rows.size()==WdKeptRows::limit && WdKeptRows::sound(r))
+            std::erase_if(g_wd_kept.rows,[](const auto& old){ return !g_wd_favorites.has(WdFavorites::key(old.h,old.v)); });
+        return g_wd_kept.put(std::move(r));
+    }
     if (!r.place) r.place=held->place;
     return g_wd_kept.replace(std::move(r));  // now it is known whose it is
 }
@@ -133,6 +139,7 @@ bool wd_put_back(auto& build,const WdKeptRow& r)
     if (kind<0 || kind>=WD_N) return false;
     WdExtra x;
     x.h=r.h, x.v=r.v, x.kind=kind, x.sex=r.sex, x.model=r.owner, x.label=r.label, x.back=true;
+    x.kept_place=r.place;
     x.low=wd_lower(x.label);
     build.rows.push_back(std::move(x));
     return true;
@@ -149,8 +156,6 @@ bool wd_kept_wake(size_t at)
         if (x.model && !x.stock && g_wd_states.count(x.h)) g_wd_extra_of[x.h]=static_cast<uint32_t>(at);
         return true;
     }
-    const auto* r=g_wd_kept.find(x.h,x.v);
-    if (!r) return false;
     if (!x.model) {
         const uint32_t c=coll_new();
         if (!coll_valid(c)) return false;
@@ -165,7 +170,7 @@ bool wd_kept_wake(size_t at)
             return false;
         }
     }
-    if (r->place) g_wd_slot.try_emplace(x.h,r->place);
+    if (x.kept_place) g_wd_slot.try_emplace(x.h,x.kept_place);
     if (x.kind==19) g_wd_mask_ids.insert(x.h);
     if (x.model) g_wd_extra_of[x.h]=static_cast<uint32_t>(at);
     else g_wd_extra_of.try_emplace(x.h,static_cast<uint32_t>(at));

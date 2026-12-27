@@ -1,5 +1,10 @@
-Modmee Character Editor 0.43.5
+Modmee Character Editor 0.43.6-rc.1
 Windows x64   |   Universal installer   |   GPL-3.0
+
+Experimental update for saved characters, outfits, iris colours,
+language packs, GTAFits and installer recovery. Back up your saves,
+modmee_saved and settings first. For the stable build, use v0.43.5.
+Offline testing only. Live gameplay has not been verified.
 
 Playable NPC Editor
 * While controlling a supported adult NPC, stand on foot in free roam
@@ -373,7 +378,7 @@ Source
 
 The editor, installer, importer, build scripts and tests of this version
 are on its release page and here:
-https://github.com/Modmee/modmee-character-editor/tree/v0.43.5
+https://github.com/Modmee/modmee-character-editor/tree/v0.43.6-rc.1
 REBUILD.md says how to build them, REVISION.txt names the source this
 package was made from. License texts are under Licenses.
 The editor is built with the SDK of VISE 0.8.0 by letilav0 (MIT):

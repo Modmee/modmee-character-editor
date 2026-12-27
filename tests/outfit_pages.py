@@ -31,6 +31,7 @@ assert 'case A_OUTFIT_PAGE: su_outfit_page(r.arg); return;' in editor, 'a page r
 
 prog = r'''
 #include "core/view.hpp"
+#include "core/menu.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -72,10 +73,50 @@ double g_ui3_arm_t = -1e9;
     _sleep_in.page + fn(outfits, 'void su_outfit_rows(') + fn(outfits, 'void su_outfit_page(int page)') + r'''
 static int fail = 0;
 static void check(bool ok, const std::string& what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str()); fail += !ok; }
-static void put(int n, int sex)
+static void put(int n, int sex, int variant = 0)
 {
     std::ofstream(g_dir / "modmee_saved" / olib::fileName(uint32_t(n)), std::ios::binary)
-        << "modmee outfit\nsex " << sex << "\nname Look " << n << "\nwear 0 " << std::hex << (0x1a2b00 + n) << ":00000000\n";
+        << "modmee outfit\nsex " << sex << "\nname Look " << n << "\nwear 0 " << std::hex << (0x1a2b00 + n) << ":0000000" << variant << "\n";
+}
+// Exercise the actual two-press handler, stopping at the write.
+std::string g_cc_note;
+int writes = 0;
+void su_outfit_new(int) { ++writes; }
+void su_outfit_del(int) { ++writes; }
+void su_outfit_copy_listed(int) {}
+namespace sleep_in { void only(int) {} }
+static void more(const CcRow& r) {
+    switch (r.act) {
+''' + part(editor, '    case A_UI3_OUTFIT: {', '    case A_SLEEP_IN:') + r'''
+    }
+}
+static void confirmation(int op) {
+    const std::string action = op ? "Remove" : "Replace";
+    g_ui3_outfit_more = 51;
+    g_ui3_arm_n = writes = 0;
+    auto page = [] { CcView v; su_outfit_rows(v, 1, "Lucia"); return v; };
+    auto v = page();
+    editor_input::Event e;
+    e.type = editor_input::Press;
+    for (const auto& row : v.rows) {
+        if (row.act == A_UI3_OUTFIT && row.arg == op) break;
+        ++e.a;
+    }
+    if (!e.bind(v)) { check(false, action + " row missing"); return; }
+    more(v.rows[e.a]);
+    g_now += 3.2;  // the list refreshes after 3 s, the second press is allowed for 4 s
+    su_outfits_scan(true);
+    v = page();
+    check(!writes && e.matches_row(v) && v.rows[e.a].value == "press again", action + " stays armed across an unchanged refresh");
+    put(51, 1, op ? 2 : 1);
+    su_outfits_scan(true);
+    v = page();
+    check(!e.matches_row(v), action + " ignores a queued press for the old file");
+    check(v.rows[e.a].value == "press twice", action + " asks twice for changed contents");
+    more(v.rows[e.a]);
+    check(!writes, action + " cannot confirm a different outfit");
+    if (!writes) more(page().rows[e.a]);
+    check(writes == 1, action + " works after two presses on the new outfit");
 }
 struct Shown { std::vector<int> outfits; int more = -1, previous = -1; };
 static Shown shown(const std::string& who)
@@ -136,6 +177,10 @@ int main(int, char** argv)
                 check(own.outfits == std::vector<int>(c.own->begin(), c.own->begin() + olib::kPage), at + "the own body's list keeps its own page");
             }
         }
+    g_cfg.ui3 = true;
+    g_su_outfit_page[1] = 0;
+    confirmation(0);
+    confirmation(2);
     printf("%s Outfits page paging (%d failed)\n", fail ? "FAIL" : "PASS", fail);
     return fail ? 1 : 0;
 }

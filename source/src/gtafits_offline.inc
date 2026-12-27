@@ -120,7 +120,7 @@ bool current(const std::filesystem::path& path,std::string& data){
 // The lane runs jobs in order even across Back, F5 close and a quick reopen. Only
 // the worker touches Session. F5 takes immutable results after the release store.
 struct Session {
-    std::filesystem::path path;
+    std::filesystem::path path,starPath;
     std::string bytes;
     std::shared_ptr<const Library> last;
 };
@@ -141,8 +141,22 @@ struct Edit {
     Op op=Op::Read;
     Review review;
     int who=0;
-    std::vector<uint32_t> pinned;
 };
+// A star can change while a visit waits in the file lane. Only a full library
+// needs this read. Use the worker's own copy, never the panel's cached stars.
+size_t oldestUnstarred(const Session& s,JobResult& job){
+    Stars pins;
+    std::error_code ec;
+    const bool exists=std::filesystem::exists(s.starPath,ec);
+    if(ec||(exists&&!readStars(s.starPath,pins))){
+        job.error="Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.";
+        return limit;
+    }
+    const auto& items=s.last->items;
+    for(size_t i=items.size();i>0;--i)if(!pins.has(starId(items[i-1].outfit.id)))return i-1;
+    job.error="Offline outfits are full. Remove a copy first.";
+    return limit;
+}
 void run(Session& s,JobResult& job,Edit& edit){
     constexpr auto damaged="Could not read offline outfits. The file was left untouched.";
     constexpr auto changed="Offline outfits changed on disk. Reopen GTAFits to reload.";
@@ -158,6 +172,7 @@ void run(Session& s,JobResult& job,Edit& edit){
     if(data!=s.bytes){job.error=changed;return;}
     auto lib=std::make_shared<Library>(*s.last);
     auto& rows=lib->items;
+    size_t victim=limit;
     auto& r=edit.review;
     auto it=std::find_if(rows.begin(),rows.end(),[&](const Review& x){return x.outfit.id==r.outfit.id;});
     if(edit.op==Op::Visit){
@@ -168,11 +183,9 @@ void run(Session& s,JobResult& job,Edit& edit){
             rows.erase(it);
         }
         if(rows.size()>=limit){
-            auto victim=std::find_if(rows.rbegin(),rows.rend(),[&](const Review& x){
-                return std::find(edit.pinned.begin(),edit.pinned.end(),starId(x.outfit.id))==edit.pinned.end();
-            });
-            if(victim==rows.rend()){job.error="Offline outfits are full. Remove a copy first.";return;}
-            rows.erase(std::next(victim).base());
+            victim=oldestUnstarred(s,job);
+            if(victim==limit)return;
+            rows.erase(rows.begin()+victim);
         }
         rows.insert(rows.begin(),std::move(r));
     }else{
@@ -186,8 +199,9 @@ void run(Session& s,JobResult& job,Edit& edit){
         [&](FILE* f){return fwrite(data.data(),1,data.size(),f)==data.size();},
         [&](const auto& tmp){
             Library check;std::string written,before;
-            return read(tmp,written)&&written==data&&decode(written,check)&&current(s.path,before)&&before==s.bytes;
-        })){job.error=failed;return;}
+            return read(tmp,written)&&written==data&&decode(written,check)&&
+                (victim==limit||oldestUnstarred(s,job)==victim)&&current(s.path,before)&&before==s.bytes;
+        })){if(job.error.empty())job.error=failed;return;}
     s.bytes=std::move(data);job.result=s.last=std::move(lib);
 }
 bool submit(Edit edit){
@@ -207,6 +221,7 @@ void begin(){
     if(!state.jobs.empty())return;
     state.session=std::make_shared<Session>();
     state.session->path=g_dir/L"modmee_gtafits_reviews.txt";
+    state.session->starPath=starsPath();
     state.saved.reset();state.error.clear();
     submit({});
 }
@@ -271,9 +286,6 @@ void remember(offline::Op op){
     r.outfit=ui.outfit;
     if(op==offline::Op::Visit){
         r.day=uint32_t(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()).time_since_epoch().count());
-        // The first read can still be queued. Let the file worker pick a victim.
-        edit.pinned.reserve(stars.entries.size());
-        for(const auto& e:stars.entries)edit.pinned.push_back(e.id);
     }
     if(canReview()){
         edit.who=ui.lead;

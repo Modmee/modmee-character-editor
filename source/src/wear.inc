@@ -451,6 +451,7 @@ struct WdExtra {
     const WdState* stock = nullptr;
     std::string title;  // for alternate rows, separate from their state caption
     bool back = false;  // a favorite put back from an earlier session, not asked for yet (wardrobe_kept.inc)
+    uint32_t kept_place = 0;  // stays with the listed row even if its star is removed
 };
 std::vector<WdExtra> g_wd_extra;                       // made once the places are known (wd_extra_build, wear_ui.inc)
 std::unordered_map<uint32_t, uint32_t> g_wd_extra_of;  // piece -> its entry

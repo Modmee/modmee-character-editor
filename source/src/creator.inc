@@ -1237,8 +1237,12 @@ std::string ui_lang_clean_name(std::string s)
         if (c == '|' || static_cast<unsigned char>(c) < 32)
             continue;
         out.push_back(c);
-        if (out.size() >= 48)
-            break;
+    }
+    // The pack is UTF-8. Keep the last whole character that fits in the Settings row.
+    if (out.size() > 48) {
+        size_t n = 48;
+        while (n && (static_cast<unsigned char>(out[n]) & 0xC0) == 0x80) --n;
+        out.resize(n);
     }
     return out;
 }
@@ -1313,6 +1317,8 @@ struct UiLanguage {
                     code_of.push_back(static_cast<char>(c));
                 }
                 if (code_of.empty() || code_of == "example" || ui_lang_safe_code(code_of) != code_of) continue;
+                // These ini values already select built-in English and the legacy single file.
+                if (code_of == "en" || code_of == UI_LANG_FILE_CODE) continue;
                 if (std::find_if(found.begin(), found.end(),
                                  [&](const UiLangPack& p) { return p.code == code_of; }) != found.end())
                     continue;
@@ -11029,9 +11035,7 @@ void su_setting_press(int idx, int chip)
         return;
     }
     if (i == 5) {  // a pack added or edited while the game runs
-        const std::string had = g_ui_language.code;
-        g_ui_language.scan();
-        g_ui_language.load(g_ui_language.known(had) ? had : std::string());  // its file gone: back to English
+        ui_lang_init();  // the saved choice may now be available after a fallback to English
         g_cc_note = "Language packs found: " + std::to_string(g_ui_language.packs.size() - 1);
         logf("creator: %zu language pack(s) next to the plugin", g_ui_language.packs.size() - 1);
         return;
@@ -15925,8 +15929,10 @@ void cc_press_do(const CcRow& r, int chip)
             break;
         const std::string title = "Outfit " + std::to_string(n);
         if (r.arg == 0 || r.arg == 2) {
-            if (!(g_ui3_arm_n == -n && g_ui3_arm_op == r.arg && g_now - g_ui3_arm_t < 4.0)) {  // (an outfit arms as -n)
+            if (!r.outfitFp || r.outfitFp != su_outfit_listed(n)) break;
+            if (!(g_ui3_arm_n == -n && g_ui3_arm_op == r.arg && g_su_outfit_arm_fp == r.outfitFp && g_now - g_ui3_arm_t < 4.0)) {
                 g_ui3_arm_n = -n, g_ui3_arm_op = r.arg, g_ui3_arm_t = g_now;
+                g_su_outfit_arm_fp = r.outfitFp;
                 g_cc_note = r.arg == 0 ? "Press Replace again to save what is worn now over " + title + " (the one there now is kept in modmee_saved\\removed)."
                                        : "Press Remove again to remove " + title + " (a copy is kept in modmee_saved\\removed).";
                 break;

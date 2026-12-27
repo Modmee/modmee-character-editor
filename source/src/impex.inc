@@ -382,7 +382,7 @@ bool ix_export_person(uint64_t model, std::filesystem::path* out_path = nullptr,
 // ---- The folder's files
 struct IxCard {
     std::wstring file;
-    uint64_t size = 0, mtime = 0;
+    uint64_t size = 0, mtime = 0, content = 0;
     bool ok = false;
     ix::Head h;
     std::string why;
@@ -495,8 +495,10 @@ IxLook ix_look(const std::filesystem::path& dir, const std::vector<IxCard>& know
                     was = &o;
             if (was)
                 c = *was;
-            else
+            else {
                 one.fresh = ix_read(name, one.text, c.why, dir);
+                if (one.fresh) c.content = modmee::npc::digest(one.text);
+            }
             now.push_back(std::move(one));
         }
     }
@@ -823,14 +825,21 @@ void importBytes(const std::string& bytes,const Path& path)
     }
 }
 }
-void ix_import(int idx,const std::string& text)
+void ix_import(int idx,const std::string& text,uint64_t content)
 {
     if (idx<0 || size_t(idx)>=g_ix_cards.size()) return;
     const auto& c=g_ix_cards[idx];
     std::string bytes,why;
-    if (!c.ok || c.h.name!=text || !ix_read(c.file,bytes,why)) {
+    if (!c.ok || c.content!=content || c.h.name!=text || !ix_read(c.file,bytes,why)) {
         g_cc_note="Cannot import. Refresh the shared file. "+(why.empty()?c.why:why);
         g_ix_cards_at=-1e9;
+        return;
+    }
+    if (modmee::npc::digest(bytes)!=content) {
+        // A replacement can keep both size and timestamp. Force a fresh read of this card.
+        g_ix_cards.erase(g_ix_cards.begin()+idx);
+        g_ix_cards_at=-1e9;
+        g_cc_note="File missing or changed. Select it again.";
         return;
     }
     sharing::importBytes(bytes,ix_dir()/c.file);
@@ -899,6 +908,7 @@ void ix_rows(CcView& v)
         else
             what = std::string(c.h.who == "jason" ? "Jason's" : "Lucia's") + " character" + (c.h.sex == "female" ? ", a woman" : c.h.sex == "male" ? ", a man" : "");
         cc_row(v, 6, c.ok ? c.h.name : ix_u8(c.file), A_IX_FILE, static_cast<int>(i), what);
+        v.rows.back().transaction = c.content;
     }
     if (page_reading(g_ix_look))
         cc_row(v, 4, "Reading the folder...");
@@ -919,7 +929,7 @@ bool ix_press(const CcRow& r, int chip)
         ix_open_folder();
         return true;
     case A_IX_FILE:
-        ix_import(r.arg, r.text);
+        ix_import(r.arg, r.text, r.transaction);
         return true;
     case A_SLOT:
         if (r.shareable && g_cc.page == P_SAVED && !g_pe.on) {

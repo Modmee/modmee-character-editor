@@ -12,18 +12,18 @@ import package_universal as u
 
 from _pe_fixture import image
 
-version = "0.43.5"
+version = "0.43.6-rc.1"
 from xml.etree import ElementTree
 manifest = ElementTree.parse(root / 'installer/Install Modmee.exe.manifest')
 identity = manifest.find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity')
-assert identity.get('version') == version + '.0' and identity.get('processorArchitecture') == 'amd64'
+assert identity.get('version') == version.replace('-rc.', '.') and identity.get('processorArchitecture') == 'amd64'
 level = manifest.find('.//{urn:schemas-microsoft-com:asm.v3}requestedExecutionLevel')
 assert level.attrib == {'level': 'asInvoker', 'uiAccess': 'false'}
 assert '/win32manifest:"%~dp0Install Modmee.exe.manifest"' in (root / 'installer/build.cmd').read_text()
 for path in ("installer/START.txt", "installer/Window.cs", "installer/Pictures.cs", "source/src/plugin.cpp",
              "EDITOR-GUIDE.md", "README.md", "REBUILD.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md"):
     assert version in (root/path).read_text(encoding="utf-8"), path
-assert 'AssemblyVersion("0.43.5.0")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
+assert 'AssemblyVersion("0.43.6.1")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
 for path in ("EDITOR-GUIDE.md", "README.md", "installer/START.txt", "source/src/creator.inc"):
     assert b"worldsmith by worldsmithh" in (root/path).read_bytes(), path
 

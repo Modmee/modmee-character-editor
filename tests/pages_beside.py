@@ -124,10 +124,11 @@ std::string trim(std::string s) {
     return s;
 }
 std::string ix_u8(const std::wstring& w) { return std::string(w.begin(), w.end()); }
-struct CcRow { int kind = 0, act = 0, arg = 0; std::string text, value; int transaction = 0, pic = -1; };
+struct CcRow { int kind = 0, act = 0, arg = 0; std::string text, value; uint64_t transaction = 0; int pic = -1; };
 struct CcView { std::vector<CcRow> rows; };
 void cc_row(CcView& v, int kind, const std::string& text, int act = 0, int arg = 0, const std::string& value = {}, bool = false) { v.rows.push_back({kind, act, arg, text, value}); }
 #include "impex_fmt.h"
+#include "core/npc_variant.hpp"
 #include "slow_outfitlib.h"
 #include "slow_furrvi_files.hpp"
 #include "core/model_list.hpp"
@@ -221,6 +222,20 @@ bool ix_read(const std::wstring& name, std::string& text, std::string& why, cons
 void page() {
 """ + slow(part(impex, "\n", 'cc_row(v, 2, "Shared characters");', "void ix_rows(CcView& v)\n{")) + r"""
 }
+""" + (r"""
+std::string g_cc_note, imported;
+fs::path g_ix_last;
+std::string ix_dir_text() { return {}; }
+constexpr int A_IX_OPEN = 1, A_IX_FILE = 2;
+namespace sharing { void importBytes(const std::string& bytes, const fs::path&) { imported += bytes; } }
+""" + fn(impex, "void ix_import(int idx") + fn(impex, "void ix_rows(CcView& v)") + r"""
+bool press(const CcRow& r) {
+    switch (r.act) {
+""" + part(impex, "    case A_IX_FILE:", "    case A_SLOT:") + r"""
+    default: return false;
+    }
+}
+""" if new else "") + r"""
 }
 // ---- 7: the files to import (import_ui.inc)
 namespace import {
@@ -453,6 +468,32 @@ void settle() {  // no question on its way any more
         old += asked;
     }
     check(old == 8, "pages_beside=0: the game's own thread reads them again");
+    {   // Same name, length and timestamp, but the replacement is for the other lead.
+        answer = 0;
+        const auto path = shared::ix_dir() / "a.txt";
+        ix::Head h;
+        h.kind = "saved"; h.name = "Twin"; h.who = "lucia";
+        put(path, ix::write(h, {"size 1.1000"}));
+        const auto stamp = fs::last_write_time(path);
+        auto card = [] {
+            CcView view;
+            shared::ix_rows(view);
+            for (auto& r : view.rows) if (r.act == shared::A_IX_FILE && r.text == "Twin") return r;
+            std::abort();
+        };
+        shared::g_ix_cards_at = -1e9;
+        const auto oldRow = card();
+        h.who = "jason";
+        const auto next = ix::write(h, {"size 1.2000"});
+        assert(next.size() == fs::file_size(path));
+        put(path, next);
+        fs::last_write_time(path, stamp);
+        check(shared::press(oldRow) && shared::imported.empty(), "changed shared character is not imported");
+        const auto fresh = card();
+        check(oldRow.transaction != fresh.transaction && shared::press(oldRow) && shared::imported.empty(),
+              "a queued press cannot import the replacement");
+        check(shared::press(fresh) && shared::imported == next, "reselecting imports the replacement once");
+    }
 """ if new else "") + r"""
     over = true;
     fflush(stdout);

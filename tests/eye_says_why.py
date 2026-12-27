@@ -85,8 +85,15 @@ int main(int, char** v) {
     want(logged("IRIS: player #556677 waits for", "held by the game") == 1, "a saved colour that has to wait has one line in the log, with the reason");
     open();
     want(has(face(), "#556677 is saved but was not on the character yet"), "F5 says it at the next opening");
-    held = false; shut(); until([] { return shows(me, 0x556677); });
-    want(shows(me, 0x556677), "it goes on as soon as it can, as before");
+    // Change the saved colour while the same hold continues.
+    choose(0x556688, A_APPLY); until([] { return saved_rgb(2) == 0x556688; });
+    shut(); seconds(2);
+    want(!logged("IRIS: player #556688 waits for"), "the new colour gets its own quiet interval");
+    seconds(8); open();
+    want(logged("IRIS: player #556688 waits for", "held by the game") == 1 && has(face(), "#556688 is saved but was not on the character yet"),
+         "the second saved colour has its own warning during the same hold");
+    held = false; shut(); until([] { return shows(me, 0x556688); });
+    want(shows(me, 0x556688), "the latest colour goes on as soon as it can");
     open();
     want(!has(face(), "was not on the character yet"), "and then F5 has nothing to say about it");
 
