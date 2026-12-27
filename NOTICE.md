@@ -1,6 +1,6 @@
 # Credits
 
-Modmee's standalone `garment_wardrobe.exe` is original GPL-3.0-or-later code. Its offline manifest format targets [Greugreu's ViceFramework preview](https://github.com/Greugreu/ViceFramework/tree/e4edb3cdcbf1b31fcfaa789c209ab5857a27b39a). The Lucia shop ID example credits Pack Studio in the garment guide. No ViceFramework implementation, runtime, assets, game files or third-party validator are included in the tool.
+Modmee’s optional F5 client and standalone `garment_wardrobe.exe` are original GPL-3.0-or-later code. They target the public wardrobe v1 interface and pack format of [Greugreu’s ViceFramework 0.4.0](https://github.com/Greugreu/ViceFramework/tree/7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4), a separate MPL-2.0 project. Both example shop presets credit Pack Studio. No ViceFramework implementation, runtime, assets, game files or third-party validator are bundled.
 
 Community contributions adapted for 0.43.4 on 27 December 2026 include the face slider layout by LeeMystique (#152), Simplified Chinese translations by Feng-hua-A (#155), mask names by dxseba (#57) and the installer manifest by SqueakyZee (#164 and #153).
 

@@ -1062,6 +1062,16 @@ int main(int argc,char** argv) {
                     if(lead==1 && height==1080 && !su_save_png(confirm?L"confirm.png":L"wardrobe.png"))return 90;
                 }
                 gtaward::cancel();
+                vfhost::visit.count=vfhost::visit.at=1;
+                vfhost::visit.ready=true;
+                vfhost::visit.list.push_back({{1,uint32_t(lead),0xf0bbeace,0x56d431cb,0x56d431cb,0x96b79275,2,0},true});
+                v.rows.clear();v.ver=++ver;v.sel=1;w.scroll=0;
+                vfhost::render(v);
+                if(v.rows.size()<9 || v.rows[1].act!=vfhost::Browse ||
+                   v.rows.back().act!=vfhost::Pick || uint32_t(v.rows.back().arg)!=0xf0bbeace ||
+                   !su_render(v,w,width,height))return 91;
+                vfhost::reset();
+                puts("PASS VF product controls and high-bit selection");
             }
             g_cc=state;g_cc_who=who;g_who_played=player;v=prior;
             puts("PASS GTA wardrobe and confirmation on both leads, stale click blocked");

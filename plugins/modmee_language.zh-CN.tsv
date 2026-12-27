@@ -111,6 +111,7 @@ All sections locked. Change locks on Saved.	所有部分已锁定。可在“已
 All sections unlocked.	所有部分已解锁。
 Already in the GTA wardrobe.	已在 GTA 衣柜中。
 Already selected.	已选择。
+Already worn.	已穿戴。
 An import is still on its way: one at a time.	仍有一项导入正在进行：一次只能导入一项。
 An outfit is what the Clothes and the Jewellery and accessories pages show: save it once, put it on again any time, on anyone with the same body (a woman's or a man's).	服装就是「衣服」和「首饰与配件」页显示的内容：保存一次，随时可以再穿到任何体型相同（女性或男性）的人身上。
 Anatomy	身体结构
@@ -244,8 +245,11 @@ Breasts: lower	胸部：更低
 Breasts: round and high-set	胸部：圆润且位置高
 Breasts: smaller	胸部：更小
 Browse Models	浏览模型
+Browse VF garments	浏览 VF 服装
 Browse files	浏览文件
 Browse online	在线浏览
+Browse only. Check VF mode and the played character.	仅可浏览。请检查 VF 模式和当前操控的角色。
+Browse only. Use a supported stock outfit and disable VF live wardrobe before launch.	仅可浏览。请穿上支持的原版服装，并在启动前关闭 VF 实时衣橱。
 Browse outfits	浏览套装
 Browse, capture or import	浏览、捕捉或导入
 Build (the body and the clothes together)	体型（身体与衣服一起）
@@ -306,6 +310,7 @@ Can be put back this session	本次会话中可以放回
 Cancel	取消
 Cancel character switch	取消切换角色
 Cancel mix	取消混搭
+Cancel pending change	取消待应用的更改
 Cancel preview	取消预览
 Cancelled the face preview.	已取消面部预览。
 Cancelled.	已取消。
@@ -328,13 +333,17 @@ Cannot verify the active outfit. Wait for story clothing to load.	无法验证�
 Cannot verify this person's outfit. Nothing changed.	无法验证此人的服装。未做任何更改。
 Cards	卡片
 Cards on screen first, then the ones around them. Scrolling is fine.	先处理屏幕上的卡片，再处理周围的。可以随意滚动。
+Catalogue changed. Refresh.	目录已更改。请刷新。
 Category	分类
 Change	更改
+Change cancelled.	已取消更改。
 Character	角色
 Character module unavailable. Check your installation.	角色模块不可用。请检查安装。
 Character or preview changed. Review again.	角色或预览已变化。请重新检查。
+Character or wardrobe changed. Browse again.	角色或衣橱已更改。请重新浏览。
 Character save failed. Retrying in five seconds.	角色保存失败。五秒后重试。
 Character unavailable. Check the import module and log.	角色不可用。请检查导入模块和日志。
+Check purchase, actor, stock template and layer conflicts.	请检查购买状态、角色、原版模板及叠穿冲突。
 Check the live and stored body. Backs up damaged appearance before repair.	检查当前和已保存的身体。修复前会备份损坏的外观。
 Check your GTA wardrobe. Another save is blocked after an unverified write.	请检查你的 GTA 衣柜。一次未验证的写入后，另一次保存已被阻止。
 Checking	检查中
@@ -382,6 +391,7 @@ Choose a saved section first.	请先从已保存的外观中选择一个部分�
 Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	选择构图即可隐藏编辑器。用方向键或右摇杆环绕和缩放，按 Esc 或 B 返回。
 Choose a standalone garment with a known clothing donor in Layered mode.	在分层模式下选择一件有已知服装宿主的独立服装。
 Choose all but bodies	选择除身体外的全部
+Choose an empty, writable VF slot.	请选择可写入的 VF 空槽位。
 Choose an outfit to review   Enter select	选择要审核的服装   Enter 选择
 Choose an outfit to review   Enter select   Undo reverts a try-on	选择要审核的服装   Enter 选择   撤销可还原试穿
 Choose at least one mesh.	请至少选择一个网格。
@@ -409,6 +419,7 @@ Click to try on. Click again or press Enter to keep. Close F5 to apply.	点击�
 Click to try on. Click again to keep. One item per category.	点击试穿。再点一次保留。每个分类一个单品。
 Close	关闭
 Close F5 and stay still through both views. F5 returns to Lucia.	关闭 F5 并在两个视角期间保持不动。F5 会回到 Lucia。
+Close F5 now to wear this plan. Further edits cancel it.	现在关闭 F5 即可穿戴此搭配。继续编辑会取消穿戴。
 Close F5 to put it on	关闭 F5 即可穿上
 Close F5 to see the walk	请关闭 F5 查看走路姿势
 Close again within 5s to discard this unreadable preview.	5 秒内再次关闭可丢弃这个无法读取的预览。
@@ -500,6 +511,7 @@ Could not save this character.	无法保存此角色。
 Could not save your starred outfits. The list is unchanged.	无法保存你的星标服装。列表未更改。
 Could not start the request. Try again.	无法开始请求。请再试一次。
 Could not update offline outfits.	无法更新离线服装。
+Could not verify the complete outfit. Kept the plan.	无法验证整套服装。已保留原搭配。
 Could not verify the player and F5 copy. Reopen F5 on the played character.	无法验证玩家和 F5 副本。请在当前游玩角色上重新打开 F5。
 Couple outfit. Pieces tagged for this character are selected. Choose shared pieces.	情侣套装。已选中为此角色标记的单品。请选择要共享的单品。
 Coverall	连体工作服
@@ -535,6 +547,7 @@ EAST ASIAN	东亚裔
 EDITABLE	可编辑
 EDITING	编辑中
 Edit mix	编辑混搭
+Empty, damaged or unavailable mixed outfit. Kept the plan.	混搭套装为空、已损坏或不可用。已保留原搭配。
 Esc / B	Esc / B
 Estimate from another variant.	根据其他变体估算。
 Estimate from the original torso.	根据原始躯干估算。
@@ -682,11 +695,13 @@ GTAFits   /   Review	GTAFits   /   审核
 GTAFits offline	GTAFits 离线
 GTAFits outfit	GTAFits 服装
 GTAFits unavailable. Check the connection or retry.	GTAFits 暂时不可用。请检查网络连接或重试。
+Game declined the outfit.	游戏拒绝了穿戴请求。
 Game files	游戏文件
 Game files not set up: garments can be fitted, previewed and saved. Wearing them needs the game files.	游戏文件未设置：服装可以适配、预览和保存。穿戴它们需要游戏文件。
 Game files ready: saved garments can be worn.	游戏文件就绪：已保存的服装可以穿戴。
 Game folder: not found yet (needed for vicerpf).	游戏文件夹：尚未找到（vicerpf 需要）。
 Game presets	游戏预设
+Game refused the outfit.	游戏拒绝了此套装。
 Game texture folder not found. Check the launcher game directory and retry Preview.	找不到游戏贴图文件夹。请检查启动器中的游戏目录后重试预览。
 Garment	服装
 Garment RGB unavailable on this build.	此版本无法使用服装 RGB。
@@ -796,6 +811,7 @@ In the editor now - a person of the world	当前在编辑器中 - 世界中的�
 In the game	游戏中佩戴的
 Including your AutoFit converter's data	包括你的 AutoFit 转换器的数据
 Incomplete browser response.	浏览器的响应不完整。
+Incomplete fit. Cancelled.	服装不完整。已取消。
 Incomplete outfit. Previous outfit restored.	服装不完整。已恢复之前的服装。
 Incomplete saved character. Current character unchanged.	已保存角色不完整。当前角色未改变。
 Install AutoFit first. See tools/clothing/README.md in the ZIP.	请先安装 AutoFit。参见 ZIP 中的 tools/clothing/README.md。
@@ -831,6 +847,7 @@ Jaw width	下颌宽度
 Jewellery and accessories	首饰与配件
 KEEP	保留
 Keep	保留
+Keep clothing in the outfit.	请至少保留一件衣物。
 Keep current	保留当前设置
 Keep mix	保留混搭
 Keep my head and outfit	保留我的头部和服装
@@ -866,6 +883,7 @@ Latin	拉丁裔
 Layer fitted.	衣层已贴合。
 Layered clothing	分层穿衣
 Layering off. Classic uses the game's clothing slots.	分层关闭。经典模式使用游戏的服装槽位。
+Leave VF and discard plan	退出 VF 并放弃搭配
 Leave out the parts that are not the garment, such as a mannequin.	去掉不属于服装的部分，比如人体模型。
 Leaving preview ...	正在退出预览 ...
 Left/Right: choose group, length or swatch   Up/Down: next row   Home on wheel: restore preset	左/右：选择分组、长度或色块   上/下：下一行   在色轮上按 Home：恢复预设
@@ -887,6 +905,7 @@ Live colour   Drag the wheel or RGB sliders   Done returns to the wardrobe	实�
 Load a section on the character's regular body.	请在角色平常的身体上加载单个部分。
 Load from saved character	从已保存角色加载
 Load from saved character All|Face|Body|Hair|Clothes|Accessories|Cosmetics	从已保存角色加载 全部|面部|身体|头发|衣服|配饰|妆容
+Load mixed outfit into plan	将混搭套装载入当前搭配
 Load only a part	只加载一部分
 Load paused. Cannot back up current appearance. Finish previews and check modmee_saved.	加载已暂停。无法备份当前外观。请完成预览并检查 modmee_saved。
 Load shape library	加载体型库
@@ -1001,6 +1020,8 @@ Mix looks on Lucia or Jason once their regular body is ready.	请等露西亚或
 Mix preview	混搭预览
 Mix saved looks	混搭已保存的外观
 Mixed look	混搭外观
+Mixed outfit saved.	已保存混搭套装。
+Mixed outfit slot	混搭套装槽位
 Model Data Conditions of Use	模型数据使用条款
 Models	模型
 Modmee Import folder	Modmee 导入文件夹
@@ -1030,10 +1051,12 @@ Muscle (all parts together)	肌肉（所有部位一起）
 My Modmee outfits	我的 Modmee 服装
 NEWEST	最新
 NO COMPATIBLE ITEMS	没有兼容的单品
+Next products	下一页商品
 No complete item list for offline use.	没有可离线使用的完整单品列表。
 No face sliders or copied face here. A base look needs All.	没有面部滑块数据或复制的面部。要载入基础外观，请选择“全部”。
 No matching pieces. Showing the last copy.	没有匹配的单品。显示上次的副本。
 No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.	尚无离线服装。请查看“我的 Modmee 服装”，或重试并在线打开一套服装。
+No registered VF products for this character.	此角色没有已注册的 VF 商品。
 No saved pieces in this section. Choose another look.	这部分没有已保存的单品。请选择其他外观。
 No shift. Try More for a small gap.	未做调整。若仍有轻微色差，请尝试增强。
 NOD	点头
@@ -1205,13 +1228,17 @@ Outfit IDs select clothes. Save a preview to freeze readable appearance.	套装 
 Outfit changed or incomplete under the body request	身体请求期间服装已更改或不完整
 Outfit changed or incomplete. Previous choice kept.	服装已更改或不完整。已保留之前的选择。
 Outfit changed, missing or unreadable. Reselect it on Outfits.	套装已变化、缺失或无法读取。请在「套装」页重新选择。
+Outfit changed.	套装已更改。
 Outfit changed. Select it again.	服装已更改。请重新选择。
 Outfit changed. Wait for it to settle.	服装已更改。请等待它稳定下来。
 Outfit layout mismatch or unreadable. Editor stopped before input. Include launcher and VISE versions.	服装布局不匹配或无法读取。编辑器在输入前就停止了。请附上启动器和 VISE 版本。
+Outfit or VF changed. Cancelled.	服装或 VF 已更改。已取消。
 Outfit preset. Use F5 > Outfits for saved outfits. Import expects a character file.	这是套装预设。已保存的套装请用 F5 > 套装。导入需要角色文件。
 Outfit read back from GTA. Check the wardrobe before your next normal save.	已从 GTA 读回服装。下次正常保存前请检查衣柜。
+Outfit submitted.	已提交穿戴请求。
 Outfit verification failed. Choose another slot.	服装验证失败。请选择另一个存档位。
 Outfit, character or wardrobe changed. Save cancelled.	服装、角色或衣柜已更改。保存已取消。
+Outfit, products or ownership changed. Browse again.	服装、商品或持有状态已更改。请重新浏览。
 Outfits	服装
 PAGE	翻页
 PENIS	阴茎
@@ -1263,6 +1290,8 @@ Piece	单件
 Pieces made for the other sex's body go on too. Some sit loosely or cut into the body, and a few do not show at all.	为异性身体设计的单品也会穿上。有些会松垮或穿模，少数完全不显示。
 Piercing	穿孔饰品
 Places 1-60 are all taken. Nothing copied.	位置 1-60 已全部占用。未复制任何内容。
+Plan updated. Choose Wear plan, then close F5.	已更新搭配。请选择穿戴搭配，然后关闭 F5。
+Planning from the played character. Apply explicitly, then close F5.	以当前操控角色的衣物为基础搭配。请手动应用，然后关闭 F5。
 Platinum	铂金色
 Platinum Undercut Mullet can float on this head. Fit uses Choppy Mullet for this session and keeps your saved cut.	Platinum Undercut Mullet 在这个头上可能悬空。本次游戏中贴合将使用 Choppy Mullet，并保留你保存的发型。
 Play as needs VISE ABI 1.6 with hooks, script tick and game natives. Check the host before importing.	「以此游玩」需要带 hooks、脚本 tick 和游戏原生的 VISE ABI 1.6。导入前请检查宿主。
@@ -1306,6 +1335,7 @@ Previous garment	上一件服装
 Previous material	上一个材质
 Previous one	上一个
 Previous page	上一页
+Previous products	上一页商品
 Previous saved outfits	之前保存的服装
 Private NPC copy	私有 NPC 副本
 Private avatar preview	私有形象预览
@@ -1369,12 +1399,14 @@ Red	红色
 Redone.	已重做。
 Redone. Only the look stays: the one before is of somebody who is not on the list.	已重做。只有外观保持不变：之前的外观属于不在列表中的人。
 Reduce the whole model to 65,535 triangles and 128 MiB or less before converting.	转换前请将整个模型减至 65,535 个三角形和 128 MiB 以内。
+Refresh VF garments	刷新 VF 服装
 Refresh from GTAFits	从 GTAFits 刷新
 Refresh outfits	刷新套装
 Refresh shape library	刷新体型库
 Refreshing saved outfits...	正在刷新已保存的服装...
 Regional fat	分区体脂
 Regional muscle	分区肌肉
+Registration list only.	仅显示已注册商品。
 Release the wheel or select Preview RGB. Apply saves the colour for when F5 closes.	松开色轮或选择「预览 RGB」。「应用」会保存颜色，在关闭 F5 后生效。
 Remove	移除
 Remove API token	移除 API 令牌
@@ -1382,6 +1414,7 @@ Remove offline copy	移除离线副本
 Rename	重命名
 Repair	修复
 Repair needs the played story character. Finish the current change and switch Naked off.	修复需要当前操控的剧情角色。请完成当前修改并关闭裸体。
+Request expired.	请求已过期。
 Requires copy_any_sex=1	需要 copy_any_sex=1
 Research by KLVS and Z-ROX	研究：KLVS 与 Z-ROX
 Reset	重置
@@ -1440,6 +1473,7 @@ SHIRTS	衬衫
 SHOES	鞋子
 SHOW	显示
 SKETCHFAB DOWNLOADS	SKETCHFAB 下载
+Save plan in empty slot	将搭配保存到空槽位
 Saving...	正在保存…
 Search offline outfits	搜索离线服装
 Skin match is off. Head and body keep their own tones.	肤色匹配已关闭。头部和身体保留各自的肤色。
@@ -1584,6 +1618,7 @@ South Asian	南亚裔
 Stand on solid ground first	请先站到平稳的地面上
 Stand still for a moment	请站着别动片刻
 Stand within 4 m of them	站在其 4 米范围内
+Start with clothes on the player. Select a product to add or remove it.	以角色身上的衣服为基础。选择商品即可添加或移除。
 Still a line at the neck? Match strength: More if it is still the same way round, Less if it turned	脖子处还有接缝？调整匹配强度：如果方向还是相反就选“更多”，如果反过来了就选“更少”
 Still busy with the last choice: try in a moment.	仍在处理上一个选择：请稍后再试。
 Still loading the look or wardrobe. Try again in a moment.	仍在加载外观或衣柜。请稍后再试。
@@ -1794,6 +1829,7 @@ To edit a person of the world instead, press 'Any person' at the top.	如果要�
 To edit someone else instead, use '1  Choose who to edit'.	要改为编辑别人，请用「1  选择要编辑的人」。
 To wear it in the game, set up Game files once.	要在游戏中穿戴，请先完成一次「游戏文件」设置。
 Toes	脚趾
+Too many VF products.	VF 商品过多。
 Tools	工具
 Top	上衣
 Top and bottom overlap. Current outfit kept. Try another.	上衣与下装重叠。保留当前服装。请换一套试试。
@@ -1877,6 +1913,7 @@ Use Saved characters for Ctrl+V import and Ctrl+C sharing.	请用「已保存角
 Use a folder of decoded files	使用解码文件的文件夹
 Use an API token	使用 API 令牌
 Use model rig	使用模型骨架
+Use one compatible VF VISE adapter with wardrobe v1 status, lookup and plan.	请只使用一个支持衣橱 v1 状态、查询和搭配功能的 VF VISE 适配器。
 Use the file's colour	使用文件的颜色
 Use the original body for proportions and skin.	请恢复原始身体后再调整比例和皮肤。
 Use the played character on their own rig with body meshes enabled.	请使用当前操控角色自己的骨架，并开启身体模型。
@@ -1884,7 +1921,9 @@ Use this folder	使用此文件夹
 Using the original look. Select a person below to copy a look.	正在使用原始外观。在下方选择一个人来复制外观。
 VEST	背心
 VESTS	背心
+VF plan discarded.	已放弃 VF 搭配。
 VIEW	视角
+VISE item catalogue not ready.	VISE 物品目录尚未就绪。
 VROID HUB   /   FULL AVATAR	VROID HUB   /   完整形象
 VROID HUB ACCOUNT	VROID HUB 账户
 VRoid Hub   /   Full avatar	VRoid Hub   /   完整形象
@@ -1947,6 +1986,8 @@ Wardrobe still loading. Retry Import shortly.	衣柜仍在加载。请稍后重�
 Wardrobe unavailable. Save diagnostics under Saved characters and check the launcher.	衣柜不可用。请在「已保存角色」中保存诊断信息，并检查启动器。
 Watch	手表
 Wear	穿戴
+Wear cancelled.	已取消穿戴。
+Wear plan on F5 close	关闭 F5 时穿戴搭配
 Wearing an import needs three of the game's own garment files and, for the best fit, the lead's body. Modmee ships no game data and cannot open the game's archives itself.	穿戴导入的服装需要三个游戏自带的服装文件，以及（为获得最佳适配）主角的身体。Modmee 不附带游戏数据，也无法自行打开游戏的包文件。
 Wet skin	湿润皮肤
 Wet skin and Motion need a verified adult preview.	只有确认预览角色为成年人后，才能调整湿润皮肤和晃动。

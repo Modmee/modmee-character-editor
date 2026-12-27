@@ -134,6 +134,8 @@
 #ifdef MODMEE_LOCAL_GARMENTS
 // Garment Studio (garment_studio.inc): here, outside the file's namespace below - its standard headers (<numeric>,
 // <random>, <optional>, <set>) must not be opened inside it.
+#include <bit>
+#include "vf_outfit.hpp"
 #include "garment_studio/gs_ui.hpp"
 #include "garment_studio/gs_aim.hpp"
 #include "garment_studio/gs_wear.hpp"  // (here, outside the anonymous namespace garment_studio.inc is read in)
@@ -146,7 +148,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.5"
+#define CORE_VERSION "0.43.6"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -7354,6 +7356,7 @@ void recover_old_garments(){
 #include "import_ui.inc"
 #include "garment_studio.inc"  // F5 -> Clothes -> Custom clothing (Garment Studio)
 #include "vise_wardrobe.inc"  // the imported clothes in the game's own wardrobe (VISE 0.9.5; game_wardrobe, off)
+#include "vf_host.inc"
 #include "ink_pair.inc"
 #include "own_eyes.inc"  // jason_eyes, off: a colour on Jason's own eyes as a piece of its own (GUESS)
 #include "furrvi_workshop.inc"  // FurrVI Studio's projects and VicePeds characters in the importer
@@ -8811,6 +8814,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
     iris_live::surface::shutdown();
 #ifdef MODMEE_LOCAL_GARMENTS
     eye_piece::shutdown();  // (after the line above: it may just have put his stock picture back on)
+    vfhost::reset();
     gtafits::shutdown();
     iu_shutdown();
     gs_shutdown();

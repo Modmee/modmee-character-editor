@@ -12845,6 +12845,14 @@ void finish_rows(CcView& v) {
     if (!status.empty()) cc_row(v,4,status);
 }
 #ifndef MODMEE_CHARACTER
+#ifdef MODMEE_LOCAL_GARMENTS
+namespace vfhost {
+enum : int { Browse=18810, Cancel, Pick, Page, Apply, Slot, Save, Load };
+void rows(CcView&);
+void press(int,int);
+void tick();
+}
+#endif
 namespace gtaward {
 constexpr int Check=921, Confirm=922;
 void row(CcView&);
@@ -13302,6 +13310,9 @@ void cc_build(CcView& v)
             cc_row(v, 0, "Surprise me", A_SURPRISE_WD, 3, "a random outfit");
 #ifndef MODMEE_CHARACTER
         gtaward::row(v);
+#ifdef MODMEE_LOCAL_GARMENTS
+        vfhost::rows(v);
+#endif
 #endif
         sleep_in::row(v);
         if (cc_ui3_on()) {  // ui3 (12-19): the saved outfits as tiles ("Save here" first: a new outfit in the next free place)
@@ -15836,6 +15847,11 @@ void cc_press_do(const CcRow& r, int chip)
         su_surprise_all();
         break;
 #ifndef MODMEE_CHARACTER
+#ifdef MODMEE_LOCAL_GARMENTS
+    case vfhost::Browse: case vfhost::Cancel: case vfhost::Pick: case vfhost::Page:
+    case vfhost::Apply: case vfhost::Slot: case vfhost::Save: case vfhost::Load:
+        vfhost::press(r.act,r.arg); return;
+#endif
     case gtaward::Check: case gtaward::Confirm: gtaward::press(r.act,r.arg); return;
 #endif
     case A_OUTFIT:
@@ -16707,6 +16723,9 @@ void cc_tick()
     tk_lap("people of the world");
     // A normal wardrobe write replaces the imported body's single verified kit.
     if (!importedBody) wd_keep_tick();
+#ifdef MODMEE_LOCAL_GARMENTS
+    vfhost::tick();
+#endif
     tk_lap("wardrobe keep");
     const bool story_player = !g_bs_on && !g_subj.on;
     hl_switch_tick(story_player, story_player && bs_native_switching());

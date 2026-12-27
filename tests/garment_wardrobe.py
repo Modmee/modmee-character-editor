@@ -96,18 +96,22 @@ with tempfile.TemporaryDirectory() as temp:
     examples.mkdir()
     for path, key, entry, appearance, finish, price, ids in (
             ("studio.summer", "cotton_blue", top, "picture", "Indigo", "350", ("64C9E6B1", "19ED5F51", "56D431CB")),
-            ("studio.work", "vest", vest, "plain", "Slate", "125", ("11111111", "22222222", "33333333"))):
+            ("studio.work", "vest", vest, "plain", "Slate", "125", ("383E56DB", "85F1E418", "058C8F69"))):
         export(examples / path, entry=entry, item=key, author="My Studio", finish=finish,
-               appearance=appearance, price=price, supplier=ids[0], rack=ids[1], anchor=ids[2])
+               appearance=appearance, layer="top" if entry==top else "outerwear", price=price, supplier=ids[0], rack=ids[1], anchor=ids[2])
         doc = json.loads((examples / path / "wardrobe.json").read_bytes())
         assert doc["namespace"] == path and doc["author"] == "My Studio"
         assert doc["items"] == [dict(id=key, actor=entry.parent.name, name="Cotton top" if entry==top else "Work vest",
-                                     finish=finish, price=int(price), template=ids[2].lower(),
+                                     finish=finish, layer="top" if entry==top else "outerwear", price=int(price), template=ids[2].lower(),
                                      shop=dict(zip(("supplier", "rack", "anchor"), (x.lower() for x in ids))),
                                      source=dict(type="modmee", appearance=appearance, entry=entry.name))]
     if validator:
         assert "2 product(s), 0 error(s)" in run(validator[0], "check", examples, plugins)
     print("PASS example drafts for Lucia picture and Jason plain")
+    reject(layer="nonsense")
+    reject(layer="outerwear", anchor="56D431CB")
+    reject(layer="top", template="058C8F69")
+    reject(entry=vest, appearance="plain", anchor="56D431CB")
     original = snapshot(packs)
     export(first, ok=False, name="Do not overwrite")
     assert snapshot(packs) == original
@@ -221,5 +225,5 @@ with tempfile.TemporaryDirectory() as temp:
     low.write_bytes(saved)
     assert snapshot(plugins) == before
     assert counts["accepted"] == (10 if validator else 9)
-    assert counts["refused"] >= 52 and counts["pin"] == (15 if validator else 0)
+    assert counts["refused"] >= 56 and counts["pin"] == (15 if validator else 0)
     print("PASS", counts)

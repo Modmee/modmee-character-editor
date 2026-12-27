@@ -11,6 +11,7 @@ const char* usage =
     "garment_wardrobe --entry SAVED_FOLDER --out EXISTING_FOLDER/creator.collection\n"
     "  --item permanent_key --appearance plain|picture --author TEXT --finish TEXT\n"
     "  --price DOLLARS --supplier HEX --rack HEX --anchor HEX [--template HEX] [--name TEXT]\n"
+    "  [--layer auto|under_top|top|outerwear|under_bottom|bottom|one_piece|accessory]\n"
     "Use an existing parent folder outside plugins. The new directory must not exist.";
 
 bool device(const std::string& s)
@@ -203,11 +204,11 @@ void draft(const std::vector<std::string>& args)
 {
     std::map<std::string, std::string> opts;
     const std::set<std::string> keys{"--entry", "--out", "--item", "--appearance", "--author", "--finish", "--name",
-                                     "--price", "--supplier", "--rack", "--anchor", "--template"};
+                                     "--price", "--supplier", "--rack", "--anchor", "--template", "--layer"};
     for (size_t i = 0; i < args.size(); i += 2)
         require(i + 1 < args.size() && keys.count(args[i]) && opts.emplace(args[i], args[i+1]).second, usage);
     for (const auto& k : keys)
-        if (k != "--template" && k != "--name") require(opts.count(k), usage);
+        if (k != "--layer" && k != "--template" && k != "--name") require(opts.count(k), usage);
     const auto dir = local(opts.at("--entry")), out = local(opts.at("--out"));
     const auto library = dir.parent_path().parent_path(), plugins = library.parent_path().parent_path();
     require(library.filename() == "library" && library.parent_path().filename() == "modmee_garments",
@@ -230,6 +231,15 @@ void draft(const std::vector<std::string>& args)
     require(err == std::errc{} && end == amount.data() + amount.size() && price >= 1 && price <= 10000000, "Use a whole price from 1 to 10000000.");
     const auto supplier = catalog(opts.at("--supplier")), rack = catalog(opts.at("--rack")), anchor = catalog(opts.at("--anchor"));
     const auto base = opts.count("--template") ? catalog(opts.at("--template")) : anchor;
+    const auto layer = opts.count("--layer") ? opts.at("--layer") : "auto";
+    const std::set<std::string> roles{"auto","under_top","top","outerwear","under_bottom","bottom","one_piece","accessory"};
+    require(roles.count(layer) != 0, "Unknown wardrobe layer.");
+    // The two documented shop presets have fixed actors and layers.
+    for (auto id : {base,anchor}) {
+        if (id == 0x56d431cbu) require(e.sex == 2 && (layer == "auto" || layer == "top"), "Use a Lucia top with this preset.");
+        if (id == 0x058c8f69u) require(e.sex == 1 && (layer == "auto" || layer == "outerwear"), "Use Jason outerwear with this preset.");
+    }
+    const auto explicitLayer = layer == "auto" ? std::string{} : ", \"layer\": \"" + layer + "\"";
     const auto sku = joaat("vf." + ns + "." + item);
     const auto donor = catalog(donor_of(e.kind).kit[e.sex - 1]);
     require(sku && sku != UINT32_MAX && sku != 0xcd85e7ccu && sku != base && sku != anchor && sku != donor,
@@ -241,8 +251,8 @@ void draft(const std::vector<std::string>& args)
 
     const auto json = "{\n  \"version\": 1,\n  \"namespace\": \"" + ns + "\",\n  \"author\": " + author +
         ",\n  \"items\": [{\n    \"id\": \"" + item + "\", \"actor\": \"" + lib::lead_key(e.sex) +
-        "\",\n    \"name\": " + name + ", \"finish\": " + finish + ",\n    \"template\": \"" + hex32(base) +
-        "\", \"price\": " + std::to_string(price) + ",\n    \"shop\": {\"supplier\": \"" + hex32(supplier) +
+        "\",\n    \"name\": " + name + ", \"finish\": " + finish + ",\n    \"template\": \"" + hex32(base) + "\"" + explicitLayer +
+        ", \"price\": " + std::to_string(price) + ",\n    \"shop\": {\"supplier\": \"" + hex32(supplier) +
         "\", \"rack\": \"" + hex32(rack) + "\", \"anchor\": \"" + hex32(anchor) +
         "\"},\n    \"source\": {\"type\": \"modmee\", \"entry\": \"" + e.id + "\", \"appearance\": \"" + appearance + "\"}\n  }]\n}\n";
     require(fs::create_directory(out), "Choose a new namespace folder. Existing drafts are never replaced.");

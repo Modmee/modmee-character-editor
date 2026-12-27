@@ -1,8 +1,12 @@
-# Rebuilding Modmee 0.43.5
+# Rebuilding Modmee 0.43.6
 
 **Build in an empty folder.** An old `build/` keeps the programs of the version it was made for, for example the converter of 0.42.0, which still had network code (#131). Since 0.42.5 CMake stops when the build folder belongs to another version.
 
 **Everything on this page needs the source.** The package has this page, but neither the source nor the tests. START HERE.txt says under "Source" where they are.
+
+## Optional VF replay
+
+On Linux with Clang, run `python3 -IB tests/vf_outfit.py`. Append a reviewed external Greugreu/ViceFramework checkout pinned to `7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4` for the real v1 layer registry and planner. The extra test compiles those sources into a temporary executable only. The VISE host, player and storage are simulated. See [support and limits](GARMENT-STUDIO.md#viceframework-in-f5).
 
 ## GTAFits
 
@@ -10,7 +14,7 @@ Run `python -B tests/gtafits.py` with Clang, ASan, UBSan and Pillow with WebP, t
 
 ## Garment Studio
 
-For 0.43.5, build the `garment_wardrobe` target alongside the editor. The Universal packager verifies the x64 console executable and places it in `tools/garment_wardrobe.exe` outside the 11-file installed payload. Use `MODMEE_PANEL_TEST=ON` for the synthetic `wardrobe_fixture` and `MODMEE_PANEL_CPU_ONLY=ON` to restrict the offscreen panel test to software rendering. Both options leave the shipping renderer unchanged. See the [garment guide](GARMENT-STUDIO.md#optional-viceframework-wardrobe-draft) for synthetic tests and command examples.
+For 0.43.6, build the `garment_wardrobe` target alongside the editor. The Universal packager verifies the x64 console executable and places it in `tools/garment_wardrobe.exe` outside the 11-file installed payload. Use `MODMEE_PANEL_TEST=ON` for the synthetic `wardrobe_fixture` and `MODMEE_PANEL_CPU_ONLY=ON` to restrict the offscreen panel test to software rendering. Both options leave the shipping renderer unchanged. See the [garment guide](GARMENT-STUDIO.md#optional-viceframework-wardrobe-draft) for synthetic tests and command examples.
 
 Custom clothing adds a program beside the core, without the game SDK, and `tools/clothing/app/additem-hosts.txt` as `modmee_core/additem-hosts.txt`. `modmee_garment.exe` (CMake target `modmee_garment`) reads, fits and saves files, checks and unpacks what **F5 → Models** downloaded, and has no network code. The search, the pictures and the downloads of **F5 → Models** run in the core, on threads of their own (`source/src/models/inside.hpp`, `net.hpp` and `net_windows.cpp`), through the WinHTTP it links for GTAFits. A second program, `modmee_online.exe` (target `modmee_online`), is the sign-in window of Sketchfab and nothing else: it links the Microsoft Edge WebView2 loader from `source/third_party/webview2` and no WinHTTP. It is built with the rest, but since 0.42.5 no package has it: Microsoft Defender can delete a download that has this program in it. In an installation that has it beside `modmee_core.dll`, F5 offers the sign-in. `tools/release_pe.py` checks both. It refuses a converter that imports anything but `kernel32.dll`, a sign-in window that imports more than `kernel32.dll`, `user32.dll`, `ole32.dll`, `shell32.dll` and `advapi32.dll`, and files that do not name the product, their version, the licence and their own file name (`source/res/version.rc.in`). `python -B tests/program_parts.py out\Release` checks the same on a fresh build. The package of 0.42.8 has the `modmee_garment.exe` of 0.42.7, byte for byte, because nothing in its source changed since then (`KEPT` in `tools/release_pe.py`). Every other program in the package is built from the source of 0.42.8. Your own build of `modmee_garment.exe` has the same code and names 0.42.8 in its file information. The Universal package includes 12 editor files, including the Korean menu pack. See [GARMENT-STUDIO.md](GARMENT-STUDIO.md) for use and limits.
 
