@@ -588,7 +588,15 @@ struct WearSet {
                                                  // choice (a shop's, the wardrobe's, a cutscene's) and wins there (dressgate.inc)
     // Absence alone is ambiguous: a saved stack can coexist with native additions.
     std::vector<Item> tattoo_off;
-    bool partial(int k) const { return k == 38 && !tattoo_off.empty(); }
+    // None is a closed stack. The first design added to it must keep that
+    // decision even if the donor streams in later. Zero is never an item ID.
+    // Reserve it in the exclusion snapshot only, so existing Undo, alternate
+    // body and F5 snapshots carry the decision together with the removals.
+    bool ink_only() const {
+        const auto it = kinds.find(38);
+        return it != kinds.end() && (tattoo_off.empty() ? it->second.empty() : !tattoo_off.front().h);
+    }
+    bool partial(int k) const { return k == 38 && !tattoo_off.empty() && tattoo_off.front().h; }
     void forget(int k)
     {
         if (k == 38) tattoo_off.clear();
@@ -896,7 +904,7 @@ std::vector<Item> wd_merge(const std::vector<Item>& cur, const WearSet& w0, bool
             continue;
         }
         const int k = wd_kind_of(i.h);
-        if (k == 38 && w.has(38) && wd_item_in(w.tattoo_off, i.h))
+        if (k == 38 && w.has(38) && (w.ink_only() || wd_item_in(w.tattoo_off, i.h)))
             continue;
         const auto live_places = wd_places(i.h);
         bool off = wd_share_place(live_places, filled);
@@ -1160,8 +1168,10 @@ void wd_write(FILE* f, const WearSet& w, const char* pre = "")
         fprintf(f, "\n");
     }
     if (w.has(38))
-        for (const auto& x : w.tattoo_off)
-            fprintf(f, "%swearoff 38 %08x:%08x\n", pre, x.h, x.v);
+        for (const auto& x : w.tattoo_off) {
+            if (!x.h) fprintf(f, "%sinkonly 38\n", pre);
+            else fprintf(f, "%swearoff 38 %08x:%08x\n", pre, x.h, x.v);
+        }
     for (const auto& [k, v] : w.was) {
         fprintf(f, "%swearwas %d", pre, k);
         for (const auto& x : v)
@@ -1180,6 +1190,11 @@ void wd_write(FILE* f, const WearSet& w, const char* pre = "")
 // wore in it (a stacking kind keeps what was on); "was" lists any pieces. "piece" alone means the base variant.
 bool wd_read_line(const char* line, WearSet& w)
 {
+    if (!strncmp(line, "inkonly 38", 10) && !line[10 + strspn(line + 10, "\r\n")]) {
+        if (w.has(38) && !w.kinds.at(38).empty() && w.tattoo_off.empty())
+            w.tattoo_off.push_back({});
+        return true;
+    }
     if (!strncmp(line, "wearoff ", 8)) {
         // Require one complete ID and variant. Never turn a malformed row into None.
         if (!w.has(38) || strncmp(line + 8, "38 ", 3)) return true;

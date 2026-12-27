@@ -16,7 +16,7 @@ bool cc_saving_of(uint32_t){return false;}  // (tests/save_beside.py has the fil
 void cc_save_settle(const std::filesystem::path* =nullptr){}
 struct {template<class F>bool give(F){return false;}} g_disk;
 #include "profile_mirror.inc"
-namespace vise {struct NativeHandle {uint64_t lo,hi;bool valid()const{return lo!=0;}};}
+bool alternate=false;
 using Handle=vise::NativeHandle;
 unsigned state[]={3,5,7};
 bool duplicate=false,spawned=true,stale=false,excluded=false,swapping=false,saving=false;
@@ -38,22 +38,23 @@ bool story_model(uint32_t who,uintptr_t p){return who==gt_who_of(p);}
 struct LeadScan{
     static constexpr uint64_t lucia=100;
     static bool readPool(uintptr_t& addr,RawPool& raw){addr=42;raw={};return true;}
-    static uint64_t modelAt(uintptr_t p){return p==2?200:100;}
+    static uint64_t modelAt(uintptr_t p){return p==2?200:(alternate?101:100);}
     bool ready=true;
-    std::vector<std::pair<uintptr_t,Handle>> find(uint64_t,Handle)const{
+    std::vector<std::pair<uintptr_t,Handle>> find(uint64_t model,Handle)const{
         if(!spawned)return {};
         auto p=uintptr_t(2-played);auto h=entity_guid(p);
+        if(modelAt(p)!=model)return {};
         if(stale)h.hi^=2;
         return {{p,h}};
     }
 }g_lead_scan;
 template<class Visit>void visit_ped_pool(Visit visit){
     for(uintptr_t p=1;p<=2;++p)visit(RawPool{},p-1,state[p-1],p,LeadScan::modelAt(p));
-    if(duplicate)visit(RawPool{},2,7,3,LeadScan::modelAt(2-played));
+    if(duplicate)visit(RawPool{},2,7,3,alternate?100:LeadScan::modelAt(2-played));
 }
 bool shower_active(uint32_t){return false;}
 bool wd_at_work(){return false;}
-uintptr_t cc_doll_ptr(){return 0;}
+uintptr_t cc_doll_ptr(){return g_subj.on?g_subj.ptr:0;}
 bool wself_standin(uintptr_t,Handle){return excluded;}
 bool pg_listed(uintptr_t){return false;}
 bool bs_is_body(Handle){return false;}
@@ -115,6 +116,29 @@ void world(){
         }
         fresh(j);g_now+=2;frame();
     }
+    alternate=true;played=1;fresh(0);frame();assert(!check(0));
+    duplicate=true;fresh(0);frame();assert(check(0)==11);
+    alternate=duplicate=false;
+    for(int i:{0,1}){
+        // The preview of the other lead has its own pool identity and track.
+        played=1-i;g_cc.open=g_subj.on=g_subj.tick=true;g_subj.ptr=i+1;
+        g_who_played=g_subj.who=10+i;g_subj.h=entity_guid(i+1);
+        g_finish_allowed=true;g_finish=settings[i];
+        fresh(played);fresh(i);cf_world_tick();pose(i);pose(played);
+        assert(!check(i)&&check(played)==11);
+        const int calf=st_bone_id("bm_l_calf");
+        assert(!cf_missing(i+1));
+        fresh(i);buf[i].map[calf]=-1;pose(i);cf_world_tick();pose(i);
+        assert(cf_missing(i+1)==(1u<<finish::CalfL));
+        fresh(i);pose(i);cf_world_tick();pose(i);
+        assert(!cf_missing(i+1) && !check(i));
+        state[i]+=2;fresh(i);pose(i);assert(check(i)==11);
+        cf_world_tick();pose(i);assert(check(i)==11);
+        g_subj.h=entity_guid(i+1);cf_world_tick();pose(i);assert(!check(i));
+        g_subj.who=10+played;fresh(i);cf_world_tick();pose(i);assert(check(i)==11);
+        g_subj={};g_cc.open=false;
+    }
+    puts("PASS alternate Lucia, duplicate stock model, preview routing and recycled handles on both leads");
     for(int n=0;n<256;++n)assert(buf[2].local[n][9]==1 && buf[2].local[n][5]==.16f);
     puts("PASS real two-profile projection and actor routing, duplicate/recycled/excluded actors, 20 transition guards, malformed/default records, 40 garment slot changes");
 }

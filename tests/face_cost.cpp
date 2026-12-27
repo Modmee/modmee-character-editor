@@ -37,7 +37,7 @@ struct Region { uintptr_t hi, alloc; bool commit; };
 std::map<uintptr_t, Region> regions;
 std::unordered_map<uintptr_t, std::unique_ptr<std::array<uint8_t, 4096>>> ram;
 constexpr uintptr_t SIM_LO = 0x100000000, SIM_HI = 0x5000000000;
-struct Count { long reads = 0, faults = 0, queries = 0; } game, worker;
+struct Count { long reads = 0, faults = 0, queries = 0, players = 0, crowds = 0, writes = 0; } game, worker;
 bool in_worker = false;
 Count& now() { return in_worker ? worker : game; }
 double g_now = 1;
@@ -92,7 +92,7 @@ void* sim_memcpy(void* dst, const void* src, size_t n)
         }
     }
     if (sim(s)) copy_out(dst, s, n);
-    else if (sim(d)) copy_in(d, src, n);
+    else if (sim(d)) ++now().writes, copy_in(d, src, n);
     else std::memcpy(dst, src, n);
     return dst;
 }
@@ -158,7 +158,7 @@ bool g_load_now = false, switching = false, editor = false;
 struct { bool on = false, cross = false; uintptr_t ptr = 0; uint32_t who = 0, real_who = 0; double since = 0; } g_subj;
 struct { bool f5_face_hold = true, face_any_runner = false, face_shared = true; int f5_slider_ms = 0; } g_cfg;
 uintptr_t body = 0;
-uintptr_t player_ptr() { return g_subj.on ? g_subj.ptr : body; }
+uintptr_t player_ptr() { ++game.players; return g_subj.on ? g_subj.ptr : body; }
 bool bs_game_switching() { return switching; }
 
 #define memcpy sim_memcpy
@@ -188,7 +188,7 @@ uint64_t sk_model_of(uintptr_t p) { for (auto& x : peds) if (x.first == p) retur
 int real_player_ped() { return 0; }
 uintptr_t cc_doll_ptr() { return 0; }
 uintptr_t real_player_ptr() { return body; }
-std::vector<std::pair<uintptr_t, int>> peds_of_model(uint64_t model, int) { std::vector<std::pair<uintptr_t, int>> v; for (auto& x : peds) if (x.second == model) v.push_back({x.first, 0}); return v; }
+std::vector<std::pair<uintptr_t, int>> peds_of_model(uint64_t model, int) { ++game.crowds; std::vector<std::pair<uintptr_t, int>> v; for (auto& x : peds) if (x.second == model) v.push_back({x.first, 0}); return v; }
 #include "shared.inc"  // creator.inc: is the head somebody else's too
 
 // ---- the simulated world: 4 GB of resource memory, every other MB of it only reserved, and bodies in ordinary memory
@@ -289,12 +289,16 @@ void start(World& w)
     run(30);
     CHECK(words(w.head) != w.orig && shown == words(w.head));  // the face is on, in the memory and on the screen
 }
+#include "face_bursts.inc"
 int main(int argc, char** argv)
 {
     assert(argc >= 2);
     const std::string what = argv[1];
     verbose = argc > 2;
-    if (what == "steady") {
+    if (what == "bursts") bursts();
+    else if (what == "missing") missing();
+    else if (what == "handoff") handoff();
+    else if (what == "steady") {
         auto w = world();
         start(w);
         printf("  the first 30 s: %ld faults, %ld memory questions on the game's thread, %d search(es)\n", game.faults, game.queries, searches);

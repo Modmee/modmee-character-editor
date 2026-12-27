@@ -34,6 +34,22 @@ void forget()  // a key held while F5 opens, or while its window comes back to t
     std::fill(std::begin(g_down), std::end(g_down), true);
     std::fill(std::begin(g_shown), std::end(g_shown), true);
 }
+// A temporary view has just given control back. Discard pending presses
+// and suppress only keys still physically held, including shortcut keys
+// that the temporary view never polled.
+bool muted[N] = {};
+bool muting = false;
+void handoff()
+{
+    forget();
+    muting = true;
+    for (size_t i = 0; i < N; ++i) {
+        // Read once without a cached pre-exit sample, even during a panel redraw.
+        muted[i] = KEYS[i] != g_cfg.editor_vk && step_asks::ask(KEYS[i]) < 0;
+        g_down[i] = muted[i];
+        g_shown[i] = false;
+    }
+}
 void look()
 {
     const bool ctrl = step_asks::key(VK_CONTROL) < 0, alt = step_asks::key(VK_MENU) < 0, shift = step_asks::key(VK_SHIFT) < 0;
@@ -65,6 +81,22 @@ void tell(bool front)
     if (std::exchange(g_gave, false))
         g_ccfake.key_until = 0;
     g_cctold.at = -1;
+    if (muting && front && g_cc.open) {
+        muting = false;
+        for (size_t i = 0; i < N; ++i) if (muted[i]) {
+            const int vk = KEYS[i];
+            if (vk == g_cfg.editor_vk || step_asks::key(vk) >= 0) {
+                muted[i] = g_down[i] = g_shown[i] = false;
+            } else {
+                muting = true;
+                g_shown[i] = false;
+            }
+        }
+        if (muting && !g_cfg.keys_kept) {
+            g_cctold.at = g_now;
+            for (size_t i = 0; i < N; ++i) g_cctold.key[KEYS[i]] = muted[i] ? CcTold::Up : CcTold::Ask;
+        }
+    }
     if (!g_cfg.keys_kept || !g_cc.open || !front) {
         forget();
         return;

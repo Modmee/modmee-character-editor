@@ -212,6 +212,7 @@ struct CfEnt {
     float bt[3] = {}, lt[3] = {};
     bool seen = false, release = false;
 };
+#include "fit_wrist.inc"
 struct CfIdentity {
     uintptr_t actor=0;
     uint64_t lo=0, hi=0;
@@ -236,6 +237,11 @@ struct CfSet {
     bool retire = false;
     float off[CF_N] = {};  // metres
     CfEnt e[std::size(CF_BONES)];
+    uintptr_t part=0;
+    int16_t layout[4096]{};
+    wrist_fit::Binding wrist;
+    bool axial=false;
+    unsigned available=0;
 };
 struct CfTrack {
     CfSet sets[2];
@@ -243,6 +249,7 @@ struct CfTrack {
     std::atomic<bool> enabled{false};
     std::atomic<uintptr_t> whose{0};  // its skeleton, so that the pass of any other one leaves busy alone; 0 = not known (fit_holds=0)
     std::atomic_flag busy{};
+    std::atomic<bool> remap{false};
     // Script-only cache. Never read the mutable pose history without busy.
     finish::Settings shape;
     bool primary=false;
@@ -294,12 +301,9 @@ bool cf_need()
 bool cf_mapping(const CfSet& set, int count, const int16_t* map)
 {
     if (count != set.count || count <= 0 || count > 4096 || !map) return false;
-    for (int i = 0; i < set.n; ++i) {
-        const auto& e = set.e[i];
-        if (e.bone < 0 || e.bone >= count || map[e.bone] != e.slot ||
-            (e.fol >= 0 && (e.parent < 0 || e.parent >= count || map[e.parent] != e.pslot))) return false;
-    }
-    return true;
+    // Include absent helpers: a formerly missing bone can come back into
+    // the same number of slots. A new alias also invalidates the old set.
+    return !memcmp(set.layout,map,size_t(count)*sizeof(*map));
 }
 // Called by the pose hook on whatever thread posed this skeleton.
 void cf_write(CfTrack& track,uintptr_t skel)
@@ -309,15 +313,21 @@ void cf_write(CfTrack& track,uintptr_t skel)
         return;
     const uintptr_t buf = *reinterpret_cast<uintptr_t*>(skel);
     const int n = *reinterpret_cast<int32_t*>(skel + 0x1D8);
-    if (!buf || n != S->slots || (!S->holds && S->map!=buf+size_t(2*n+1)*48) || !cf_mapping(*S, *reinterpret_cast<int32_t*>(skel + 0x1D4),
-            reinterpret_cast<const int16_t*>(buf + size_t(2*n + 1)*48)))
+    if (buf<0x10000 || n != S->slots || *reinterpret_cast<uintptr_t*>(skel+0x18)!=S->part ||
+        (!S->holds && S->map!=buf+size_t(2*n+1)*48) ||
+        !cf_mapping(*S, *reinterpret_cast<int32_t*>(skel + 0x1D4),
+            reinterpret_cast<const int16_t*>(buf + size_t(2*n + 1)*48))) {
+        if(S->holds)track.remap.store(true);
         return;
+    }
+    wrist_fit::Pass wrist(S->wrist,reinterpret_cast<float*>(buf),n);
+    const bool ready=!S->axial || wrist.ready();
     uint32_t wrote = 0;
     const JgSet* J = g_jg_live.load(std::memory_order_acquire);
     const bool swing = J && J->skel == skel;  // g_jg_out is of this pass
     for (int i = 0; i < S->n; ++i) {
         CfEnt& e = S->e[i];
-        if (e.slot < 0 || e.slot >= n)
+        if (e.slot < 0 || e.slot >= n || (!ready && e.grp>=CF_AXIAL && !e.release))
             continue;
         float* local = reinterpret_cast<float*>(buf + static_cast<size_t>(e.slot) * 48);
         if (e.grp < 0) {
@@ -345,6 +355,7 @@ void cf_write(CfTrack& track,uintptr_t skel)
                 memcpy(local + 4, e.bt, sizeof e.bt);
                 ++wrote;
             }
+            if(e.grp==CF_AXIAL+1 && wrist.hand(e))++wrote;
             e.seen = false;
             continue;
         }
@@ -371,6 +382,7 @@ void cf_write(CfTrack& track,uintptr_t skel)
             const float at[3] = {e.bt[0] * k, e.bt[1] * k, e.bt[2] * k};
             d[4] = at[0], d[5] = at[1], d[6] = at[2];
             memcpy(e.lt, at, 12);
+            if(e.grp==CF_AXIAL+1)wrist.hand(e);
             e.seen = true;
             ++wrote;
             continue;
@@ -389,6 +401,7 @@ void cf_write(CfTrack& track,uintptr_t skel)
         e.seen = true;
         ++wrote;
     }
+    if(wrote)wrist.follow(!S->axial);
     if (wrote)
         reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva)(skel);
     g_cf_wrote.store(wrote, std::memory_order_relaxed);
@@ -446,9 +459,37 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
     S->actor = pp, S->skel = s.obj, S->slots = s.n, S->count = int(s.count);
     if(primary) for(int c=0;c<CF_N;++c)
         S->off[c] = std::isfinite(g_cf_v[c]) ? std::clamp(g_cf_v[c], CF_CTLS[c].lo, FIT_HI) * 0.01f : 0.f;
-    // The same body: what is known about the game's own values stays, bone for bone, where the bone still has its slot (below).
+    if(s.n<=0 || s.n>2048 || !s.count || s.count>4096 ||
+       !rd(s.obj+0x18,S->part) || !safe_read(S->map,S->layout,size_t(s.count)*2))return false;
+    bool used[2048]{},shared[2048]{};
+    for(int i=0;i<S->count;++i){
+        int j=S->layout[i];
+        if(j>=0 && j<s.n){shared[j]=used[j];used[j]=true;}
+    }
+    auto slotOf=[&](int b){
+        int j=b>=0 && b<S->count?S->layout[b]:-1;
+        return j>=0 && j<s.n && !shared[j]?j:-1;
+    };
+    // Held local values can move to a new slot with their named bone.
+    // Never inherit them across an actor, generation or skeleton change.
     const bool reuse=live && live->key==key && (S->holds || live->map==S->map) && live->skel==S->skel &&
-        live->count==S->count && live->slots==S->slots;
+        live->part==S->part && live->count==S->count && (S->holds || live->slots==S->slots);
+    S->axial=S->off[CF_AXIAL]!=0 || S->off[CF_AXIAL+1]!=0;
+    if(S->axial || (reuse && live->axial))S->wrist.bind(s,S->layout,shared);
+    // Do not widen or lengthen half an arm on an incomplete rig. Other
+    // controls (and any pending releases) remain independent.
+    if(S->axial && (!S->wrist.arm[0] || !S->wrist.arm[1])){
+        S->off[CF_AXIAL]=S->off[CF_AXIAL+1]=0;
+        S->axial=false;
+    }
+    // Only a resolved body helper may drive its automatic clothes offset.
+    // Keep the saved settings intact while a lower LOD lacks that helper.
+    auto effective=shape;
+    if(shape.scaled()){
+        for(const auto& b:CF_BONES)if(b.field>=0 && slotOf(un_bone_idx(s.obj,st_bone_id(b.name)))>=0)
+            S->available|=1u<<b.field;
+        for(int k=0;k<finish::Fit;++k)if(!(S->available&(1u<<k)))effective.v[k]=100;
+    }
     int from[std::size(CF_BONES)];  // which entry of the set before it goes on
     std::fill(std::begin(from), std::end(from), -1);
     bool taken[2048] = {};
@@ -460,7 +501,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         if (scaling) {
             if (shape.v[b.field]==100) continue;
             extra=float(shape.v[b.field])*.01f;
-        } else if (shape.scaled()) extra=shape.offset(b.name,b.grp);
+        } else if (effective.scaled()) extra=effective.offset(b.name,b.grp);
         float fw = 0;
         int fol = cf_follow(b.name, fw);
         if (fol >= 0 && (!primary || !jg_active(fol / 2)))
@@ -468,12 +509,16 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         if (!scaling && !extra && S->off[b.grp] == 0 && fol < 0)
             continue;
         const int bi = un_bone_idx(s.obj, st_bone_id(b.name));
-        int16_t slot = -1, pslot = -1;
-        if (bi < 0 || bi >= static_cast<int>(s.count) || !rd(s.slot_tab() + size_t(bi) * 2, slot) || slot < 0 || slot >= s.n)
+        const int slot=slotOf(bi);
+        if(slot<0){
+            // Keep manual-only fit fail-closed on an aliased garment.
+            if(!shape.scaled() && bi>=0 && bi<S->count && S->layout[bi]>=0 &&
+               S->layout[bi]<s.n && shared[S->layout[bi]])return false;
             continue;
+        }
         const int pb = fol >= 0 ? fs_parent(s, bi) : -1;
-        if (fol >= 0 && (pb < 0 || pb >= static_cast<int>(s.count) || !rd(s.slot_tab() + size_t(pb) * 2, pslot) || pslot < 0 || pslot >= s.n))
-            fol = -1, pslot = -1;
+        int pslot=slotOf(pb);
+        if(pslot<0)fol=-1;
         if (!scaling && !extra && S->off[b.grp] == 0 && fol < 0)
             continue;
         if (taken[slot]) return false; // two named bones alias the same transform
@@ -485,7 +530,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         if (!scaling) ++per[b.grp];
         if (reuse)  // keep what is known about the game's own values
             for (int i = 0; i < live->n; ++i)
-                if (live->e[i].slot == slot && live->e[i].bone == bi && live->e[i].grp == b.grp)
+                if ((S->holds || live->e[i].slot==slot) && live->e[i].bone == bi && live->e[i].grp == b.grp)
                     old = i;
         e.extra=extra;
         e.release = false;
@@ -494,17 +539,20 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
     if (reuse) {
         for (int i = 0; i < live->n && S->n < int(std::size(S->e)); ++i) {
             const auto& old = live->e[i];
-            int16_t slot = -1;
-            if ((!S->holds && !old.seen) || taken[old.slot] || !rd(s.slot_tab() + size_t(old.bone)*2, slot) || slot != old.slot) continue;
+            const int slot=slotOf(old.bone);
+            if(slot<0 || taken[slot] || (!S->holds && (!old.seen || slot!=old.slot)))continue;
             from[S->n] = i;
             auto& restore = S->e[S->n++];
-            restore.slot = old.slot, restore.grp = old.grp, restore.bone = old.bone;
+            restore.slot = slot, restore.grp = old.grp, restore.bone = old.bone;
             restore.release = true;
             restore.fol = -1;
         }
     }
     S->retire = !need;
-    if (!S->n) { if (!need) track.live.store(nullptr); return false; }
+    if (!S->n) {
+        if (!need || !reuse)track.live.store(nullptr);
+        return false;
+    }
     static int said_fol = -1;
     if (primary && followers != said_fol) {
         said_fol = followers;
@@ -539,6 +587,8 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         S->e[n++] = e;
     }
     S->n = n;
+    if(reuse && live->axial)S->wrist.inherit(live->wrist);
+    track.remap.store(false);
     track.owed=false;
     track.shape=shape;
     track.primary=primary;
@@ -564,6 +614,8 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
 bool cf_same_body(const CfSet& set,StSkel& s)
 {
     if(set.holds!=g_cfg.fit_holds || set.skel!=s.obj || set.slots!=s.n || set.count!=int(s.count)) return false;
+    uintptr_t part=0;
+    if(!rd(s.obj+0x18,part) || set.part!=part)return false;
     if(!set.holds) return set.map==s.slot_tab();
     int16_t map[4096];
     return set.count>0 && set.count<=int(std::size(map)) && safe_read(s.slot_tab(),map,size_t(set.count)*sizeof(*map)) &&
@@ -581,15 +633,26 @@ void cf_sync(CfTrack& t,const CfIdentity& key,const finish::Settings& shape,bool
     const bool active=holds ? t.enabled.load() : t.enabled.exchange(false);
     if(!site_ok(S_BONE_ID_TO_IDX) || (key.current && !key.current(key)) || !st_open(key.actor,s)) { t.enabled.store(false); return; }
     auto* old=t.live.load();
-    if(!dirty && !t.owed && active && old && old->key==key && t.primary==primary && cf_same_body(*old,s) &&
+    if(!dirty && !t.owed && !t.remap.load() && active && old && old->key==key && t.primary==primary && cf_same_body(*old,s) &&
        t.shape==shape && g_now<t.retry && g_now>=t.retry-1.) {
         t.enabled.store(true);
         return;
     }
     if(!cf_build(t,key,s,shape,primary,say)) t.enabled.store(false);
 }
-void cf_bind(bool say){
-    cf_sync(g_cf_tracks[0],{player_ptr()},g_finish_allowed?g_finish:finish::Settings{},true,true,say);
+// The script reads only the published binding, never animation history.
+unsigned cf_missing(uintptr_t actor){
+    if(!actor || !g_finish_allowed || !g_finish.scaled() || g_cf_dirty)return 0;
+    const auto* bound=g_cf_live.load();
+    const unsigned available=bound && bound->actor==actor && g_cf_tracks[0].enabled.load()?bound->available:0;
+    unsigned missing=0;
+    for(int k=0;k<finish::Fit;++k)
+        if(g_finish.v[k]!=100 && !(available&(1u<<k)))missing|=1u<<k;
+    return missing;
+}
+void cf_bind(bool say,CfIdentity key={}){
+    if(!key.actor)key.actor=player_ptr();
+    cf_sync(g_cf_tracks[0],key,g_finish_allowed?g_finish:finish::Settings{},true,true,say);
 }
 void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,bool blocked)
 {
@@ -622,7 +685,7 @@ void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,b
     // Never two people on one skeleton. That their poses do not share a place was asked above, for both in the same moment.
     if(a && b && p.enabled.load() && c.enabled.load() && (a->skel==b->skel || (!a->holds && a->map==b->map)))cf_pause();
 }
-void cf_tick()
+void cf_tick(CfIdentity key={})
 {
     if (g_bs_on || g_load_now || (g_subj.on && g_subj.cross)) {  // the editor's stand-in is the body of the look's own person: her clothes fit as they are
         if (g_cf_live.load()) {
@@ -643,7 +706,8 @@ void cf_tick()
     }
     if (!cf_need() && !live && !g_cf_dirty)
         return;
-    bool again = g_cf_dirty || g_cf_tracks[0].owed || (live && live->actor != player_ptr());
+    if(!key.actor)key.actor=player_ptr();
+    bool again = g_cf_dirty || g_cf_tracks[0].remap.load() || g_cf_tracks[0].owed || (live && live->key!=key);
     if (g_now >= next_look) {  // another body or other clothes (the garment bones come and go with them): bind again
         next_look = g_now + 1.0;
         StSkel s;
@@ -658,7 +722,8 @@ void cf_tick()
                 return;
             }
             if (!live || !live->n || s.obj != last_skel || s.obj != live->skel || s.n != live->slots ||
-                live->holds != g_cfg.fit_holds || !cf_mapping(*live, int(s.count), map))
+                live->holds != g_cfg.fit_holds || (live->holds && g_now>=g_cf_tracks[0].retry) ||
+                !cf_mapping(*live, int(s.count), map))
                 again = true;
             last_skel = s.obj;
         }
@@ -666,7 +731,7 @@ void cf_tick()
     if (again) {
         const bool say = g_cf_dirty;
         g_cf_dirty = false;
-        cf_bind(say);
+        cf_bind(say,key);
     }
     if (g_cf_proof_at > 0 && g_now >= g_cf_proof_at) {
         g_cf_proof_at = 0;
