@@ -1756,7 +1756,8 @@ bool gt_preview_piece(const Item& i)
 bool gt_copy_activity(uint32_t who)
 {
     const auto& a = g_activity;
-    return a.ready && shower_active(who) && !g_subj.on && !g_bs_on && !g_pe.on && !g_gt_test &&
+    return a.ready && (a.slot == ShowerOutfit::key || sleep_in::chosen(who)) && shower_active(who) &&
+        !g_subj.on && !g_bs_on && !g_pe.on && !g_gt_test &&
         ShowerOutfit::same_request(who,real_player_ptr(),g_load_over_gen,g_wd_gen,
                                     a.who,a.actor,a.load,a.set) && story_ok(who,a.outfit);
 }
@@ -1807,6 +1808,7 @@ std::vector<Item> gt_copy_want(uint32_t who, const std::vector<Item>& game, cons
 bool activity_answer(GtRegs* r, uint32_t who, uint64_t token, bool copy, const std::vector<Item>& incoming)
 {
     auto& a = g_activity;
+    if (a.slot != ShowerOutfit::key && !sleep_in::chosen(who)) return false;
     if (!a.ready || !ShowerOutfit::same_request(who,real_player_ptr(),g_load_over_gen,g_wd_gen,
         a.who,a.actor,a.load,a.set) || !shower_active(who) || *gt_why_not(who,true) ||
         g_subj.on || g_bs_on || g_pe.on || g_gt_test || !story_ok(who,a.outfit)) return false;
@@ -3327,6 +3329,17 @@ bool story_model(uint32_t who, uintptr_t p);
 void activity_tick(uint32_t who, uintptr_t actor, uint32_t id)
 {
     auto& plan = g_activity;
+    // Sleep without a chosen bed outfit: the bed script re-dresses its own
+    // head and clothes about ten times a second. Overriding it there led to
+    // the 8-turn fight, the original/chosen flicker after waking, and
+    // inconsistent saves (switching leads or loading the save crashed).
+    // Leave the bed to the game; the normal dress gate restores the chosen
+    // look when the game dresses the day outfit on waking. Shower and the
+    // explicit "sleeps in" outfit keep the existing activity handling.
+    if (ShowerOutfit::named(who, id) && id != ShowerOutfit::key && !sleep_in::chosen(who)) {
+        plan = {};
+        return;
+    }
     if (!ShowerOutfit::named(who,id) || !actor || g_bs_on || g_pe.on || g_cc.open ||
         !g_gt_on || g_cc_who != who || !story_model(who,actor) || gt_who_of(actor) != who) {
         plan = {};
