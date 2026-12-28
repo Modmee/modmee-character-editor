@@ -885,6 +885,7 @@ Could not put the module back. Nothing changed.	모듈을 복원할 수 없습�
 Could not reach Sketchfab. Check your network, and that no firewall blocks the game.	Sketchfab에 연결할 수 없습니다. 네트워크를 확인하고 방화벽이 게임을 차단하지 않는지 확인하십시오.
 Could not read offline outfits. The file was left untouched.	오프라인 복장을 읽지 못했습니다. 파일은 그대로 유지됩니다.
 Could not read the complete character. Nothing changed.	캐릭터 정보를 전부 읽을 수 없어 변경하지 않았습니다.
+Could not read the language pack. Nothing changed.	언어 팩을 읽지 못했습니다. 변경된 내용이 없습니다.
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	즐겨찾기한 의상을 읽을 수 없습니다. modmee_gtafits_stars.txt 파일은 그대로 유지됩니다.
 Could not rename. The original file is unchanged.	이름을 변경하지 못했습니다. 원본 파일은 그대로입니다.
 Could not save	저장 실패
@@ -3543,6 +3544,7 @@ Ajax Gym Twist Crop Top	에이잭스 짐 트위스트 크롭 탑
 Ajax Sports T-Shirt	에이잭스 스포츠 티셔츠
 Akedo Bucket Hat	아케도 버킷 햇
 Alien Pussycat Cap	에일리언 푸시캣 모자
+All preview layers confirmed.	미리 보기의 모든 레이어를 확인했습니다.
 Alligator	앨리게이터
 Almond	아몬드
 Almond & Dark Red	아몬드 & 다크 레드
@@ -7805,27 +7807,43 @@ Zombie T-Shirt	좀비 티셔츠
 Cancel this visit	이번 편집 취소
 Cannot load these clothes.	이 의상을 불러올 수 없습니다.
 Checking the new outfit.	새 의상 확인 중입니다.
+Checking the preview. Wait for confirmation.	미리 보기를 확인하고 있습니다. 확인이 끝날 때까지 기다리세요.
+Compare layers	레이어 비교
+Comparison changed another layer or did not settle. Restoring.	다른 레이어가 바뀌었거나 비교가 완료되지 않아 복원합니다.
 Could not save the private look.	개인 외형을 저장할 수 없습니다.
 Could not verify this body.	이 체형을 확인할 수 없습니다.
 Current NPC	현재 NPC
+Enter / A compare   Esc / B restore or return   F5 close	Enter / A 비교   Esc / B 복원 또는 뒤로   F5 닫기
+Hidden on preview. All other items and variants match.	미리 보기에서 숨겼습니다. 나머지 아이템과 변형이 모두 일치합니다.
+Hide one upper layer or pair of gloves on the preview copy. Your selections stay unchanged.	미리 보기에서 상의 한 겹이나 장갑 한 켤레를 숨깁니다. 선택한 의상은 바뀌지 않습니다.
 Keep on this player and close	이 캐릭터에 유지하고 닫기
+Keep the outfit and wait for the preview to settle first.	먼저 의상을 확정하고 미리 보기가 완료될 때까지 기다리세요.
+Layer comparison unavailable. Check the outfit and try again.	레이어를 비교할 수 없습니다. 의상을 확인하고 다시 시도하세요.
 Live preview on this player only.	현재 조작 중인 캐릭터만 미리 봅니다.
 Load private look	개인 외형 불러오기
 Missing or incompatible private look. Check the wardrobe and rig.	개인 외형이 없거나 호환되지 않습니다. 옷장과 골격을 확인하세요.
 No compatible pieces in this category.	이 카테고리에 호환되는 아이템이 없습니다.
+No identified upper layers or gloves on this preview.	미리 보기에서 식별된 상의나 장갑이 없습니다.
 No named body controls on this rig.	이 골격에는 이름이 지정된 체형 조절 항목이 없습니다.
 No story saves, face swaps, skin tone or world edits here.	스토리 저장, 얼굴 교체, 피부색 및 세계 편집은 지원하지 않습니다.
 Only this player changes. Loading a look is manual.	이 캐릭터만 변경됩니다. 외형은 직접 불러오세요.
+Outfit changed. Reopen Compare layers.	의상이 변경되었습니다. 레이어 비교를 다시 여세요.
 Outfit refused. Nothing else applied.	의상이 거부되어 다른 변경도 적용되지 않았습니다.
 Outfit request expired.	의상 요청이 만료되었습니다.
+Outfit unavailable. Kept the current preview.	이 복장을 사용할 수 없습니다. 현재 미리보기를 유지했습니다.
 PLAYABLE NPC	플레이 중인 NPC
 PgUp/PgDn tabs   F5 keep on player   Esc cancel	PgUp/PgDn 탭   F5 유지   Esc 취소
 Preview on this player only.	이 캐릭터만 미리 봅니다.
+Preview one layer off	한 겹 숨겨 보기
 Private	개인
 Private look saved.	개인 외형을 저장했습니다.
 Reading the wardrobe...	옷장을 읽는 중...
 Reset to original	원래대로 초기화
+Restore all layers	모든 레이어 복원
+Restore not confirmed. Retry or close F5 to leave the preview.	복원이 확인되지 않았습니다. 다시 시도하거나 F5를 닫아 미리 보기를 종료하세요.
 Restore original category	이 카테고리 복원
+Restore unconfirmed. Your saved selections are unchanged.	복원이 확인되지 않았습니다. 저장된 선택은 그대로입니다.
+Return from Compare layers before editing.	편집하려면 먼저 레이어 비교에서 나가세요.
 Return to story editor	스토리 편집기로 돌아가기
 SAVE PRIVATE	개인 저장
 Save private look	개인 외형 저장
@@ -7835,3 +7853,365 @@ Wait for the outfit check.	의상 확인을 기다리세요.
 Waiting for clothes. Esc cancels.	의상 대기 중. Esc로 취소하세요.
 Wardrobe unavailable.	옷장을 사용할 수 없습니다.
 Wet skin was refused.	젖은 피부 효과를 적용할 수 없습니다.
+Private model revisions	개인 모델 버전
+Edit and rebuild	편집 후 다시 만들기
+Edit from original	원본에서 편집
+Build a private copy	개인 복사본 만들기
+Stock pieces use wardrobe fit and variants. Edit imported geometry below. VF purchases stay in Outfits.	기본 의상은 옷장 핏과 변형을 사용합니다. 가져온 메시를 아래에서 편집하세요. VF 구매 확인은 의상 탭에서 합니다.
+Edit worn colours	착용 중인 색상 편집
+Edit worn garment	착용 중인 옷 편집
+Edit garment parts	옷 부위 편집
+Edit character parts	캐릭터 부위 편집
+Fit, colour and maps	핏, 색상 및 맵
+Save as private copy	개인 복사본으로 저장
+Keep the original	원본 유지
+Save updates this garment. A changed fit while worn creates a copy.	저장하면 이 옷을 갱신합니다. 착용한 상태에서 핏을 바꾸면 복사본이 생깁니다.
+Create VF wardrobe item	VF 옷장 항목 만들기
+Choose a saved garment	저장한 옷 선택
+Create or edit VF draft	VF 초안 만들기 및 편집
+Private shop item	개인 상점 항목
+VF wardrobe draft	VF 옷장 초안
+No verified VF shop preset for this item and actor.	이 항목과 캐릭터에 맞는 VF 상점 설정이 없습니다.
+Item number	항목 번호
+Layer	레이어
+Shop and rack	상점 및 진열대
+Stock template	기본 템플릿
+Appearance	외형
+Picture	이미지
+Plain	단색
+Shop price	판매가
+Save VF draft	VF 초안 저장
+Save creates a private revision. Reopen this garment to edit the latest draft.	저장하면 개인 버전이 생성됩니다. 옷을 다시 열면 최신 초안을 편집할 수 있습니다.
+Apply adds one new pack for the next start. No grant or purchase. Load its matching kit and check VF.	적용하면 다음 시작용 팩 하나가 추가됩니다. 지급이나 구매는 없습니다. 해당 키트를 불러오고 VF를 확인하세요.
+Confirm new VF pack	새 VF 팩 확인
+Apply on next start	다음 시작 시 적용
+No overwrite	덮어쓰지 않음
+Latest VF draft opened.	최신 VF 초안을 열었습니다.
+Load the VF VISE adapter in Modmee wardrobe mode first.	먼저 Modmee 옷장 모드에서 VF VISE 어댑터를 불러오세요.
+Press again within four seconds to add a pack.	4초 안에 다시 누르면 팩이 추가됩니다.
+Draft saved. Apply separately for the next start.	초안을 저장했습니다. 다음 시작을 위해 별도로 적용하세요.
+Pack staged. Restart normally, then check VF and kit residency.	팩을 준비했습니다. 정상 재시작 후 VF와 키트 로드를 확인하세요.
+Character parts and materials	캐릭터 부위와 소재
+Garment parts and materials	옷 부위와 소재
+Selected mesh	선택한 메시
+Included	포함
+Mesh width	메시 너비
+Mesh height	메시 높이
+Mesh depth	메시 깊이
+Mesh X	메시 X
+Mesh Y (up)	메시 Y (위)
+Mesh Z	메시 Z
+Colour strength	색 강도
+Private diffuse material	개인 디퓨즈 소재
+White mask areas take the edit. Black keeps the file. Use maps you may adapt.	흰색 영역을 편집하고 검은색은 원본을 유지합니다. 수정 권한이 있는 맵만 사용하세요.
+Replace texture	텍스처 교체
+Region mask	영역 마스크
+Clear replacement	교체 해제
+Clear mask	마스크 지우기
+Material colour	소재 색상
+From file	파일에서
+Undo part change	부위 변경 취소
+Reset this mesh	이 메시 초기화
+Preview edited model	편집한 모델 미리 보기
+Fit and preview edits	핏 조정 후 미리 보기
+Save private revision	개인 버전 저장
+Review character build	캐릭터 빌드 검토
+Include at least one mesh.	메시를 하나 이상 선택하세요.
+Cancel part edits	부위 편집 취소
+Choose a replacement PNG	교체 PNG 선택
+Choose a mask PNG	마스크 PNG 선택
+Map selected. Preview to see the change.	맵을 선택했습니다. 미리 보기로 변경을 확인하세요.
+Rebuilds from the original and selected PNGs. Keep those files in place.	원본과 선택한 PNG로 다시 만듭니다. 파일을 옮기지 마세요.
+No matching revisions for this lead.	이 캐릭터와 일치하는 버전이 없습니다.
+Locate original model	원본 모델 찾기
+Checks the slot fingerprint	슬롯 지문 확인
+Private merged model	개인 통합 모델
+I may edit this slot / Make copy	슬롯 편집 권한 확인 / 복사
+A slot has one merged mesh and atlas. Use the original for separate parts or avatar conditions.	슬롯은 통합 메시와 아틀라스를 사용합니다. 개별 부위 또는 아바타 조건에는 원본이 필요합니다.
+Source pose preview. Fit uses the character rig. Each build needs a new slot and restart.	원본 자세를 미리 봅니다. 캐릭터 리그로 맞춥니다. 빌드마다 새 슬롯과 재시작이 필요합니다.
+Adjust each selected mesh after automatic fitting. The garment preview uses approximate colours.	자동 맞춤 후 각 메시를 조정합니다. 옷 미리 보기는 근사 색상입니다.
+Private revision saved. Reopen from Models.	개인 버전을 저장했습니다. 모델에서 다시 여세요.
+Preview updated. Source pose and approximate colours.	미리 보기를 갱신했습니다. 원본 자세와 근사 색상입니다.
+Add character builds this edited selection in a free slot. Original stays intact.	캐릭터 추가로 빈 슬롯에 편집본을 만듭니다. 원본은 유지됩니다.
+PNG mode	PNG 모드
+Overlay by alpha	알파로 덧씌우기
+Replace	교체
+Limit paint to a rectangle on the texture. Select a colour or PNG first.	색 또는 PNG를 먼저 선택한 뒤 텍스처에서 칠할 직사각형을 지정하세요.
+UV left	UV 왼쪽
+UV top	UV 위
+UV right	UV 오른쪽
+UV bottom	UV 아래
+One extra model layer	추가 모델 레이어 하나
+I may adapt this GLB / Choose layer	이 GLB 수정 권한이 있음 / 레이어 선택
+Layer fitting or joint	레이어 맞춤 또는 관절
+Preview shows the base. The build fits clothing or binds a static part at its origin. No finished rigs.	기본 모델만 미리 봅니다. 빌드할 때 옷을 맞추거나 정적 부품의 원점을 관절에 붙입니다. 완성된 리그에는 사용할 수 없습니다.
+Remove extra layer	추가 레이어 제거
+Choose a permitted garment or accessory GLB	허가된 옷 또는 액세서리 GLB 선택
+Fit clothing	옷 맞춤
+Aligned clothing	정렬된 옷
+Checking GLB...	GLB 확인 중...
+Choose how to fit this layer. Checked again on preview.	레이어를 맞추는 방식을 선택하세요. 미리 볼 때 다시 확인합니다.
+Extra layer changed. Choose it again.	추가 레이어가 변경되었습니다. 다시 선택하세요.
+Choose a separate, permitted GLB.	허가된 별도 GLB를 선택하세요.
+Temporary character. Use the original GLB for part edits or edit its credited slot later.	임시 캐릭터입니다. 원본 GLB로 부품을 편집하거나 나중에 출처가 기록된 슬롯을 편집하세요.
+Edit body	체형 편집
+Try body shapes	체형 미리 보기
+Framing	카메라 구도
+Follow	자동
+Manual	수동
+Starter shapes	기본 체형
+Blend	혼합
+Compare shape	체형 비교
+Before	변경 전
+After	변경 후
+Keep shape	체형 적용
+Left / Right cycles shapes. Each blend starts from your current body.	좌우로 체형을 바꿉니다. 현재 체형을 기준으로 혼합합니다.
+Left / Right adjust   Enter / A select   Esc / B cancel	좌우 조절   Enter / A 선택   Esc / B 취소
+Some controls are unavailable on this body.	이 체형에서 사용할 수 없는 항목이 있습니다.
+Preview ended. Your body was kept.	미리 보기가 종료되었습니다. 기존 체형을 유지합니다.
+Choose a different preview first.	먼저 다른 체형을 미리 보세요.
+Shape kept. Undo goes back.	체형을 적용했습니다. 실행 취소로 되돌릴 수 있습니다.
+Relay	계주
+Harbour	항구
+Climber	등반
+Ballet	발레
+Distance	장거리
+Rowing	조정
+Power	근력
+Keep and save new look	적용하고 새 외모로 저장
+Shape kept. Some controls were unavailable. Undo goes back.	체형을 적용했습니다. 일부 항목은 사용할 수 없었습니다. 실행 취소로 되돌릴 수 있습니다.
+Create garment	의상 만들기
+Create model	모델 만들기
+Edit worn item	착용 중인 항목 편집
+Your creations	내 작품
+No creations for this lead yet.	이 주인공의 작품이 아직 없습니다.
+Start from parts or edit a cut. No file needed.	부품으로 시작하거나 기본형을 편집하세요. 파일이 필요 없습니다.
+Assemble a rigged character or start with a complete design.	리깅된 캐릭터를 조립하거나 완성된 디자인에서 시작하세요.
+Blank top	빈 상의
+Blank trousers	빈 바지
+Blank rig	빈 골격
+Tee	티셔츠
+Trousers	긴바지
+Courier	배달원
+Pilot	조종사
+Sentinel	파수꾼
+Section	부품
+Shape	형태
+Position	위치
+Fabric	원단
+Name	이름
+Add section	부품 추가
+Remove section	부품 제거
+Add next required section	다음 필수 부품 추가
+Mirror to other side	반대쪽에 대칭 복사
+Reset section	부품 초기화
+Reset creation	작품 초기화
+Cancel changes	변경 취소
+Save as new creation	새 작품으로 저장
+Save and review character	저장 후 캐릭터 검토
+Save and fit garment	저장 후 맞춤
+Each save or build makes a new revision. Reopen it from Your creations.	저장하거나 빌드하면 새 버전이 생깁니다. 내 작품에서 다시 여세요.
+New creation saved.	새 작품을 저장했습니다.
+Edit original shape	원본 형태 편집
+New copy before fit and part edits	맞춤 및 부품 편집 전 사본
+Edit linked garment	연결된 의상 편집
+Edit VF layers	VF 레이어 편집
+Remove worn VF layer	착용 중인 VF 레이어 제거
+Restore VF layer	VF 레이어 복원
+Refresh worn items	착용 항목 새로 고침
+Design a separate replacement	별도 대체품 디자인
+Game presets only. The stock mesh stays unchanged.	게임 프리셋만 사용합니다. 기본 메시를 유지합니다.
+No verified local source. This product has layer controls only.	확인된 로컬 원본이 없습니다. 레이어만 조절할 수 있습니다.
+Starts a new shape. Remove the old piece separately if needed.	새 형태로 시작합니다. 필요하면 이전 의상을 따로 벗으세요.
+Worn edits save a private copy. The original stays intact.	착용 편집은 별도 사본으로 저장하고 원본은 유지합니다.
+Name a private copy	개인 사본 이름 지정
+Letter	문자
+Append letter	문자 추가
+Backspace	한 글자 삭제
+Clear name	이름 지우기
+Use name	이름 적용
+Redo fit	맞춤 다시 실행
+Redo part change	부품 변경 다시 실행
+Fine tune in preview	미리보기에서 미세 조정
+Control	조절 항목
+All controls	모든 조절 항목
+Orbit	회전 보기
+Camera tilt	카메라 기울기
+Flare	끝단 넓이
+Midsection	중간 폭
+Open front	앞트임
+Move up	위로 이동
+Move forward	앞으로 이동
+Twist	비틀기
+Local ease	부분 여유
+Lining	안감
+Pattern	무늬
+Repeats	반복 횟수
+Accent red	강조색 빨강
+Accent green	강조색 초록
+Accent blue	강조색 파랑
+Torso	몸통
+Left sleeve	왼쪽 소매
+Right sleeve	오른쪽 소매
+Collar	깃
+Hip panel	엉덩이 패널
+Left leg	왼쪽 다리
+Right leg	오른쪽 다리
+Visor	바이저
+Left glove	왼쪽 장갑
+Right glove	오른쪽 장갑
+Left boot	왼쪽 부츠
+Right boot	오른쪽 부츠
+Backpack	배낭
+Left earpiece	왼쪽 이어피스
+Right earpiece	오른쪽 이어피스
+Badge	배지
+Hood	후드
+Solid	단색
+Stripes	줄무늬
+Diagonal	사선
+Checks	체크
+Dots	물방울
+Diamonds	마름모
+Piping	테두리
+Finish or cancel pending wardrobe changes before comparing.	비교하기 전에 진행 중인 의상 변경을 완료하거나 취소하세요.
+Open Clothes on the played character and wait for the preview.	플레이 중인 캐릭터의 옷 메뉴를 열고 미리보기가 준비될 때까지 기다리세요.
+After / private shape	이후 / 개인 모양
+Another wardrobe host has control. F5 VF list only.	다른 옷장 시스템이 제어 중입니다. F5에서는 VF 목록만 볼 수 있습니다.
+Awaiting readback	적용 확인 중
+Before / saved fit	이전 / 저장된 핏
+Body preset gate active.	체형 프리셋 보호가 활성화되었습니다.
+Body preset gate off in settings.	설정에서 체형 프리셋 보호가 꺼져 있습니다.
+Body preset gate requested but inactive.	체형 프리셋 보호를 요청했지만 활성화되지 않았습니다.
+Change the fit and colours below, then press "Save as" at the bottom of this page. Wear it from the next page.	아래에서 핏과 색상을 조절한 다음 페이지 하단의 ‘다른 이름으로 저장’을 누르세요. 다음 페이지에서 입을 수 있습니다.
+Checking fit preset...	핏 프리셋 확인 중...
+Checking local drafts...	로컬 초안 확인 중...
+Compare with original	원본과 비교
+Discard preview	미리 보기 버리기
+Draft kept. Check VF adapter mode in Outfits and wait for the player to settle.	초안을 유지했습니다. 복장에서 VF 어댑터 모드를 확인하고 플레이 중인 캐릭터가 안정될 때까지 기다리세요.
+Edits the saved vertices after fitting. Check for clipping. Skin weights and other layers stay unchanged.	핏을 맞춘 후 저장된 정점을 편집합니다. 겹쳐 보이는 부분을 확인하세요. 스킨 가중치와 다른 레이어는 유지됩니다.
+Empty fitted garment.	핏을 적용한 의상이 비어 있습니다.
+Entry outfit changed during streaming. Reopen F5.	불러오는 중에 시작 복장이 변경되었습니다. F5를 다시 여세요.
+Finish stock edits, close F5 and reopen on the settled player.	기본 의상 편집을 마치고 F5를 닫으세요. 캐릭터가 안정되면 다시 여세요.
+Fit kept while equipped. Save a preset to reuse later.	착용하는 동안 핏을 유지합니다. 다시 쓰려면 프리셋을 저장하세요.
+Fit paused. A control is unavailable or out of range.	핏 조절이 일시 중지되었습니다. 사용할 수 없거나 범위를 벗어난 항목이 있습니다.
+Game wardrobe or Studio change pending. VF writes locked.	게임 옷장 또는 스튜디오 변경이 대기 중입니다. VF 변경은 잠겼습니다.
+Garment changed or taken off. Reopen the saved entry.	의상이 변경되었거나 벗겨졌습니다. 저장된 항목을 다시 여세요.
+Invalid fitted position.	핏을 적용한 위치가 잘못되었습니다.
+Invalid layer fit.	레이어 핏이 잘못되었습니다.
+Keep this fit	이 핏 유지
+Layer changed. Select again.	레이어가 변경되었습니다. 다시 선택하세요.
+Layer unavailable. Refresh worn items.	레이어를 사용할 수 없습니다. 착용 중인 항목을 새로 고치세요.
+Left ease	왼쪽 여유
+Length from top	위에서부터 길이
+Linked fit folder refused.	링크된 핏 폴더는 사용할 수 없습니다.
+Live copy	실시간 복사본
+Lower depth	하단 깊이
+Lower front shift	하단 앞뒤 이동
+Lower width	하단 너비
+Middle depth	중간 깊이
+Middle front shift	중간 앞뒤 이동
+Middle width	중간 너비
+Modmee plans outfits. VF live wardrobe and fitting are off.	Modmee에서 복장을 조합합니다. VF 실시간 옷장과 피팅은 꺼져 있습니다.
+Native styles keep this item. Use wardrobe Undo to go back.	기본 스타일은 같은 아이템을 유지합니다. 되돌리려면 옷장에서 실행 취소를 사용하세요.
+New private garment	새 개인 의상
+No private stock mesh. Fit controls need a confirmed single-item Layered copy.	개별 기본 의상 메시가 없습니다. 겹쳐 입기에서 단일 아이템 복사본이 확인되어야 핏을 조절할 수 있습니다.
+No saved fit for this item and style.	이 아이템과 스타일에 저장된 핏이 없습니다.
+Original style	원래 스타일
+Outside this copy's current control range.	이 복사본의 현재 조절 범위를 벗어났습니다.
+Pack staged. Restart, check vise.log and load its kit. Obtain the item in game.	팩 등록을 준비했습니다. 다시 시작하고 vise.log를 확인한 후 키트를 불러오세요. 아이템은 게임에서 획득하세요.
+Preset preview. Use Keep this fit or Back.	프리셋 미리 보기입니다. ‘이 핏 유지’ 또는 ‘뒤로’를 선택하세요.
+Preset saved. Keep this fit to wear it.	프리셋을 저장했습니다. 적용하려면 ‘이 핏 유지’를 선택하세요.
+Preview on this layer only. Steps are 0.01 above or below the wearer. Some fabrics ignore controls.	이 레이어만 미리 봅니다. 한 단계마다 착용자 값에서 0.01씩 조절합니다. 일부 원단에는 적용되지 않습니다.
+Preview saved preset	저장된 프리셋 미리 보기
+Private layer fit	개인 레이어 핏
+Redo layer change	레이어 변경 다시 실행
+Redo shape	모양 변경 다시 실행
+Replace this style's preset	이 스타일의 프리셋 교체
+Reset all contours	모든 윤곽 초기화
+Reset to wearer	착용자와 같게 초기화
+Reset unsupported controls first.	먼저 지원되지 않는 조절 항목을 초기화하세요.
+Restart for VF discovery. Check the rack and matching kit. Staging gives no ownership.	VF가 의상을 찾으려면 다시 시작하세요. 진열대와 해당 키트를 확인하세요. 등록 준비만으로 소유권이 생기지 않습니다.
+Right ease	오른쪽 여유
+Save fit preset	핏 프리셋 저장
+Save shaped copy	모양 편집본 저장
+Shape fitted copy	핏 적용본 모양 편집
+Shape outside the fitted range.	모양이 핏 조절 범위를 벗어났습니다.
+Shape preview changed. Reopen the fit.	모양 미리 보기가 변경되었습니다. 핏을 다시 여세요.
+Shared kit identity. Open the intended saved entry from Custom clothing.	키트 ID가 중복됩니다. 사용자 제작 의상에서 원하는 저장 항목을 여세요.
+Show edited shape	편집한 모양 보기
+Style no longer available. Refresh worn items.	더 이상 사용할 수 없는 스타일입니다. 착용 중인 항목을 새로 고치세요.
+Style requested. Refresh after the wardrobe confirms it.	스타일을 요청했습니다. 옷장에서 확인된 후 새로 고치세요.
+The copy changed or stopped reporting. Go back and select it again.	복사본이 변경되었거나 응답이 없습니다. 뒤로 가서 다시 선택하세요.
+The original file was moved or is unavailable. Shape fitted copy and colours still work. Refitting needs the source.	원본 파일이 이동되었거나 열 수 없습니다. 핏 적용본의 모양과 색상은 편집할 수 있습니다. 핏을 다시 맞추려면 원본이 필요합니다.
+The original garment changed. Reopen it.	원본 의상이 변경되었습니다. 다시 여세요.
+The saved controls are unavailable on this copy.	이 복사본에서는 저장된 조절 항목을 사용할 수 없습니다.
+This control did not move any vertices.	이 조절로 이동한 정점이 없습니다.
+Turn the preview	미리 보기 회전
+Twist at bottom	하단 비틀기
+Undo layer change	레이어 변경 취소
+Undo shape	모양 변경 취소
+Unsupported garment.	지원하지 않는 의상입니다.
+Upper depth	상단 깊이
+Upper front shift	상단 앞뒤 이동
+Upper width	상단 너비
+Use Shape fitted copy below Length to edit saved vertices. Other edits can be saved as a private copy.	저장된 정점은 길이 아래의 ‘핏 적용본 모양 편집’에서 편집하세요. 다른 변경은 개인 복사본으로 저장할 수 있습니다.
+Uses saved vertices	저장된 정점 사용
+VF changed. Browse again.	VF가 변경되었습니다. 다시 찾아보세요.
+VF idle without a verified opt-out. F5 VF list only.	VF가 유휴 상태이며 사용 중지 여부가 확인되지 않았습니다. F5에서는 VF 목록만 볼 수 있습니다.
+VF live wardrobe. Dress at home or the trunk. F5 VF list only.	VF 실시간 옷장 사용 중입니다. 집이나 트렁크에서 갈아입으세요. F5에서는 VF 목록만 볼 수 있습니다.
+VF mode changed. Browse again.	VF 모드가 변경되었습니다. 다시 찾아보세요.
+VF paused. Check vise.log before trying again.	VF가 일시 중지되었습니다. 다시 시도하기 전에 vise.log를 확인하세요.
+VF source changed. Refresh worn items.	VF 원본이 변경되었습니다. 착용 중인 항목을 새로 고치세요.
+VF unavailable. Check for one compatible VISE adapter.	VF를 사용할 수 없습니다. 호환되는 VISE 어댑터가 하나만 있는지 확인하세요.
+Wait for the played character and converter to be ready.	플레이 중인 캐릭터와 변환기가 준비될 때까지 기다리세요.
+Waiting for this copy to confirm the controls.	복사본이 조절 값을 확인할 때까지 기다리는 중입니다.
+Wardrobe busy. Browse again.	옷장이 사용 중입니다. 다시 찾아보세요.
+Wardrobe changed. Cancelled.	옷장이 변경되어 취소했습니다.
+While equipped	착용 중에만
+Worn garment changed. Select again.	착용 중인 의상이 변경되었습니다. 다시 선택하세요.
+Wrong actor for this fit.	이 핏은 다른 캐릭터용입니다.
+Wrong or damaged layer fit.	레이어 핏이 맞지 않거나 손상되었습니다.
+Sculpt current body	현재 체형 다듬기
+Fine-tune shape	체형 미세 조정
+Hide targets	목표값 숨기기
+Only the targets you edit will change.	편집한 목표값만 변경됩니다.
+Set targets before blending. Enter / A restores one target. Y compares.	혼합 전 목표값을 설정하세요. Enter / A로 해당 값을 복원하고 Y로 비교합니다.
+At limit	한계에 도달함
+Skipped	건너뜀
+Character unavailable. Wait for a safe return to free roam.	캐릭터를 사용할 수 없습니다. 자유 이동 상태로 안전하게 돌아갈 때까지 기다리세요.
+Check VISE and the installed character module with the game closed.	게임을 종료한 뒤 VISE와 설치된 캐릭터 모듈을 확인하세요.
+Check files	파일 확인
+Check slot	슬롯 확인
+Check slot again	슬롯 다시 확인
+Check the saved slot before playing.	플레이하기 전에 저장한 슬롯을 확인하세요.
+Could not confirm the fitted preview.	피팅 미리보기를 확인할 수 없습니다.
+Fitted preview	피팅 미리보기
+Fitted preview only. Lighting and motion may differ.	피팅 미리보기입니다. 조명과 움직임은 실제와 다를 수 있습니다.
+Fitted preview unavailable.	피팅 미리보기를 표시할 수 없습니다.
+Keep inventory	소지품 유지
+Module verified. Play as will load and check all three meshes.	모듈을 확인했습니다. 이 캐릭터로 플레이를 선택하면 메시 3개를 불러와 확인합니다.
+New slot saved. Check Imported characters. Restart normally if the module is missing.	새 슬롯을 저장했습니다. 가져온 캐릭터를 확인하세요. 모듈이 없으면 게임을 정상적으로 재시작하세요.
+New slot saved. Reopen the fitted preview in Models.	새 슬롯을 저장했습니다. 모델에서 피팅 미리보기를 다시 여세요.
+Play as	이 캐릭터로 플레이
+Preparing the character preview...	캐릭터 미리보기를 준비하는 중입니다...
+Ready. All three meshes and the texture match.	준비 완료. 메시 3개와 텍스처가 모두 일치합니다.
+Resume saved character	저장한 캐릭터 이어서 보기
+Review saved slot	저장한 슬롯 검토
+Saved character	저장한 캐릭터
+Slot changed or incomplete. Reopen the matching build in Models.	슬롯이 바뀌었거나 불완전합니다. 모델에서 해당 빌드를 다시 여세요.
+Source pose preview. Fit uses the character rig. Each build uses a new slot.	원본 자세 미리보기입니다. 캐릭터 리그로 피팅하며 빌드마다 새 슬롯을 사용합니다.
+Studio characters need their model rig.	스튜디오 캐릭터는 원래 모델 리그가 필요합니다.
+Waiting for meshes (0/3). Check again shortly.	메시를 기다리는 중입니다(0/3). 잠시 후 다시 확인하세요.
+Waiting for meshes (1/3). Check again shortly.	메시를 기다리는 중입니다(1/3). 잠시 후 다시 확인하세요.
+Waiting for meshes (2/3). Check again shortly.	메시를 기다리는 중입니다(2/3). 잠시 후 다시 확인하세요.
+Waiting for the slot module. Check again or restart normally and reopen Models.	슬롯 모듈을 기다리는 중입니다. 다시 확인하거나 게임을 정상적으로 재시작한 뒤 모델을 여세요.
+Your player stays active. Review the saved slot before playing.	현재 캐릭터가 유지됩니다. 플레이하기 전에 저장한 슬롯을 검토하세요.
+Slot blocked for this session. Check Imported characters for details before restarting.	이번 세션에서는 이 슬롯을 사용할 수 없습니다. 재시작 전에 가져온 캐릭터에서 상세 내용을 확인하세요.
+1 removed. Restart the game to free its slot.	1개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+2 removed. Restart the game to free their slots.	2개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+3 removed. Restart the game to free their slots.	3개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+4 removed. Restart the game to free their slots.	4개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+5 removed. Restart the game to free their slots.	5개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+6 removed. Restart the game to free their slots.	6개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.
+7 removed. Restart the game to free their slots.	7개를 제거했습니다. 게임을 다시 시작하면 슬롯이 비워집니다.

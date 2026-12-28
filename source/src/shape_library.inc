@@ -70,48 +70,57 @@ void rows(CcView& v) {
         v.rows.back().transaction=stamp();
     }
 }
+using Controls=std::unordered_set<uint32_t>;
+// Listing a control or showing hidden rows for diagnosis does not make
+// an import writable. do_shape can address only IDs on this copy.
+Controls available(uintptr_t store) {
+    Controls ids;
+    if(store)for(auto& x:dofs_of(store))ids.insert(x.id);
+    Controls result;
+    for(auto& c:g_cc_ctls)
+        if(!c.dead && !cc_hidden(c) && ids.count(c.id))result.insert(c.id);
+    return result;
+}
+void apply(const Shape& preset,int step,const Controls& ids) {
+    auto next=modmee::sculpt::mix(preset,25*step,g_cc_over,g_finish,
+        [&](uint32_t id){return ids.count(id)!=0;},cc_base_of,CC_MIN_CTL,CC_MAX_CTL,true);
+    if(next.changed){
+        g_cc_undo_key=0;
+        cc_mark(-83);
+        g_cc_undo.back().what="shape "+preset.name;
+        if(next.skin!=g_finish){g_finish=next.skin;g_cf_dirty=true;}
+        if(next.over!=g_cc_over){
+            modmee::sculpt::adopt(g_regions,g_cc_over,next.over);
+            g_cc_over.swap(next.over);
+            for(auto id:ids){
+                auto a=next.over.find(id),b=g_cc_over.find(id);
+                if(a==next.over.end()?b!=g_cc_over.end():b==g_cc_over.end() || a->second!=b->second)
+                    cc_retry_slider(id);
+            }
+        }
+        cc_touch();
+    }
+    g_cc_note=next.receipt()+
+        (next.changed ? " Undo goes back." : "");
+}
 void press(const CcRow& row,int chip) {
     if (g_cc.page!=P_BODY || !regular() || g_cc.cmp) return;
     auto& lib=active();
     if (row.act==A_SHAPES_REFRESH) { reload(); return; }
     if (row.act==A_SHAPES_HIDE) { lib.shown=false; return; }
     if (row.act==A_SHAPES_BLEND) { lib.strength=chip<0 ? (lib.strength+1)%4 : std::min(chip,3); return; }
-    if (!lib.shown || row.transaction!=stamp() || row.arg<0 || row.arg>=int(lib.entries.size())) return;
-    if (g_load_now || g_load_screen || g_su_surp.on || su_look_busy(false) || lc_unconfirmed() ||
-        !g_subj.on || g_subj.who!=g_cc_who || g_doll.st!=CcDoll::On || g_doll.model || g_doll.veiled ||
-        (g_doll.want && g_doll.want_who && g_doll.want_who!=g_cc_who) || fc_pending()) {
+    if (row.act!=A_SHAPES_APPLY || !lib.shown || row.transaction!=stamp() || row.arg<0 || row.arg>=int(lib.entries.size())) return;
+    const auto& preset=lib.entries[row.arg];
+    if (!look_mix::regular() || !g_cc.loaded || g_su_surp.on || lc_unconfirmed() || fc_pending() ||
+        full_pending(g_cc_who) || wd_copy_asking() || wd_awaiting_read() || g_wd_fitting.current() ||
+        !cc_pose_target() || g_cc_busy || g_ccm.st || g_doll.mir || !wd_played_copy(g_doll) ||
+        (g_doll.want_who && g_doll.want_who!=g_cc_who) ||
+        (!preset.values.empty() && (!g_cfg.shape || !g_shape_ok))) {
         g_cc_note="Wait for the character preview to settle.";
         return;
     }
-    const auto& preset=lib.entries[row.arg];
-    int changed=0,skipped=0;
-    const auto nextFinish=preset.mix(g_finish,lib.strength+1);
-    if (nextFinish!=g_finish) {
-        g_cc_undo_key=0;
-        cc_mark(-83);
-        g_cc_undo.back().what="shape "+preset.name;
-        for (int i=0;i<finish::Count;++i) changed+=nextFinish.v[i]!=g_finish.v[i];
-        g_finish=nextFinish;
-        g_cf_dirty=true;
-        cc_touch();
-    }
-    for (auto [channel,target]:preset.values) {
-        auto m=channel->more,l=channel->less;
-        if (!cg_has(m) || (l && !cg_has(l))) { ++skipped; continue; }
-        const float now=cg_pair(m,l);
-        float lo=0,hi=0;
-        cg_pair_range(m,l,lo,hi);
-        const float next=modmee::shapes::blend(now,target,lib.strength+1,lo,hi);
-        if (!std::isfinite(next) || std::fabs(next-now)<.0001f) continue;
-        if (!changed) {
-            g_cc_undo_key=0;
-            cc_mark(-83);
-            g_cc_undo.back().what="shape "+preset.name;
-        }
-        cg_pair_add(m,l,next-now,false);
-        ++changed;
-    }
-    g_cc_note=std::to_string(changed)+" controls changed, "+std::to_string(skipped)+" unavailable."+
-        (changed ? " Undo goes back." : "");
+    const auto store=preset.values.empty()?0:store_of(g_subj.ptr);
+    if(!preset.values.empty() && !store){g_cc_note="Wait for the character preview to settle.";return;}
+    apply(preset,lib.strength+1,available(store));
 }
 }

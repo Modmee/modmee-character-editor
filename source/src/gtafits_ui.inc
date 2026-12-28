@@ -264,14 +264,15 @@ void receive(Result r){
     }else{
         ui.outfit=std::move(r.outfit);
         if(ui.refreshing)matchReview();else match();
-        if(old&&canReview()&&std::none_of(ui.picks.begin(),ui.picks.end(),[](const Pick& p){return p.arg>=0;})){
+        const bool noMatches=canReview()&&std::none_of(ui.picks.begin(),ui.picks.end(),[](const Pick& p){return p.arg>=0;});
+        if(old&&noMatches){
             if(ui.refreshing){
                 ui.error="No matching pieces. Showing the last copy.";
                 openCopy(*old);
             }
             return;
         }
-        remember(offline::Op::Visit);
+        remember(offline::Op::Visit,noMatches);
     }
 }
 std::string clipboard(){

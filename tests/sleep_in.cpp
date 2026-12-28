@@ -144,6 +144,23 @@ int main(int,char** argv){
             sleep_in::only(a);check(!sleep_in::g_pick.n,"MORE again: the game's own");
             sleep_in::only(shoes);check(!sleep_in::g_pick.n&&g_cc_note.rfind("This outfit has nothing",0)==0,"MORE of shoes only: a sentence");
             sleep_in::only(999);check(!sleep_in::g_pick.n&&g_cc_note.rfind("This outfit could not be read",0)==0,"an outfit that is not there: a sentence");
+            // A different outfit arrives under the listed number before the next scan.
+            sleep_in::only(a);
+            const auto prior=sleep_in::g_pick;
+            std::ofstream(su_outfit_file(c),std::ios::binary)<<"modmee outfit\nsex "<<sex<<"\nname New\n"<<row(1,{piece(sex,1,3)});
+            for(bool more:{true,false}){
+                sleep_in::g_pick=prior;dirty=false;g_cc_note.clear();
+                if(more)sleep_in::only(c);else sleep_in::next();
+                check(!dirty&&sleep_in::g_pick.n==a&&sleep_in::g_pick.fp==prior.fp&&g_cc_note.find("Reselect")!=std::string::npos,
+                      title+(more?" MORE":" Next")+": keep the previous choice when the listed file changes");
+            }
+            sleep_in::g_pick=prior;dirty=false;
+            std::filesystem::remove(su_outfit_file(c));sleep_in::next();
+            check(!dirty&&sleep_in::g_pick.n==a&&sleep_in::g_pick.fp==prior.fp,title+": keep the previous choice when the next file disappears");
+            sleep_in::g_pick=prior;
+            save(sex,row(1,{piece(sex,1,3)}),c,"New");sleep_in::only(c);
+            check(sleep_in::g_pick.n==c&&sleep_in::g_pick.fp==su_outfit_listed(c)&&shown().find(": New")!=std::string::npos,"choose the replacement after a fresh scan");
+            sleep_in::forget();
             // Replace keeps the choice, a file changed behind F5's back does not, Remove sets it back
             sleep_in::only(a);WearSet w;w.kinds[1]={piece(sex,1,2)};
             check(su_outfit_write_over(a,w,sex,"Soft")&&sleep_in::g_pick.n==a&&sleep_in::g_pick.fp==su_outfit_listed(a)&&shown().find("!")==std::string::npos,"Replace: still the one for bed: "+shown()+" / "+g_cc_note);

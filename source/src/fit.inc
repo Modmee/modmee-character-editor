@@ -294,7 +294,7 @@ bool cf_need()
     for (float v : g_cf_v)
         if (v != 0)
             return true;
-    return jg_any() || (g_finish_allowed && g_finish.scaled());
+    return jg_any() || (g_finish_allowed && finish::visible(g_finish).scaled());
 }
 // Wardrobe swaps can reuse a skeleton with the same slot count. Check
 // the whole binding, including spring parents, before touching any slot.
@@ -349,10 +349,16 @@ void cf_write(CfTrack& track,uintptr_t skel)
             continue;
         }
         if (e.release) {
-            // A held preview pose can still contain the previous slider output.
-            // Restore only a complete match, once. Never overwrite new animation.
-            if (e.seen && !memcmp(local + 4, e.lt, sizeof e.lt)) {
-                memcpy(local + 4, e.bt, sizeof e.bt);
+            // Garment helpers can receive fresh animation on just one
+            // axis. Match pose_base's component ownership when releasing
+            // a held offset. Arm length and width are coupled vectors.
+            if(e.seen && e.grp<CF_AXIAL){
+                for(int a=0;a<3;++a)if(local[4+a]==e.lt[a] && e.lt[a]!=e.bt[a]){
+                    local[4+a]=e.bt[a];
+                    ++wrote;
+                }
+            }else if(e.seen && !memcmp(local+4,e.lt,sizeof e.lt)){
+                memcpy(local+4,e.bt,sizeof e.bt);
                 ++wrote;
             }
             if(e.grp==CF_AXIAL+1 && wrist.hand(e))++wrote;
@@ -652,7 +658,7 @@ unsigned cf_missing(uintptr_t actor){
 }
 void cf_bind(bool say,CfIdentity key={}){
     if(!key.actor)key.actor=player_ptr();
-    cf_sync(g_cf_tracks[0],key,g_finish_allowed?g_finish:finish::Settings{},true,true,say);
+    cf_sync(g_cf_tracks[0],key,g_finish_allowed?finish::visible(g_finish):finish::Settings{},true,true,say);
 }
 void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,bool blocked)
 {

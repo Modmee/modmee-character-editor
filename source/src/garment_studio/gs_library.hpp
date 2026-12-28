@@ -221,8 +221,11 @@ inline void clean_incoming(const fs::path& root, fs::file_time_type before)
 // replace (0.41.2): the id of the garment this one was edited from (Edit the fit): it goes to the trash once this one is in
 // place. Its id is the name and the fit's shape, so a changed fit got a new id and the old entry stayed beside it.
 // shown (0.42.1): the second kit, with the garment's own picture; the picture itself lies beside the fit in `from`.
+inline std::string entry_id(const Plan& plan){
+    return slug(plan.label.empty()?std::string("Garment"):plan.label,24)+"-"+plan.shape_key().substr(0,8);
+}
 inline Entry save(const fs::path& plugins, const Plan& plan, const fs::path& from, const std::optional<kit::Result>& kit,
-                  const std::string& replace = {}, const std::optional<kit::Result>& shown = std::nullopt)
+                  const std::string& replace = {}, const std::optional<kit::Result>& shown = std::nullopt, bool fresh=false)
 {
     const auto fit = read_file(from / "fit.mgf", 64 << 20, "fitted garment");
     const Fitted f = mgf_read(fit);
@@ -238,7 +241,7 @@ inline Entry save(const fs::path& plugins, const Plan& plan, const fs::path& fro
     e.regions = int(f.colours.size());
     e.real_body = f.real_body;
     e.created = uint64_t(std::time(nullptr));
-    e.id = slug(e.label, 24) + "-" + plan.shape_key().substr(0, 8);
+    e.id = entry_id(plan);
     if (kit)
         e.kit_name = kit->name, e.kit_manifest_sha256 = kit->manifest_sha256;
     if (kit && shown)
@@ -277,7 +280,9 @@ inline Entry save(const fs::path& plugins, const Plan& plan, const fs::path& fro
             write_file_atomic(stage / picnote::PICTURE_NAME, read_file(from / picnote::PICTURE_NAME, picnote::MOST, "picture file"));
         write_text_atomic(stage / "entry.txt", entry_text(e));
         const fs::path final_dir = dir / e.id;
-        if (fs::exists(final_dir, ec))
+        if(fresh && e.id!=replace && fs::symlink_status(final_dir).type()!=fs::file_type::not_found)
+            fail("This garment already exists. Save as private copy.");
+        if ((!fresh || e.id==replace) && fs::exists(final_dir, ec))
             old = to_trash(plugins, final_dir, std::string(lead_key(plan.sex)) + "-" + e.id);
         fs::rename(stage, final_dir, ec);
         if (ec) {

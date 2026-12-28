@@ -506,13 +506,17 @@ namespace Modmee.Setup
             began = false;
             string journal = Files.At(dir, "pending.txt");
             if (!File.Exists(journal)) journal = Files.At(dir, "installed.txt");
+            // Recover cannot tell which list to trust. Automatic rollback still has its own pending list.
+            else if (undo && File.Exists(Files.At(dir, "installed.txt")))
+                throw new IOException("This backup contains both pending.txt and installed.txt. No files were changed.");
             if (new FileInfo(journal).Length > 32768) throw new IOException("Invalid journal.");
             var rows = new List<Entry>();
             foreach (var line in File.ReadAllLines(journal))
             {
                 var parts = line.Split(' ');
                 if (parts.Length != 3 || !Regex.IsMatch(parts[1], "^(-|[0-9a-f]{64})$") ||
-                    rows.Any(r=>r.Key==parts[0])) throw new IOException("Invalid backup entry.");
+                    !Regex.IsMatch(parts[2], "^[0-9a-f]{64}$") || rows.Any(r=>r.Key==parts[0]))
+                    throw new IOException("Invalid backup entry.");
                 var row = Make(dir, parts[0], rows.Count);
                 if (LmbConfig.Managed(row.Key))
                 {

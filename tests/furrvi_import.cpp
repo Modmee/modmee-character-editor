@@ -147,7 +147,7 @@ static int bodies(const fs::path& shop, const fs::path& peds)
     CHECK(s.page == ui::Page::Avatar && s.plan.source == s.job() / "model.glb" && fs::exists(s.plan.source) && says(r, "It is on the game's skeleton already"));
     press(s, r, find_row(r, ui::AvatarNew));
     r = wait_for();
-    CHECK(!s.note_bad && s.plan.label == "Ada of VicePeds");
+    CHECK(!s.note_bad && s.plan.label == "Ada of VicePeds" && fs::exists(s.job()/"finished.glb"));
     // A damaged one is refused with the reason, and the importer stays usable.
     p.model = peds / "changed.character";
     p.name = "Changed";

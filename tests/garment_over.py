@@ -93,6 +93,8 @@ class Wardrobe:
             'turn 0.0000 0.0000 0.0000', 'label ' + label, *lines, 'end']) + '\n')
         if run(self.exe, 'fit', '--job', job, '--plugins', self.plugins, fails=bool(lines)) is None:
             return None, None
+        if self.real:
+            assert "body reference" in (job / "fit.txt").read_text().splitlines(), "reference fell back to mannequin"
         if not save:
             return job, None
         return job, re.search(r'^OK save (\S+)', run(self.exe, 'save', '--job', job, '--plugins', self.plugins), re.M)[1]
@@ -158,17 +160,38 @@ def loose(w, who):
     check(after['built'][1] <= LOOSE, 'a loose shirt, %s: with 14 mm of room the shirt still comes out on %.1f %%' % (who, after['built'][1]))
 
 
+def hood_pair(w, who):
+    hood, hood_id = w.fit('hood', 'top', label='With a hood')
+    over, _ = w.fit('sloping', 'top', lines=('over 0', 'layer ' + hood_id), save=False)
+    check(over is not None, 'hood, %s: missing layered jacket' % who)
+    if not over:
+        return
+    # Keep the existing height observer as a separate control. The original
+    # regression applies to mannequins. Reference medians are diagnostic.
+    back, mixed = w.height(over, 5)[2], w.height(hood, 5)[2]
+    raw = run(w.exe, 'hood-pair', w.sex, hood / 'fit.mgf', over / 'fit.mgf', *w.tail)
+    a = raw.split()
+    r = dict(zip(a[::2], map(float, a[1::2])))
+    print('hood, %s: %s legacyGate=%s normalCoverage90=%s' %
+          (who, raw.strip(), mixed > 55 and back < mixed - 15, r['paired'] >= .9 * r['spots']))
+    check(mixed == r['legacy'] and back == r['legacyJacket'], 'hood, %s: original observer mismatch' % who)
+    if not w.real:
+        check(mixed > 55, 'hood, %s: original back height only %.1f mm' % (who, mixed))
+        check(back < mixed - 15, 'hood, %s: original jacket height %.1f mm' % (who, back))
+    # Coverage is measured over the flat fixture's footprint. The normal
+    # samples also have to show separation, even on a strongly curved back.
+    check(r['spots'] > 0 and r['axisPaired'] >= .9 * r['spots'], 'hood, %s: too few paired back-axis hits' % who)
+    check(r['axisHood'] > 55 and r['axisGap'] > 15 and r['axisJacket'] < r['axisHood'] - 15,
+          'hood, %s: insufficient separation on the back axis' % who)
+    check(r['hood'] > 55 and r['gap'] > 15 and r['jacket'] < r['hood'] - 15,
+          'hood, %s: insufficient separation on matched hood and jacket rays' % who)
+    check(run(w.exe, 'hood-pair', w.sex, over / 'fit.mgf', over / 'fit.mgf', *w.tail, fails=True) is None,
+          'hood, %s: a jacket alone passed as a detached hood' % who)
+
+
 def the_rest(w, who):
     plain, _ = w.fit('tee', 'top', save=False)
-    # a hood on the back is worn outside of the jacket: the jacket goes over the shirt, not over the hood
-    hood, hood_id = w.fit('hood', 'top', label='With a hood')
-    if hood:
-        over, _ = w.fit('sloping', 'top', lines=('over 0', 'layer ' + hood_id), save=False)
-        if over:
-            back, hood_back = w.height(over, 5)[2], w.height(hood, 5)[2]
-            print('%-32s %-18s the hood lies %.0f mm off the back, the jacket %.0f mm' % ('a hood', who, hood_back, back))
-            check(hood_back > 55, 'hood, %s: the hood made here lies only %.0f mm off the back' % (who, hood_back))
-            check(back < hood_back - 15, 'hood, %s: the jacket was lifted over the hood (%.0f mm off the back)' % (who, back))
+    hood_pair(w, who)
     # not saved any more
     gone, _ = w.fit('tee', 'top', lines=('over 0', 'layer not-there-12345678'), save=False)
     check(gone is not None and any('not saved any more' in n for n in notes(gone)), '%s: a garment under it that is gone is not said' % who)
@@ -207,7 +230,7 @@ def main():
             who = ('Lucia' if sex == 2 else 'Jason') + (', game\'s body' if ref else '')
             for i, (what, a) in enumerate([*((pair, (n,)) for n in PAIRS), (room, ()), (loose, ()), (the_rest, ())]):
                 if what is the_rest and ref:
-                    continue
+                    what = hood_pair
                 folder = tmp / ('%d-%d-%d' % (sex, bool(ref), i))
                 folder.mkdir()
                 work.append((what, folder, sex, ref, a, who))

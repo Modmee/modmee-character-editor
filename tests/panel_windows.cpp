@@ -155,7 +155,11 @@ static bool shape_library_test() {
     if (!g_cc_undo.empty() || !g_cc_over.empty()) return false;
     v.rows.clear();
     rows(v);
+    // No native stand-in exists in this renderer. Press must fail closed.
     press(v.rows.back(),-1);
+    if (!g_cc_undo.empty() || !g_cc_over.empty()) return false;
+    shape_library::apply(active().entries.at(v.rows.back().arg),active().strength+1,
+                         {0xefc858c0u,0x74a5940eu,0x083e8443u});
     if (g_cc_undo.size()!=1 || g_cc_over.size()!=2 ||
         std::fabs(cg_pair(0xefc858c0u,0x74a5940eu)+.3f)>.0001f ||
         std::fabs(cg_pair(0x083e8443u,0)-.2f)>.0001f) return false;
@@ -261,15 +265,43 @@ static int clothing_steps() {
     unsigned ver=100;
     auto build=[&]{v.rows.clear();v.modelShelf=false;v.fitsList=0;gs_rows(v,3);v.ver=++ver;return su_render(v,w,w.W,w.H);};
     cl_step("the closed Clothes page and its Custom clothing button");
-    CL_CHECK(build()&&v.rows.size()==1&&v.rows[0].act==mgs::ui::Open,131,"closed: one Custom clothing button");
-    CcEv open{editor_input::Press,0};
-    CL_CHECK(open.bind(v)&&open.matches_row(v)&&gs_press(v.rows[0],-1)&&gstudio::g_open,132,"the button opens Custom clothing");
+    CL_CHECK(build()&&v.rows.size()==3&&find(mgs::ui::CreateGarment)>=0&&find(mgs::ui::WornList)>=0&&find(mgs::ui::Open)>=0,131,"closed: create, worn, Custom clothing");
+    const int custom=find(mgs::ui::Open);
+    CcEv open{editor_input::Press,custom};
+    CL_CHECK(open.bind(v)&&open.matches_row(v)&&gs_press(v.rows[custom],-1)&&gstudio::g_open,132,"the button opens Custom clothing");
     cl_step("Home for Lucia after a game frame");
     gs_tick();  // (the game's frame: the studio's first tick - the lead, the game files check, old jobs)
     CL_CHECK(build()&&gstudio::g_host.lead()==2&&s.page==mgs::ui::Page::Home,133,"Home for Lucia");
     const int browse=find(mgs::ui::Browse,0),refs=find(mgs::ui::Reference);
     CL_CHECK(browse>=0&&refs>=0,134,"Home has Import a garment file and Game files");
     CL_CHECK(su_save_png(L"studio-home.png"),134,"studio-home.png not written");
+    auto wait_creation=[&]{
+        for(int i=0;i<1200&&(gs_tick(),s.looking());++i)Sleep(5);
+        return !s.looking()&&!s.note_bad;
+    };
+    {
+        namespace ui=mgs::ui;
+        auto hitRow=[&](int a,int k=kAnyArg){
+            const int n=find(a,k);
+            if(n<0)return false;
+            CcEv ev{editor_input::Press,n};
+            return ev.bind(v)&&ev.matches_row(v)&&gs_press(v.rows[n],-1)&&wait_creation()&&build();
+        };
+        CL_CHECK(hitRow(ui::CreateGarment)&&hitRow(ui::StartShape,2)&&s.page==ui::Page::Construct,165,"create jacket");
+        auto pixels=[]{
+            std::lock_guard<std::mutex> lock(g_su_studio.mu);
+            return g_su_studio.bgra;
+        };
+        auto before=pixels();
+        CL_CHECK(before.size()==108000&&std::count_if(before.begin(),before.end(),[](uint32_t c){return c!=0;})>500,165,"nonempty creation preview");
+        CL_CHECK(hitRow(ui::Precision),165,"fine control");
+        int width=find(ui::Slider,61);
+        CL_CHECK(width>=0&&gs_slide(v.rows[width],false,0,1,false)&&gs_slide(v.rows[width],true,.83f,0,false)&&wait_creation()&&build()&&pixels()!=before,165,"step and drag");
+        CL_CHECK(gs_models_back()&&build()&&hitRow(ui::UndoShape)&&find(ui::RedoShape)>=0&&hitRow(ui::RedoShape),165,"undo redo");
+        CL_CHECK(hitRow(ui::WriteShape,0)&&gs_models_back()&&wait_creation()&&build()&&hitRow(ui::OpenShape,0),165,"save and reopen jacket");
+        CL_CHECK(gs_models_back()&&wait_creation()&&build()&&gs_models_back()&&build()&&find(ui::Browse)==browse,165,"cancel to imports");
+        puts("PASS no-import jacket, CPU preview, step, drag, undo, redo, save, reopen and Back");
+    }
     // Render a complete provider card and both tabs. Never start the network child in this replay.
     {
         namespace mb=gstudio::browser;
@@ -319,6 +351,14 @@ static int clothing_steps() {
             return su_render(v,w,w.W,w.H);
         };
         CL_CHECK(models()&&mb::b.open&&mb::b.direct&&!gstudio::g_open&&find(mb::Search)>=0&&find(mb::Local)>=0,134,"direct without opening Clothes");
+        {
+            namespace ui=mgs::ui;
+            const int startModel=find(mb::NewCharacter);
+            CL_CHECK(startModel>=0&&gs_press(v.rows[startModel],-1)&&wait_creation()&&models()&&find(ui::StartShape,8)>=0,166,"direct Create model");
+            CL_CHECK(gs_press(v.rows[find(ui::StartShape,8)],-1)&&wait_creation()&&models()&&s.page==ui::Page::Construct&&find(ui::WriteShape,1)>=0,166,"complete rig");
+            CL_CHECK(gs_models_back()&&wait_creation()&&models()&&gs_models_back()&&models()&&mb::b.direct&&find(mb::Local)>=0,166,"back to model shelf");
+            puts("PASS direct Models original rig, review action and Back");
+        }
         // Sketchfab sign-in runs in Modmee's own window: offered at once, nothing to set up.
         CL_CHECK(mb::b.configured&&find(mb::Login,kAnyArg,"Sign in with Sketchfab")>=0&&find(mb::Account)<0&&find(mb::Retry)<0,134,"Sketchfab sign-in offered without setup");
         CL_CHECK(su_save_png(L"account-offer.png"),134,"sign-in offer capture");
@@ -677,6 +717,17 @@ static int clothing_steps() {
         gs_press(v.rows[find(mgs::ui::LeadChip)],0);
         CL_CHECK(s.plan.sex==2&&build(),159,"back to Lucia's body");
     }
+    cl_step("private F5 part editing");
+    {
+        using namespace mgs::ui;
+        const int edit=find(Parts);
+        CL_CHECK(edit>=0 && gs_press(v.rows[edit],-1) && build() && s.page==Page::Parts,159,"open part controls");
+        const int width=find(Slider,21);
+        CL_CHECK(width>=0 && gs_slide(v.rows[width],false,0,1,false)&&build()&&s.plan.edits.at(0).scale[0]==101,159,"step part width");
+        CL_CHECK(gs_slide(v.rows[find(Slider,21)],true,1,0,false)&&build()&&s.plan.edits.at(0).scale[0]==150,159,"drag width");
+        CL_CHECK(find(MapPick,1)>=0&&find(UndoPart)>=0&&find(PreviewParts)>=0&&gs_models_back()&&build()&&s.plan.edits.empty(),159,"cancel part edits");
+        puts("PASS private F5 mesh sliders, mask, preview and Back");
+    }
     // a synthetic fit: a tube shirt on Modmee's body of Lucia, three regions
     cl_step("the Adjust page: a synthetic fit and its private preview");
     {
@@ -775,7 +826,8 @@ static int clothing_steps() {
     cl_step("Back to the wardrobe");
     gs_press([]{CcRow r;r.act=mgs::ui::Close;return r;}(),-1);
     v.rows.clear();gs_rows(v,3);
-    CL_CHECK(!gstudio::g_open&&v.rows.size()==1,149,"closed: the one button again");
+    CL_CHECK(!gstudio::g_open&&v.rows.size()==3&&find(mgs::ui::CreateGarment)==0&&find(mgs::ui::WornList)==1&&
+             find(mgs::ui::Open)==2,149,"closed wardrobe shows create, worn and custom in order");
     su_free();
     g_cc={};g_cc_who=g_who_played=0;
     std::error_code ec;
@@ -852,6 +904,7 @@ static bool pointer_test() {
 }
 
 #include "gtafits_windows.inc"
+#include "body_panel.inc"
 #include "pages_windows.inc"
 int main(int argc,char** argv) {
 #ifdef MODMEE_PANEL_CPU_ONLY
@@ -861,6 +914,7 @@ int main(int argc,char** argv) {
     g_page_patience=5000;  // (the pages' lists are read beside the game: here a page waits for them, however busy the PC is)
     // F5 Models looks for the sign-in of this Windows account below LOCALAPPDATA: here there is never one.
     _wputenv_s(L"LOCALAPPDATA",(std::filesystem::temp_directory_path()/L"modmee-no-account").c_str());
+    if(argc==3 && !strcmp(argv[1],"--body"))return body_panels(argv[2]);
     if(argc==3 && !strcmp(argv[1],"--pages"))return pages_test(argv[2]);
     if(argc==2 && !strcmp(argv[1],"--gtafits"))return fits_test();
     if(argc==2 && !strcmp(argv[1],"--finder"))return finder_test();

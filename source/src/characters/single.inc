@@ -1012,6 +1012,7 @@ struct Trial {
             const char* failed=nullptr;
             if(before->size()<8||before->size()>255||contains(*before,arm->kit)||contains(*before,mg::donor))failed="outfit";
             else if(!worldSame())failed="player changed";
+            else if(!::slot_build::current())failed="slot changed";
             else if(reuse || waitingAssets){
                 if(mg::selected!=arm || !mg::receipt.pending)failed="registration";
                 else if(!mg::check32())failed="ownership";
@@ -1072,7 +1073,7 @@ struct Trial {
             if(n<0)return finish(ms,false,"preload mismatch");
             if(n!=3 && ms-stable>=(n?12000:8000))return finish(ms,false,"residency");
             if(n!=3)return;
-            if(!stream10::prepared12())return finish(ms,false,"preload mismatch");
+            if(!stream10::prepared12()||!::slot_build::current())return finish(ms,false,"preload mismatch");
             if(!mg::check32()||!donor(false)||(!reuse && !stream10::resolveTable())||!at::knownSetup()||!cameraReady())return finish(ms,false,"selection gate");
             waitingAssets=false;
             logf("photo world player=%llx count=%zu donor verified",player,before->size());
@@ -1168,7 +1169,7 @@ struct Trial {
             if(!owner())return;
             if(!cameraGone()||!at::drained()||!stream10::off())return;
             if(!valid()||!stream10::published13()||!worldSame()||!donor(false)||!saveClear()||
-               !life.current(copy,actor)||!receive||!receive(me,copy,actor,job.prog,job.key))
+               !life.current(copy,actor)||!::slot_build::current()||!receive||!receive(me,copy,actor,job.prog,job.key))
                 return finish(ms,false,"handoff refused");
             logf("PLAY21 handed verified character to the body swap actor=%llx",actor);
             g_editor_peds.erase(actor);marked=false;copy={};delivered=true;phase=done;

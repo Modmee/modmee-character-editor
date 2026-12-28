@@ -90,11 +90,15 @@ void say(int family, int n)
 
 int main(int argc, char** argv)
 {
-    if (argc != 2) return 2;
+    if (argc != 3) return 2;
     std::ifstream in(argv[1], std::ios::binary);
     if (!in) return 2;
     for (string l; std::getline(in, l);)
         g_ui_language.add(l + "\n");
+    if (argc != 3 || g_ui_language.labels.size() != std::stoul(argv[2])) return 3;
+    UiLanguage limit;
+    for (int n=0; n<=16384; ++n) limit.add(std::to_string(n)+"\tlabel");
+    if (limit.labels.size()!=16384 || limit.labels.count("16384")) return 4;
     for (int n = 1; n <= 8; ++n) {
         b.slots.used = 8, b.slots.pending = n;  // 8/8, n of them removed: they go at the next start
         help(pendingLine(full()));
@@ -120,7 +124,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(tmp / 'counts.cpp'), '-o', str(tmp / 'counts')], check=True)
     for code_of in ('ko-KR', 'zh-CN'):
         pack = root / 'plugins' / f'modmee_language.{code_of}.tsv'
-        if code_of == 'zh-CN':
+        if code_of in ('ko-KR', 'zh-CN'):
             assert pack.stat().st_size <= 1024 * 1024
             labels = {}
             for line in pack.read_text(encoding='utf-8-sig').splitlines():
@@ -129,10 +133,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 key, value = line.split('\t')
                 assert key and value.strip() and key not in labels and len(line.encode()) <= 2048, key
                 labels[key] = value
-            assert len(labels) <= 8192
+            assert len(labels) <= 16384
+        if code_of == 'zh-CN':
             for key in ('1 piece', '100 pieces', 'Star this outfit', 'Preview studio'):
                 assert labels[key] != key
-        out = subprocess.run([str(tmp / 'counts'), str(pack)], check=True, stdout=subprocess.PIPE, text=True).stdout
+        out = subprocess.run([str(tmp / 'counts'), str(pack), str(len(labels))], check=True, stdout=subprocess.PIPE, text=True).stdout
         seen = {}
         for row in out.splitlines():
             family, n, translated, text = row.split('\t', 3)
@@ -146,8 +151,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 if not t:
                     bad += 1
                     print(f'FAIL {code_of}: {FAMILY[family]}, {n}: no line for {text!r} (the pack has the line for {has})')
-        # the Korean pack has these lines, so the check above does not pass on nothing
-        for family in (1, 2) if code_of == 'ko-KR' else ():
+        # Require all three removal messages in both translated packs.
+        for family in (1, 2, 3):
             if not any(t for _, t, _ in seen.get(family, [])):
                 bad += 1
                 print(f'FAIL {code_of}: no line at all for {FAMILY[family]}')

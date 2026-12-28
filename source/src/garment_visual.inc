@@ -22,6 +22,9 @@ struct Layer {
     int lastMatched=-1;
     double nextFit=0;
 } layers[WdOuter::limit];
+#ifdef MODMEE_LOCAL_GARMENTS
+#include "garment_worn.inc"
+#endif
 bool active(){
     for(auto& a:layers)if(a.phase!=Idle)return true;
     return false;
@@ -37,6 +40,9 @@ bool ours(const Layer& layer) {
 void releaseOne(int i,const char* why) {
     auto& a=layers[i];
     if(a.phase==Idle)return;
+#ifdef MODMEE_LOCAL_GARMENTS
+    mirrors[i].detach();
+#endif
     const auto v=a.view;
     g_wd_outer.rows[i].shown=0;
     if(a.posing)model_pose::clothes[i].stop();
@@ -98,6 +104,10 @@ void syncFit(Layer& a){
     if(!src || !dst || src==dst || (g_cc.open && dst==store_of(real_player_ptr())))return;
     const auto from=dofs_of(src),to=dofs_of(dst);
     if(from.empty() || to.empty() || store_of(v.model)!=dst || store_of(v.source)!=src)return;
+#ifdef MODMEE_LOCAL_GARMENTS
+    if(!distinctStore(a,dst)){mirrors[indexOf(a)].detach();return;}
+    auto* shape=observe(a,dst,from,to);
+#endif
     if(a.fitStore!=dst){
         a.fitStore=dst;
         for(auto& c:a.controls)c={};
@@ -113,13 +123,20 @@ void syncFit(Layer& a){
         const auto* s=find(from,id);
         const auto* d=find(to,id);
         if(!s || !d || s->value<CC_MIN_CTL || s->value>CC_MAX_CTL)continue;
+        float target=s->value;
+#ifdef MODMEE_LOCAL_GARMENTS
+        if(shape){
+            const auto& values=shape->current();
+            if(auto it=values.find(id);it!=values.end())target+=float(it->second)*.01f;
+        }
+#endif
         ++matched;
         auto& c=a.controls[k];
-        if(std::abs(c.value-s->value)>.0001f)c={s->value,0};
-        if(std::abs(s->value-d->value)<=.0001f)continue;
+        if(std::abs(c.value-target)>.0001f)c={target,0};
+        if(std::abs(target-d->value)<=.0001f)continue;
         // Avoid a write loop when the game owns a control.
         if(c.attempts>=3){++held;continue;}
-        set_param(dst,id,s->value);
+        set_param(dst,id,target);
         ++c.attempts;++writes;
     }
     if(a.lastMatched!=matched || writes)
@@ -373,6 +390,12 @@ void tickOne(int i,bool& started){
 }
 void tick(){
     auto& x=g_wd_outer;
+#ifdef MODMEE_LOCAL_GARMENTS
+    for(int i=0;i<WdOuter::limit;++i){
+        auto& m=mirrors[i];
+        if((m.serial||!m.kept.empty())&&(i>=x.count||m.key!=binding(i)||!candidate(i)))m={};
+    }
+#endif
     const bool selected=g_stack_clothes && x.who==g_cc_who && x.who==g_who_played &&
                         x.load==g_load_over_gen && !x.failed && x.selected(g_wear);
     const bool yielded=selected && g_wd_yield.holds(real_player_ptr(),x.who,x.load) &&

@@ -131,6 +131,8 @@ def one(exe, tmp, kind, sex, reference=None):
         'sex %d' % sex, 'kind ' + KIND.get(kind, 'top'), 'parts 0', 'colours 8', 'size 1.0000', 'width 1.0000', 'depth 1.0000', 'length 1.0000',
         'offset 0.0000 0.0000 0.0000', 'turn 0.0000 0.0000 0.0000', 'label jacket', 'end']) + '\n')
     run(exe, 'fit', '--job', job, '--plugins', plugins)
+    if reference:
+        assert "body reference" in (job / "fit.txt").read_text().splitlines(), "reference fell back to mannequin"
     if kind in SEATED or kind in LEGGED:
         said = run(exe, 'legs' if kind in LEGGED else 'seat', sex, job / 'fit.mgf', *([plugins] if reference else []))
         return made, said, (job / 'fit.txt').read_text()

@@ -209,7 +209,9 @@ std::map<uint32_t, bool> g_ix_probe;
 int g_ix_probe_left = 0, g_ix_probe_asked = 0;
 bool ix_known(uint32_t) { return true; }
 fs::path ix_dir() { return fs::path(documents) / "Modmee" / "Characters"; }
+std::atomic<bool> locked{false};
 bool ix_read(const std::wstring& name, std::string& text, std::string& why, const fs::path& dir = ix_dir()) {
+    if (name == L"retry.txt" && locked) return why = "cannot be opened", false;
     FILE* f = _wfopen((dir / name).c_str(), L"rb");
     if (!f) return why = "cannot be opened", false;
     char b[4096];
@@ -427,6 +429,21 @@ void settle() {  // no question on its way any more
         put(fs::path(documents) / "Modmee/Characters/second.txt", "# another\n");
         for (int i = 0; i < 50 && shared::g_ix_cards.size() != 2; ++i) step(1), shared::page();
         check(shared::g_ix_cards.size() == 2, "a file put into the folder meanwhile appears");
+        // Unlocking a shared file changes neither its size nor its modification time.
+        ix::Head h;
+        h.kind = "saved"; h.who = "jason"; h.name = "Retry";
+        shared::locked = true;
+        put(shared::ix_dir() / "retry.txt", ix::write(h, {"size 1.1000"}));
+        auto listed = [](bool ready) {
+            for (const auto& c : shared::g_ix_cards)
+                if (c.file == L"retry.txt") return ready ? c.ok && c.h.name == "Retry" : !c.ok && c.why == "cannot be opened";
+            return false;
+        };
+        for (int i = 0; i < 100 && !listed(false); ++i) step(1), shared::page();
+        check(listed(false), "a locked shared character is unreadable");
+        shared::locked = false;
+        for (int i = 0; i < 100 && !listed(true); ++i) step(1), shared::page();
+        check(listed(true), "the next scans recover an unlocked shared character without a file edit");
     }
     {   // The last answer itself: an exception is no answer, no thread means that the caller reads by itself.
         modmee::LastAnswer<int> a;

@@ -107,8 +107,8 @@ std::vector<Destination> destinations(const CcView& now){
             if(group==g_cc_groups.end())continue;
             int pg=int(group-g_cc_groups.begin());
             auto pair=cc_pair_of(c.id);
-            if(pair&&pair->l==c.id&&cg_has(pair->m))continue;
-            if(pair&&pair->m==c.id)add(pg,A_PAIR,int(pair-CC_PAIRS),pair->label,c.group);
+            if(pair&&!c.dead&&pair->l==c.id&&cg_has(pair->m))continue;
+            if(pair&&!c.dead)add(pg,A_PAIR,int(pair-CC_PAIRS),pair->label,c.group);
             else add(pg,A_CTL,j,cc_slider_name(c),c.group,variants::hex(c.id));
         }
         add(P_BODY,A_SIZE,0,"Height and build","Body");

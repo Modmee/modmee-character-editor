@@ -86,7 +86,7 @@ bool npc_worn_foreign(){return false;}
 bool model_child(uint64_t){return false;}
 ''' + extract('struct CcCtl {','bool g_cc_dirty') + extract('std::string cc_lower(', '// the measured names') + extract('bool pe_offered(', 'void pe_begin()') + r'''
 struct {bool open=true,cmp=false,loaded=true; std::string search; int page,sel,top,f_sex; uint32_t ver; std::string last_sig;} g_cc;
-struct {bool on=false; uint32_t real_who,who;} g_subj;
+struct {bool on=false; uint32_t real_who,who; bool cross=false;} g_subj;
 double g_now=11;
 constexpr float CC_MIN_SIZE=.5f, CC_MAX_SIZE=2.f;
 std::string g_cc_note,g_cc_later_note;
@@ -161,6 +161,13 @@ bool coll_valid(uint32_t){return false;}
 void coll_release(uint32_t){}
 ''' + extract('constexpr bool CC_WHO_ON', '// Instead:') + extract('void cc_who_ask(', 'void cc_who_tick(') + r'''
 namespace look_mix {bool preview=false;}
+// No playable-lead browser may be started or rendered on an NPC.
+namespace body_lab {
+struct ReturnState{} back;
+bool active(){return false;}
+void leave(bool){assert(false);}
+template<class View> void rows(View&){assert(false);}
+}
 void cc_cmp(bool on){assert(!on);look_mix::preview=false;}
 void depart(){
     auto& d=g_doll;
@@ -326,8 +333,11 @@ void set(const CcRow&,bool,float,int,bool){assert(false);}
 void rows(CcView&){}
 }
 bool cc_face_wait(){return false;}
-namespace shape_library {bool regular(){return !g_pe.on;}}
-bool g_load_now=false,g_load_screen=false;
+constexpr float CC_MACRO_LO[]={-1.f,-.4f},CC_MACRO_HI[]={1.2f,1.2f};
+float cc_macro(int){assert(false);return 0;}
+void cc_macro_set(int,float){assert(false);}
+namespace shape_library {bool regular(){return !g_pe.on;} bool canEdit(const CcRow&,bool,float,int,bool){assert(false);return false;}}
+bool g_load_now=false,g_load_screen=false,g_bs_on=false;
 namespace regional_ui {constexpr int adjust=1850;void set(const CcRow&,bool,float,int,bool){assert(false);}}
 namespace material_rgb {
     constexpr int slider=956;

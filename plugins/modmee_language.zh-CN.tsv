@@ -492,6 +492,7 @@ Could not export. Check the GLB session.	无法导出。请检查 GLB 会话。
 Could not reach Sketchfab. Check your network, and that no firewall blocks the game.	无法连接 Sketchfab。请检查网络，并确认没有防火墙阻止游戏。
 Could not read offline outfits. The file was left untouched.	无法读取离线服装。文件保持不变。
 Could not read the complete character. Nothing changed.	无法读取完整角色。未做任何更改。
+Could not read the language pack. Nothing changed.	无法读取语言包。未做任何更改。
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	无法读取你的星标服装。modmee_gtafits_stars.txt 保持不变。
 Could not rename. The original file is unchanged.	无法重命名。原文件未改变。
 Could not save	无法保存
@@ -2359,6 +2360,7 @@ All other off	关闭全部其他
 All outfits off	关闭全部套装
 All pants off	关闭全部裤装
 All piercings off	关闭全部穿孔饰品
+All preview layers confirmed.	已核对所有预览图层。
 All rings off	关闭全部戒指
 All shirts off	关闭全部衬衫
 All shoes off	关闭全部鞋子
@@ -3682,27 +3684,43 @@ their whole look and clothes - stand within 4 m of them	对方的全部外观与
 Cancel this visit	取消本次编辑
 Cannot load these clothes.	无法加载这些衣物。
 Checking the new outfit.	正在检查新服装。
+Checking the preview. Wait for confirmation.	正在检查预览，请等待确认。
+Compare layers	对比穿搭图层
+Comparison changed another layer or did not settle. Restoring.	其他图层发生了变化或对比未完成，正在还原。
 Could not save the private look.	无法保存私有外观。
 Could not verify this body.	无法验证此身体。
 Current NPC	当前 NPC
+Enter / A compare   Esc / B restore or return   F5 close	Enter / A 对比   Esc / B 还原或返回   F5 关闭
+Hidden on preview. All other items and variants match.	已在预览中隐藏。其余物品和款式均匹配。
+Hide one upper layer or pair of gloves on the preview copy. Your selections stay unchanged.	仅在预览中隐藏一层上衣或一副手套。已选穿搭保持不变。
 Keep on this player and close	保留此角色的更改并关闭
+Keep the outfit and wait for the preview to settle first.	请先保留套装并等待预览稳定。
+Layer comparison unavailable. Check the outfit and try again.	暂时无法对比图层。请检查套装后重试。
 Live preview on this player only.	仅在当前操控的角色上实时预览。
 Load private look	加载私有外观
 Missing or incompatible private look. Check the wardrobe and rig.	私有外观缺失或不兼容。请检查衣柜和骨架。
 No compatible pieces in this category.	此类别没有兼容的物品。
+No identified upper layers or gloves on this preview.	预览中未识别到上衣图层或手套。
 No named body controls on this rig.	此骨架没有已命名的体型选项。
 No story saves, face swaps, skin tone or world edits here.	此处不支持剧情保存、换脸、肤色或全局编辑。
 Only this player changes. Loading a look is manual.	仅更改此角色。需要手动加载外观。
+Outfit changed. Reopen Compare layers.	套装已更改。请重新打开图层对比。
 Outfit refused. Nothing else applied.	服装被拒绝，未应用其他更改。
 Outfit request expired.	服装请求已过期。
+Outfit unavailable. Kept the current preview.	此服装不可用。已保留当前预览。
 PLAYABLE NPC	当前操控的 NPC
 PgUp/PgDn tabs   F5 keep on player   Esc cancel	PgUp/PgDn 切换标签   F5 保留   Esc 取消
 Preview on this player only.	仅在此角色上预览。
+Preview one layer off	预览隐藏一层的效果
 Private	私有
 Private look saved.	私有外观已保存。
 Reading the wardrobe...	正在读取衣柜...
 Reset to original	恢复原样
+Restore all layers	还原所有图层
+Restore not confirmed. Retry or close F5 to leave the preview.	尚未确认还原。请重试或关闭 F5 退出预览。
 Restore original category	恢复此类别原有衣物
+Restore unconfirmed. Your saved selections are unchanged.	尚未确认还原。已保存的选择保持不变。
+Return from Compare layers before editing.	请先退出图层对比再编辑。
 Return to story editor	返回剧情角色编辑器
 SAVE PRIVATE	私有保存
 Save private look	保存私有外观
@@ -3712,3 +3730,365 @@ Wait for the outfit check.	请等待服装检查完成。
 Waiting for clothes. Esc cancels.	正在等待衣物。按 Esc 取消。
 Wardrobe unavailable.	衣柜不可用。
 Wet skin was refused.	无法应用湿润皮肤效果。
+Private model revisions	个人模型版本
+Edit and rebuild	编辑并重新构建
+Edit from original	从原模型编辑
+Build a private copy	创建个人副本
+Stock pieces use wardrobe fit and variants. Edit imported geometry below. VF purchases stay in Outfits.	原版单品使用衣柜版型和款式。下方可编辑导入网格。VF 购买记录由套装页检查。
+Edit worn colours	编辑穿戴颜色
+Edit worn garment	编辑穿戴服装
+Edit garment parts	编辑服装部件
+Edit character parts	编辑角色部件
+Fit, colour and maps	版型、颜色和贴图
+Save as private copy	另存个人副本
+Keep the original	保留原件
+Save updates this garment. A changed fit while worn creates a copy.	保存会更新这件衣服。穿着时更改版型会创建副本。
+Create VF wardrobe item	创建 VF 衣柜单品
+Choose a saved garment	选择已保存的服装
+Create or edit VF draft	创建或编辑 VF 草稿
+Private shop item	个人商店单品
+VF wardrobe draft	VF 衣柜草稿
+No verified VF shop preset for this item and actor.	此单品和角色没有已验证的 VF 商店预设。
+Item number	单品编号
+Layer	层级
+Shop and rack	商店和货架
+Stock template	原版模板
+Appearance	外观
+Picture	图案
+Plain	纯色
+Shop price	商店价格
+Save VF draft	保存 VF 草稿
+Save creates a private revision. Reopen this garment to edit the latest draft.	保存会创建个人版本。重新打开此服装即可编辑最新草稿。
+Apply adds one new pack for the next start. No grant or purchase. Load its matching kit and check VF.	应用后将在下次启动时添加新包。不会授予或购买单品。请加载匹配的套件并检查 VF。
+Confirm new VF pack	确认新增 VF 包
+Apply on next start	下次启动时应用
+No overwrite	不会覆盖
+Latest VF draft opened.	已打开最新的 VF 草稿。
+Load the VF VISE adapter in Modmee wardrobe mode first.	请先在 Modmee 衣柜模式下加载 VF VISE 适配器。
+Press again within four seconds to add a pack.	四秒内再次按下以添加包。
+Draft saved. Apply separately for the next start.	草稿已保存。请单独应用以便下次启动时加载。
+Pack staged. Restart normally, then check VF and kit residency.	包已就绪。正常重启后检查 VF 和套件加载状态。
+Character parts and materials	角色部件和材质
+Garment parts and materials	服装部件和材质
+Selected mesh	所选网格
+Included	包含
+Mesh width	网格宽度
+Mesh height	网格高度
+Mesh depth	网格深度
+Mesh X	网格 X
+Mesh Y (up)	网格 Y（向上）
+Mesh Z	网格 Z
+Colour strength	上色强度
+Private diffuse material	个人漫反射材质
+White mask areas take the edit. Black keeps the file. Use maps you may adapt.	白色遮罩区域应用编辑，黑色保留原图。请仅使用有权修改的贴图。
+Replace texture	替换纹理
+Region mask	区域遮罩
+Clear replacement	清除替换
+Clear mask	清除遮罩
+Material colour	材质颜色
+From file	来自文件
+Undo part change	撤销部件更改
+Reset this mesh	重置此网格
+Preview edited model	预览编辑后的模型
+Fit and preview edits	适配并预览
+Save private revision	保存个人版本
+Review character build	检查角色构建
+Include at least one mesh.	请至少选择一个网格。
+Cancel part edits	取消部件编辑
+Choose a replacement PNG	选择替换 PNG
+Choose a mask PNG	选择遮罩 PNG
+Map selected. Preview to see the change.	贴图已选择。预览可查看更改。
+Rebuilds from the original and selected PNGs. Keep those files in place.	从原文件和所选 PNG 重新构建。请勿移动这些文件。
+No matching revisions for this lead.	此角色没有匹配的版本。
+Locate original model	定位原模型
+Checks the slot fingerprint	检查槽位文件指纹
+Private merged model	个人合并模型
+I may edit this slot / Make copy	我有权编辑此槽位 / 创建副本
+A slot has one merged mesh and atlas. Use the original for separate parts or avatar conditions.	槽位只有一个合并网格和图集。单独部件或虚拟角色条款需要原件。
+Source pose preview. Fit uses the character rig. Each build needs a new slot and restart.	预览原始姿势。适配使用角色骨架。每次构建都需要新槽位并重启。
+Adjust each selected mesh after automatic fitting. The garment preview uses approximate colours.	自动适配后调整各个所选网格。服装预览显示近似颜色。
+Private revision saved. Reopen from Models.	已保存个人版本。可从模型页重新打开。
+Preview updated. Source pose and approximate colours.	预览已更新。显示原始姿势和近似颜色。
+Add character builds this edited selection in a free slot. Original stays intact.	添加角色会在空槽位中构建所选编辑。保留原件。
+PNG mode	PNG 模式
+Overlay by alpha	按透明度叠加
+Replace	替换
+Limit paint to a rectangle on the texture. Select a colour or PNG first.	先选择颜色或 PNG，再用矩形限定纹理上的着色区域。
+UV left	UV 左边界
+UV top	UV 上边界
+UV right	UV 右边界
+UV bottom	UV 下边界
+One extra model layer	一个附加模型图层
+I may adapt this GLB / Choose layer	我有权修改这个 GLB / 选择图层
+Layer fitting or joint	图层适配或关节
+Preview shows the base. The build fits clothing or binds a static part at its origin. No finished rigs.	预览仅显示基础模型。构建时适配服装或以原点绑定静态部件。成品骨架不可用。
+Remove extra layer	移除附加图层
+Choose a permitted garment or accessory GLB	选择已获许可的服装或配件 GLB
+Fit clothing	适配服装
+Aligned clothing	已对齐的服装
+Checking GLB...	正在检查 GLB…
+Choose how to fit this layer. Checked again on preview.	选择图层的适配方式。预览时会再次检查。
+Extra layer changed. Choose it again.	附加图层已更改。请重新选择。
+Choose a separate, permitted GLB.	请选择有权使用的其他 GLB。
+Temporary character. Use the original GLB for part edits or edit its credited slot later.	临时角色。请使用原始 GLB 编辑部件，或稍后编辑带来源信息的槽位。
+Edit body	编辑体型
+Try body shapes	试用体型
+Framing	取景
+Follow	跟随
+Manual	手动
+Starter shapes	初始体型
+Blend	混合
+Compare shape	对比体型
+Before	调整前
+After	调整后
+Keep shape	保留体型
+Left / Right cycles shapes. Each blend starts from your current body.	左右切换体型。每次混合都以当前体型为起点。
+Left / Right adjust   Enter / A select   Esc / B cancel	左右调整   Enter / A 选择   Esc / B 取消
+Some controls are unavailable on this body.	此体型无法使用部分调节项。
+Preview ended. Your body was kept.	预览已结束。保留原体型。
+Choose a different preview first.	请先选择不同的预览体型。
+Shape kept. Undo goes back.	已保留体型。可以撤销。
+Relay	接力
+Harbour	港湾
+Climber	攀岩
+Ballet	芭蕾
+Distance	长跑
+Rowing	划船
+Power	力量
+Keep and save new look	保留并另存为新造型
+Shape kept. Some controls were unavailable. Undo goes back.	已保留体型。部分控件不可用。可撤销。
+Create garment	创建服装
+Create model	创建模型
+Edit worn item	编辑穿戴物品
+Your creations	我的作品
+No creations for this lead yet.	此主角还没有作品。
+Start from parts or edit a cut. No file needed.	从部件开始或编辑版型，无需文件。
+Assemble a rigged character or start with a complete design.	组装带骨骼的角色，或从完整设计开始。
+Blank top	空白上衣
+Blank trousers	空白裤子
+Blank rig	空白骨架
+Tee	T恤
+Trousers	长裤
+Courier	信使
+Pilot	飞行员
+Sentinel	哨兵
+Section	部件
+Shape	形状
+Position	位置
+Fabric	面料
+Name	名称
+Add section	添加部件
+Remove section	移除部件
+Add next required section	添加下一个必要部件
+Mirror to other side	镜像到另一侧
+Reset section	重置部件
+Reset creation	重置作品
+Cancel changes	取消更改
+Save as new creation	另存为新作品
+Save and review character	保存并检查角色
+Save and fit garment	保存并试穿
+Each save or build makes a new revision. Reopen it from Your creations.	保存或构建会生成新版本，可在“我的作品”中重新打开。
+New creation saved.	新作品已保存。
+Edit original shape	编辑原始形状
+New copy before fit and part edits	从调整前的形状创建副本
+Edit linked garment	编辑关联服装
+Edit VF layers	编辑 VF 图层
+Remove worn VF layer	移除当前 VF 图层
+Restore VF layer	恢复 VF 图层
+Refresh worn items	刷新穿戴物品
+Design a separate replacement	设计独立替代品
+Game presets only. The stock mesh stays unchanged.	仅限游戏预设。原版网格保持不变。
+No verified local source. This product has layer controls only.	无已验证的本地来源。此商品仅支持图层控制。
+Starts a new shape. Remove the old piece separately if needed.	从新形状开始。需要时请另行脱下原来的服装。
+Worn edits save a private copy. The original stays intact.	穿戴编辑另存为私人副本，保留原件。
+Name a private copy	为私人副本命名
+Letter	字符
+Append letter	添加字符
+Backspace	退格
+Clear name	清空名称
+Use name	使用名称
+Redo fit	重做调整
+Redo part change	重做部件编辑
+Fine tune in preview	在预览中微调
+Control	调节项
+All controls	全部调节项
+Orbit	旋转视角
+Camera tilt	镜头倾角
+Flare	下摆扩展
+Midsection	中段
+Open front	前襟开度
+Move up	向上移动
+Move forward	向前移动
+Twist	扭转
+Local ease	局部松量
+Lining	衬里
+Pattern	图案
+Repeats	重复次数
+Accent red	配色红
+Accent green	配色绿
+Accent blue	配色蓝
+Torso	躯干
+Left sleeve	左袖
+Right sleeve	右袖
+Collar	衣领
+Hip panel	臀片
+Left leg	左腿
+Right leg	右腿
+Visor	面罩
+Left glove	左手套
+Right glove	右手套
+Left boot	左靴
+Right boot	右靴
+Backpack	背包
+Left earpiece	左耳部件
+Right earpiece	右耳部件
+Badge	徽章
+Hood	兜帽
+Solid	纯色
+Stripes	条纹
+Diagonal	斜纹
+Checks	格纹
+Dots	圆点
+Diamonds	菱形
+Piping	滚边
+Finish or cancel pending wardrobe changes before comparing.	请先完成或取消待处理的衣橱更改，再进行对比。
+Open Clothes on the played character and wait for the preview.	请在当前操控的角色上打开服装菜单，等待预览就绪。
+After / private shape	调整后 / 个人形状
+Another wardrobe host has control. F5 VF list only.	衣橱正由其他系统控制。F5 仅显示 VF 列表。
+Awaiting readback	等待读回确认
+Before / saved fit	调整前 / 已保存的适配
+Body preset gate active.	身体预设保护已生效。
+Body preset gate off in settings.	设置中已关闭身体预设保护。
+Body preset gate requested but inactive.	已请求身体预设保护，但尚未生效。
+Change the fit and colours below, then press "Save as" at the bottom of this page. Wear it from the next page.	在下方调整适配和颜色，然后按页面底部的“另存为”。可在下一页穿戴。
+Checking fit preset...	正在检查适配预设...
+Checking local drafts...	正在检查本地草稿...
+Compare with original	与原件比较
+Discard preview	放弃预览
+Draft kept. Check VF adapter mode in Outfits and wait for the player to settle.	已保留草稿。请在服装菜单中检查 VF 适配器模式，并等待当前角色状态稳定。
+Edits the saved vertices after fitting. Check for clipping. Skin weights and other layers stay unchanged.	编辑适配后保存的顶点。请检查穿模情况。蒙皮权重和其他图层保持不变。
+Empty fitted garment.	适配后的服装为空。
+Entry outfit changed during streaming. Reopen F5.	加载过程中初始服装已更改。请重新打开 F5。
+Finish stock edits, close F5 and reopen on the settled player.	请完成原版服装编辑并关闭 F5。角色状态稳定后重新打开。
+Fit kept while equipped. Save a preset to reuse later.	穿戴期间将保留此适配。保存预设后可再次使用。
+Fit paused. A control is unavailable or out of range.	适配已暂停。有控件不可用或数值超出范围。
+Game wardrobe or Studio change pending. VF writes locked.	游戏衣橱或工作室有待处理的更改。VF 写入已锁定。
+Garment changed or taken off. Reopen the saved entry.	服装已更改或脱下。请重新打开已保存的条目。
+Invalid fitted position.	适配位置无效。
+Invalid layer fit.	图层适配无效。
+Keep this fit	保留此适配
+Layer changed. Select again.	图层已更改。请重新选择。
+Layer unavailable. Refresh worn items.	图层不可用。请刷新穿戴物品。
+Left ease	左侧松量
+Length from top	从顶部量起的长度
+Linked fit folder refused.	无法使用链接的适配文件夹。
+Live copy	实时副本
+Lower depth	下部深度
+Lower front shift	下部前后偏移
+Lower width	下部宽度
+Middle depth	中部深度
+Middle front shift	中部前后偏移
+Middle width	中部宽度
+Modmee plans outfits. VF live wardrobe and fitting are off.	由 Modmee 规划穿搭。VF 实时衣橱和试穿已关闭。
+Native styles keep this item. Use wardrobe Undo to go back.	原生款式保留当前物品。可使用衣橱的撤销操作还原。
+New private garment	新个人服装
+No private stock mesh. Fit controls need a confirmed single-item Layered copy.	没有独立的原版网格。调整适配需要已确认的分层单件副本。
+No saved fit for this item and style.	此物品和款式没有已保存的适配。
+Original style	原始款式
+Outside this copy's current control range.	超出此副本当前的调整范围。
+Pack staged. Restart, check vise.log and load its kit. Obtain the item in game.	资源包已暂存。请重启，检查 vise.log 并加载套件。物品需要在游戏中获取。
+Preset preview. Use Keep this fit or Back.	正在预览预设。请选择“保留此适配”或“返回”。
+Preset saved. Keep this fit to wear it.	预设已保存。选择“保留此适配”即可穿戴。
+Preview on this layer only. Steps are 0.01 above or below the wearer. Some fabrics ignore controls.	只预览此图层。每步在穿戴者的基础上增减 0.01。部分面料不会响应调整。
+Preview saved preset	预览已保存的预设
+Private layer fit	个人图层适配
+Redo layer change	重做图层更改
+Redo shape	重做形状更改
+Replace this style's preset	替换此款式的预设
+Reset all contours	重置所有轮廓
+Reset to wearer	重置为穿戴者的数值
+Reset unsupported controls first.	请先重置不支持的控件。
+Restart for VF discovery. Check the rack and matching kit. Staging gives no ownership.	重启后 VF 才能发现物品。请检查货架和配套套件。暂存不会授予所有权。
+Right ease	右侧松量
+Save fit preset	保存适配预设
+Save shaped copy	保存塑形副本
+Shape fitted copy	调整适配副本形状
+Shape outside the fitted range.	形状超出适配范围。
+Shape preview changed. Reopen the fit.	形状预览已更改。请重新打开适配。
+Shared kit identity. Open the intended saved entry from Custom clothing.	多个套件共用同一标识。请从自定义服装中打开目标存档条目。
+Show edited shape	显示编辑后的形状
+Style no longer available. Refresh worn items.	款式已不可用。请刷新穿戴物品。
+Style requested. Refresh after the wardrobe confirms it.	已请求切换款式。请在衣橱确认后刷新。
+The copy changed or stopped reporting. Go back and select it again.	副本已更改或停止响应。请返回并重新选择。
+The original file was moved or is unavailable. Shape fitted copy and colours still work. Refitting needs the source.	原文件已移动或不可用。仍可调整适配副本的形状和颜色。重新适配需要原文件。
+The original garment changed. Reopen it.	原服装已更改。请重新打开。
+The saved controls are unavailable on this copy.	此副本不支持已保存的调整项。
+This control did not move any vertices.	此控件未移动任何顶点。
+Turn the preview	旋转预览
+Twist at bottom	底部扭转
+Undo layer change	撤销图层更改
+Undo shape	撤销形状更改
+Unsupported garment.	不支持此服装。
+Upper depth	上部深度
+Upper front shift	上部前后偏移
+Upper width	上部宽度
+Use Shape fitted copy below Length to edit saved vertices. Other edits can be saved as a private copy.	使用长度下方的“调整适配副本形状”编辑已保存的顶点。其他调整可另存为个人副本。
+Uses saved vertices	使用已保存的顶点
+VF changed. Browse again.	VF 已更改。请重新浏览。
+VF idle without a verified opt-out. F5 VF list only.	VF 空闲，尚未确认是否已停用。F5 仅显示 VF 列表。
+VF live wardrobe. Dress at home or the trunk. F5 VF list only.	VF 实时衣橱已开启。请在家中或后备箱换装。F5 仅显示 VF 列表。
+VF mode changed. Browse again.	VF 模式已更改。请重新浏览。
+VF paused. Check vise.log before trying again.	VF 已暂停。重试前请检查 vise.log。
+VF source changed. Refresh worn items.	VF 源文件已更改。请刷新穿戴物品。
+VF unavailable. Check for one compatible VISE adapter.	VF 不可用。请确认只有一个兼容的 VISE 适配器。
+Wait for the played character and converter to be ready.	请等待当前角色和转换器就绪。
+Waiting for this copy to confirm the controls.	正在等待此副本确认调整值。
+Wardrobe busy. Browse again.	衣橱忙。请重新浏览。
+Wardrobe changed. Cancelled.	衣橱已更改，操作已取消。
+While equipped	穿戴期间
+Worn garment changed. Select again.	穿戴的服装已更改。请重新选择。
+Wrong actor for this fit.	此适配属于其他角色。
+Wrong or damaged layer fit.	图层适配不匹配或已损坏。
+Sculpt current body	调整当前体型
+Fine-tune shape	微调体型
+Hide targets	隐藏目标值
+Only the targets you edit will change.	只更改你编辑的目标值。
+Set targets before blending. Enter / A restores one target. Y compares.	设置混合前的目标值。按 Enter / A 恢复单个目标，按 Y 对比。
+At limit	已达上限或下限
+Skipped	已跳过
+Character unavailable. Wait for a safe return to free roam.	角色暂不可用。请等待安全返回自由探索状态。
+Check VISE and the installed character module with the game closed.	请退出游戏，检查 VISE 和已安装的角色模块。
+Check files	检查文件
+Check slot	检查槽位
+Check slot again	再次检查槽位
+Check the saved slot before playing.	游玩前请先检查已保存的槽位。
+Could not confirm the fitted preview.	无法确认适配预览。
+Fitted preview	适配预览
+Fitted preview only. Lighting and motion may differ.	仅为适配预览。实际光照和动作可能不同。
+Fitted preview unavailable.	无法显示适配预览。
+Keep inventory	保留物品栏
+Module verified. Play as will load and check all three meshes.	模块已验证。选择扮演后会加载并检查全部三个网格。
+New slot saved. Check Imported characters. Restart normally if the module is missing.	新槽位已保存。请查看已导入的角色。若缺少模块，请正常重启游戏。
+New slot saved. Reopen the fitted preview in Models.	新槽位已保存。请在模型中重新打开适配预览。
+Play as	扮演
+Preparing the character preview...	正在准备角色预览…
+Ready. All three meshes and the texture match.	已就绪。三个网格和纹理均匹配。
+Resume saved character	继续查看已保存的角色
+Review saved slot	查看已保存的槽位
+Saved character	已保存的角色
+Slot changed or incomplete. Reopen the matching build in Models.	槽位已更改或不完整。请在模型中重新打开对应的版本。
+Source pose preview. Fit uses the character rig. Each build uses a new slot.	源姿势预览。适配使用角色骨架，每次构建都会使用新槽位。
+Studio characters need their model rig.	工作室角色需要使用自带的骨架。
+Waiting for meshes (0/3). Check again shortly.	正在等待网格（0/3）。请稍后再次检查。
+Waiting for meshes (1/3). Check again shortly.	正在等待网格（1/3）。请稍后再次检查。
+Waiting for meshes (2/3). Check again shortly.	正在等待网格（2/3）。请稍后再次检查。
+Waiting for the slot module. Check again or restart normally and reopen Models.	正在等待槽位模块。请再次检查，或正常重启游戏后重新打开模型。
+Your player stays active. Review the saved slot before playing.	当前角色保持不变。游玩前请查看已保存的槽位。
+Slot blocked for this session. Check Imported characters for details before restarting.	本次游戏中该槽位已停用。重启前请在已导入的角色中查看详情。
+1 removed. Restart the game to free its slot.	已移除 1 个。请重启游戏释放槽位。
+2 removed. Restart the game to free their slots.	已移除 2 个。请重启游戏释放槽位。
+3 removed. Restart the game to free their slots.	已移除 3 个。请重启游戏释放槽位。
+4 removed. Restart the game to free their slots.	已移除 4 个。请重启游戏释放槽位。
+5 removed. Restart the game to free their slots.	已移除 5 个。请重启游戏释放槽位。
+6 removed. Restart the game to free their slots.	已移除 6 个。请重启游戏释放槽位。
+7 removed. Restart the game to free their slots.	已移除 7 个。请重启游戏释放槽位。

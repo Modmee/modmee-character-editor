@@ -16,7 +16,7 @@ int automatic(){
     if(sampledWho!=g_cc_who || g_now>=sampleAt){
         sampledWho=g_cc_who;
         sampleAt=g_now+(g_cc.open?.20:1.);
-        sampledTier=g_finish.resolved(g_cc_who==PERSCHAR_JASON,cc_macro(A_MUSCLE),cc_macro(A_FAT));
+        sampledTier=finish::visible(g_finish).resolved(g_cc_who==PERSCHAR_JASON,cc_macro(A_MUSCLE),cc_macro(A_FAT));
     }
     return sampledTier;
 }
@@ -116,12 +116,13 @@ bool activate(unsigned state){
 void tick(){
     const bool male=g_cc_who==PERSCHAR_JASON;
     unsigned next=0;
-    if (g_finish_allowed && (g_finish.v[finish::Tier] || g_finish.overlays())) {
-        int tier=g_finish.v[finish::Tier];
+    const auto& skin=finish::visible(g_finish);
+    if (g_finish_allowed && (skin.v[finish::Tier] || skin.overlays())) {
+        int tier=skin.v[finish::Tier];
         if(tier==finish::Auto) tier=automatic();
         else sampledWho=0;
         next=unsigned(male)|(unsigned(finish::limitTier(tier,male))<<1);
-        for(int i=finish::Stretch;i<=finish::Tan;++i) if(g_finish.v[i]) next|=16u<<(i-finish::Stretch);
+        for(int i=finish::Stretch;i<=finish::Tan;++i) if(skin.v[i]) next|=16u<<(i-finish::Stretch);
     }
     if (!next) sampledWho=0;
     // Reopening F5 with the same saved settings can create a fresh copy.

@@ -16,7 +16,7 @@ struct WardrobeBackend1021 {
         coll = 0xFFFFFFFF, st = 0;
     }
     // the pieces asked of the game; false: refused (nothing is put on: never half of it)
-    bool ask(const std::vector<Item>& want, std::string* refused)
+    bool ask(const std::vector<Item>& want, std::string* refused, bool compareOnly = false)
     {
         drop();
         if (want.empty()) return false;
@@ -37,8 +37,9 @@ struct WardrobeBackend1021 {
 #else
         insert_items(c, want, &bad, &ref, &bad_h);
 #endif
-        for (uint32_t h : bad_h)
-            wd_extra_refused(h);  // a person's own piece of a set: left out of the sets for a while, the rest goes on
+        if (!compareOnly)
+            for (uint32_t h : bad_h)
+                wd_extra_refused(h);  // a person's own piece of a set: left out of the sets for a while, the rest goes on
         if (bad > 0 || !stream_start(c,req)) {
             if (refused)
                 *refused = std::to_string(bad) + " of " + std::to_string(want.size()) + " refused: " + ref;
@@ -50,7 +51,7 @@ struct WardrobeBackend1021 {
     }
     bool expired() const { return g_now - at > 10.0; }
     // 1 on, -1 failed or timed out, 0 still waiting
-    int poll(vise::NativeHandle h, const std::vector<Item>* preview = nullptr)
+    int poll(vise::NativeHandle h, const std::vector<Item>* preview = nullptr, bool compareOnly = false)
     {
         if (st != 1)
             return -1;
@@ -63,7 +64,10 @@ struct WardrobeBackend1021 {
 #ifdef MODMEE_LOCAL_GARMENTS
             if(complete)inkpair::expand(built,false);
 #endif
+            // A diagnostic must not accept kit expansion or a substituted
+            // variant even if an ordinary wardrobe request would permit it.
             if (!complete || built.empty() || !wd_preview_complete(expected,built) ||
+                (compareOnly && !std::is_permutation(expected.begin(),expected.end(),built.begin(),built.end())) ||
                 (preview && *preview!=expected && !wd_preview_complete(*preview,built))) {
                 logf("wardrobe: skipped incomplete outfit after %.0f ms", (g_now-at)*1000);
                 drop();

@@ -1,6 +1,8 @@
 namespace imported {
 #ifdef MODMEE_LOCAL_GARMENTS
-namespace library_check {bool pendingEmpty(int i);}
+namespace library_check {bool pendingEmpty(int i);bool unused(int i);}
+namespace ac=modmee::activation;
+ac::State activate(int i,int action,const ac::Ticket& t);
 #endif
 bool allowed(){
     return !in_load()&&!g_pe.on&&!g_bs_on&&!bs_ask(bsn::IS_CUTSCENE_PLAYING)&&!bs_ask(bsn::IS_SAVE_IN_PROGRESS)&&!bs_ask(bsn::IS_AUTOSAVE_QUEUED)&&!bs_ask(bsn::IS_PLAYER_SWITCH_IN_PROGRESS);
@@ -91,7 +93,7 @@ using Status=int(*)();
 Status stage=nullptr;
 int progress(){return heldModule && stage ? stage() : 0;}
 #include "characters/slot_kits.inc"
-template<class Accept> bool findModule(int index,Accept accept){
+template<class Accept> bool findModule(int index,Accept accept,bool* mismatch=nullptr){
     if(index<0||index>=8)return false;
     const auto name=std::wstring(L"modmee_character_")+std::to_wstring(index);
     // A VISE hot copy can remain mapped after shutdown. Require a live
@@ -101,7 +103,9 @@ template<class Accept> bool findModule(int index,Accept accept){
         if(!GetModuleHandleExW(0,leaf.c_str(),&h)||!h)return false;
         auto e=reinterpret_cast<Step>(GetProcAddress(h,"modmee_character_step"));
         uintptr_t p=0;
-        if(!e||e(magic,0,0,0,take,&p)!=0||p!=kit32[index]){
+        const bool live=e&&e(magic,0,0,0,take,&p)==0;
+        if(!live||p!=kit32[index]){
+            if(mismatch&&live)*mismatch=true;
             FreeLibrary(h);
             return false;
         }
@@ -112,16 +116,22 @@ template<class Accept> bool findModule(int index,Accept accept){
     const auto suffix=L"."+std::to_wstring(GetCurrentProcessId())+L".asi";
     for(unsigned i=48;i>0;--i)
         if(connectSlot(name+L"."+std::to_wstring(i)+suffix))return true;
-    return false;
+    // VISE sequence numbers are process-wide. Later hot copies need not be
+    // among the first 48. Probe mapped names only, never load a DLL here.
+    bool found=false;
+    ::mgs::models::slots::copies(index,[&](const std::wstring& leaf){
+        if(!found)found=connectSlot(leaf);
+    });
+    return found;
 }
-bool attach(){
+bool attach(bool* mismatch=nullptr){
     release();
     return findModule(bank,[](HMODULE h,Step e,uintptr_t p,const std::wstring& leaf){
         importedKit=uint32_t(p);heldModule=h;entry=e;
         viewStep=reinterpret_cast<ViewStep>(GetProcAddress(h,"modmee_character_view_step_v1"));
         stage=reinterpret_cast<Status>(GetProcAddress(h,"modmee_character_status_v1"));
         logf("PLAY21 connected bank=%d kit=%08x module=%ls",bank,importedKit,leaf.c_str());
-    });
+    },mismatch);
 }
 #ifdef MODMEE_LOCAL_GARMENTS
 // GUESS (12-19, owner 05:05 "can we do this without restarting"; modmee.ini remove_now=1, default 0 = off): Remove frees a
@@ -173,6 +183,10 @@ struct Places {
         bool installed=false,complete=false,restart=false;
         bool credited=false,linked=false;
         std::string credit,name;
+#ifdef MODMEE_LOCAL_GARMENTS
+        modmee::activation::Ticket ticket;
+        bool studio=false;
+#endif
         int old=-1;
         unsigned original=0;
     } at[8];
@@ -192,6 +206,13 @@ Places askPlaces(const std::filesystem::path& mod){
         // A removed slot the game still has loaded waits for the next game start: not listed.
         one.installed=std::filesystem::is_directory(root,ec)&&!std::filesystem::exists(root/L"remove-pending.txt",ec);
         one.complete=complete(mod,k);
+#ifdef MODMEE_LOCAL_GARMENTS
+        if(one.installed&&modmee::activation::tagged(root)){
+            one.studio=true;
+            one.ticket=modmee::activation::read(mod,k);
+            if(!one.ticket.valid())one.complete=false;
+        }
+#endif
         if(!one.installed)continue;
         std::ifstream credit(root/L"CREDIT.txt");
         if(credit){
@@ -258,6 +279,9 @@ void rows(CcView& v){
             if(!slot.installed)continue;
             ++count;
             slot.ready=present(k);
+#ifdef MODMEE_LOCAL_GARMENTS
+            if(one.studio&&!one.ticket.valid())slot.ready=false;
+#endif
             slot.credit.clear();
             slot.needsRestart=false;
             if(one.credited){
@@ -318,13 +342,18 @@ void rows(CcView& v){
                 bool duplicate=false;
                 for(int k=0;k<8;++k)if(k!=i&&library[k].installed&&library[k].name==slot.name)duplicate=true;
                 const auto title=slot.name+(duplicate?"  #"+std::to_string(i):"");
-                cc_row(v,8,title,986,i,slot.status(choice==i),choice==i);
+                auto status=slot.status(choice==i);
+#ifdef MODMEE_LOCAL_GARMENTS
+                if(places.at[i].studio&&slot.ready&&slot.reason.empty())
+                    status=choice==i?"Selected":"Check slot";
+#endif
+                cc_row(v,8,title,986,i,status,choice==i);
                 v.rows.back().pic=81;
             }
             if(choice<0)cc_row(v,4,"Select a character to see its status.");
         }
     }
-    if(choice<0 || blocked32[choice]){
+    if(choice<0 || blocked32[choice] || (!importPending&&!library[choice].ready)){
         if(installed||count)cc_row(v,4,note.empty()?"Choose an available character.":note);
         removeRow();
         return;
@@ -389,47 +418,11 @@ void press(int action,int i){
     if(importSwitch.busy()||!present(i)||i!=choice||g_subj.cross||!row::lead())return;
     if(action==982){choice=locate(i+1);note.clear();return;}
     if(g_bs_on||!allowed())return fail("Wait until the player is free and saving has finished.");
-#ifdef MODMEE_LOCAL_GARMENTS
-    if(library_check::pendingEmpty(i)){
-        picker=true;
-        return fail("Still waiting for 3 meshes. Your character is unchanged.");
-    }
-#endif
-    editAfterLoad=action!=984;
-    leadBody=modmee::motion::capture_body(CC_PAIRS,CC_MUSCLE,
-        [](uint32_t high,uint32_t low){return cg_pair(high,low);});
-    for(int k=0;k<modmee::finish::Fit;k++)
-        modmee::motion::set(leadBody,30+k,g_finish.v[k]-100);
-    if(g_cc_size>0)modmee::motion::set(leadBody,modmee::motion::Height,int(std::lround(1000*(cc_size_now()-1))));
-    bank=choice;
-    if(!attach()){
-        picker=true;
-        library[bank].reason="Waiting for the character plugin. Try again shortly.";
-        library[bank].retry=true;
-        return fail(library[bank].reason);
-    }
-    if(g_who_played==PERSCHAR_JASON && !GetProcAddress(heldModule,"modmee_character_leads_v1")){
-        release();
-        return fail("Jason needs the updated slot module. Refresh this slot with the game closed.");
-    }
-    if(auto ready=reinterpret_cast<Status>(GetProcAddress(heldModule,"modmee_character_ready_v1"))){
-        const auto result=ready();
-        if(result){
-            const auto why=modmee::models::problem(result,progress());
-            blocked32[i]=true;library[i].reason=why;library[i].retry=false;
-            picker=true;release();return fail(why);
-        }
-    }
-    using Mode=appearance::ImportSwitch::Mode;
-    if(!importSwitch.arm(target(),action==984?Mode::SeparateBody:Mode::Model)){
-        release();
-        return fail("Character changed. Select the character again.");
-    }
-    panel::begin(folder()/std::to_wstring(i)/L"custom.txt",importSwitch.sequence(),editAfterLoad && viewStep);
-    deadline=GetTickCount64()+(g_save_window.soon(GetTickCount64())?38000:18000);
-    fail("Preparing the character preview...");
+    activate(i,action,places.at[i].ticket);
 }
 void release(){viewStep=nullptr;stage=nullptr;if(entry){entry=nullptr;if(heldModule)FreeLibrary(heldModule);heldModule=nullptr;}}
+
+#include "characters/activation_core.inc"
 
 bool gameFront(){
     DWORD pid=0;

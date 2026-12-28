@@ -90,6 +90,14 @@ int offlinePage(){
     CHECK(!ui.local&&ui.error.empty()&&says("New @Example")&&count()==2&&ui.picks[1].chosen);
     const string updated=bytes(file);
     CHECK(updated!=good&&updated.find("New @Example")!=string::npos);
+    // A visit with no matching pieces must also leave the copy alone when the first read is still queued.
+    release.store(false);
+    CHECK(g_disk.give([&]{while(!release.load())this_thread::yield();}));
+    restart();feed({{"701","Revisit","",{}}});
+    const bool waiting=!offline::state.saved&&click(Select,0)&&ui.loading;
+    page("701","Revisit",2,{{"Gone",0xdeadbeef}});
+    release.store(true);drain();
+    CHECK(waiting&&canReview()&&find(Toggle)<0&&bytes(file)==updated);
     boot(false);drain();unavailable();CHECK(click(Filter,0,kStarred)&&says("Available offline")&&says("Online only"));
     const auto before=gtafits::jobs.size();
     CHECK(click(Select,0)&&ui.local&&gtafits::jobs.size()==before&&says("New @Example"));

@@ -383,6 +383,7 @@ bool ix_export_person(uint64_t model, std::filesystem::path* out_path = nullptr,
 struct IxCard {
     std::wstring file;
     uint64_t size = 0, mtime = 0;
+    bool parsed = false;  // A failed read can succeed later with the same size and timestamp.
     bool ok = false;
     ix::Head h;
     std::string why;
@@ -491,7 +492,7 @@ IxLook ix_look(const std::filesystem::path& dir, const std::vector<IxCard>& know
             c.mtime = static_cast<uint64_t>(it->last_write_time(e2).time_since_epoch().count());
             const IxCard* was = nullptr;
             for (const IxCard& o : known)
-                if (o.file == name && o.size == c.size && o.mtime == c.mtime)
+                if (o.parsed && o.file == name && o.size == c.size && o.mtime == c.mtime)
                     was = &o;
             if (was)
                 c = *was;
@@ -513,6 +514,7 @@ void ix_look_take(IxLook look)
         if (one.fresh) {
             ix::File f;
             c.ok = ix_parse(c.file, one.text, f, c.why);
+            c.parsed = true;
             c.h = f.h;
         }
         if (c.why.size() > 70)

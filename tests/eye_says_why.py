@@ -63,10 +63,18 @@ int main(int, char** v) {
     want(saved_rgb(2) == 0x223344, "an Apply that waited is saved once it is on");
     posed = false; choose(0x334455, A_PREVIEW_RGB); seconds(5);
     want(logged("#334455 waits for", "the preview is not ready yet") == 1, "a preview that is not there yet is named");
+    cloth_busy = true; seconds(0.25);
+    want(logged("#334455 waits for") == 1 && has(face(), "Not on the preview yet: clothes are being tried on or changed"),
+         "F5 shows the current reason between log lines");
+    cloth_busy = false;
     posed = true; until([] { return shows(doll, 0x334455); });
     const int before = logged("waits for");
     posed = false; choose(0x343434, A_PREVIEW_RGB);
     for (int n = 0; n < 40; ++n) { cloth_busy = n & 1; seconds(1); }
+    surface::dressed = false; seconds(4);
+    want(logged("#343434 waits for") == 4 && has(face(), "Not on the preview yet: F5 is still dressing the preview"),
+         "F5 shows a new reason after the fourth log line");
+    surface::dressed = true;
     cloth_busy = false; posed = true; seconds(1);
     printf("two reasons in turn for 40 s: %d lines\n", logged("waits for") - before);
     want(logged("waits for") - before >= 2 && logged("waits for") - before <= 4, "reasons that take turns do not fill the log");

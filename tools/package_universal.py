@@ -141,7 +141,7 @@ def finish(build, folder, output, inside=False):
         # tools/characters and tools/prepare_character.py are a download of their own: package_characters.py
         if name.startswith("tools/clothing/") or name in ("tools/TattooStudio.html", "tools/README.md", "tools/material_colours.py"):
             files[name] = raw
-    for name in ("EDITOR-GUIDE.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md", "REBUILD.md", "GARMENT-STUDIO.md"):
+    for name in ("EDITOR-GUIDE.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md", "REBUILD.md", "GARMENT-STUDIO.md", "F5-STUDIO.md", "BODY-SHAPES.md"):
         files[name] = source[name]
     # Keep the optional creator tool outside both the installer and its payload.
     tool = "garment_wardrobe.exe"

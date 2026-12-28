@@ -2,12 +2,13 @@
 // Modmee Garment Studio: what the player chose in F5, as a small text file the hidden converter reads.
 // Every field is checked; anything unknown or out of range refuses the whole plan.
 #pragma once
-#include "gs_fit.hpp"
+#include "gs_piece.hpp"
 
 namespace mgs {
 
 constexpr const char* PLAN_TITLE = "Modmee garment plan 1";
 
+using Contour = std::array<int,13>;
 struct Plan {
     fs::path source;            // the picked file (read in place, never copied)
     std::string credit; // retained on edit and refit
@@ -18,12 +19,15 @@ struct Plan {
     std::vector<int> parts;     // chosen meshes (indices of the inspected list); empty: refused
     int colours = 8;            // at most this many fabric regions (1..8)
     bool finished = false;      // already fitted to the body: its shape stays as it is (gs_finished.hpp)
+    piece::Edits edits;
+    piece::Layer garment; // optional secondary source for a character build only
     fit::Adjust adjust;
     std::array<int, 8> region_rgb{-1, -1, -1, -1, -1, -1, -1, -1};  // player's colour per region, -1: as read from the file
     std::string label;          // the name shown in F5
     fs::path reference;         // an extra folder of decoded reference files (optional)
     int over = -1;              // -1: it goes on the skin. Else it goes over other clothes (gs_over.hpp), with so many mm of room for the game's
     std::vector<std::string> layers;  // and over these saved garments of the same body (their ids)
+    Contour contour{}; // optional post-fit shape, zero preserves legacy plan bytes
     static constexpr int MOST_ROOM = 30;
     static constexpr size_t MOST_LAYERS = 8;
 
@@ -53,6 +57,16 @@ struct Plan {
         for (int i = 0; i < 8; ++i)
             if (region_rgb[size_t(i)] >= 0)
                 s += "region " + std::to_string(i) + " " + rgb_hex(uint32_t(region_rgb[size_t(i)])) + "\n";
+        if(contour!=Contour{}){
+            s+="contour";
+            for(int v:contour)s+=" "+std::to_string(v);
+            s+="\n";
+        }
+        s += piece::encode(edits);
+        if(garment.active()){
+            garment.validate();
+            s+="attach "+std::to_string(garment.mode)+"|"+garment.sha+"|"+u8(garment.path)+"\n";
+        }
         s += "label " + label_text(label) + "\n";
         if (!credit.empty()) s += "credit " + credit + "\n";
         if (!reference.empty())
@@ -171,6 +185,17 @@ inline Plan parse_plan(const std::string& text)
             if (w.size() != 2 || w[0].size() != 1 || w[0][0] < '0' || w[0][0] > '7' || w[1].size() != 6 || !parse_hex(w[1], rgb))
                 bad();
             p.region_rgb[size_t(w[0][0] - '0')] = int(rgb);
+        } else if (key=="piece" || key=="mask" || key=="texture") {
+            piece::decode(p.edits,key,rest);
+        } else if(key=="contour"){
+            if(w.size()!=p.contour.size()||p.contour!=Contour{})bad();
+            for(size_t k=0;k<w.size();++k)p.contour[k]=piece::integer(w[k],-20,20);
+            if(p.contour==Contour{})bad();
+        } else if(key=="attach"){
+            auto fields=split(rest,'|');
+            if(fields.size()!=3||p.garment.active())bad();
+            p.garment={from_u8(fields[2]),fields[1],piece::integer(fields[0],0,int(std::size(piece::Layer::modes))-1)};
+            p.garment.validate();
         } else if (key == "label") {
             p.label = label_text(rest);
         } else if (key == "credit") {

@@ -8,6 +8,7 @@
 #include "gs_library.hpp"
 #include "gs_over.hpp"
 #include "gs_preview.hpp"
+#include "gs_worn_contour.hpp"
 #include "gs_size.hpp"
 
 namespace mgs::pipe {
@@ -279,7 +280,7 @@ inline std::string inspect(const fs::path& source, const Job& job, src::Source* 
         textured += p.picture >= 0;
         out += "part " + std::to_string(i) + " " + std::to_string(p.triangles()) + " " + rgb_hex(uint32_t(c[0]) << 16 | uint32_t(c[1]) << 8 | c[2]) + " " +
                (p.picture >= 0 ? "1" : "0") + " " + (p.skinned() ? "1" : "0") + " " + (man[i] ? "1" : "0") + " " +
-               label_text(p.name.empty() ? "mesh " + std::to_string(i) : p.name, 40) + "\n";
+               label_text((p.name.empty() ? "mesh " + std::to_string(i) : p.name) + (p.material.empty()?"":" / "+p.material), 60) + "\n";
     }
     for (const auto& n : s.notes)
         out += "note " + label_text(n, 160) + "\n";
@@ -395,7 +396,11 @@ inline FitOut fit(const Plan& plan, const fs::path& plugins, const Job& job, boo
     uint64_t size = 0;
     if (file_sha256(plan.source, size) != plan.source_sha256 || size != plan.source_size)
         fail("the garment file changed since it was chosen: choose it again");
-    const src::Source s = src::read(plan.source, job);
+    auto s = src::read(plan.source, job);
+    for (const auto& [i,e]:plan.edits) {
+        if(size_t(i)>=s.parts.size())fail("Edited part missing.");
+        if(std::find(plan.parts.begin(),plan.parts.end(),i)!=plan.parts.end())piece::surface(s,s.parts[i],e);
+    }
     for (int p : plan.parts)
         if (size_t(p) >= s.parts.size())
             fail("a chosen mesh is not in the file any more: choose the file again");
@@ -519,6 +524,7 @@ inline FitOut fit(const Plan& plan, const fs::path& plugins, const Job& job, boo
         if (!std::all_of(w.pos.begin(), w.pos.end(), finite))
             fail("no place on the body was found for it");
     };
+    piece::place(w,plan.edits,plan.parts);
     placed();
     notes.insert(notes.end(), pl.notes.begin(), pl.notes.end());
     out.f.centre = box_of(w.pos.begin(), w.pos.end()).centre();
@@ -615,6 +621,7 @@ inline FitOut fit(const Plan& plan, const fs::path& plugins, const Job& job, boo
         f.body_pos = bw.pos;
         f.body_idx = bw.idx;
     }
+    worn::contour(f,{},plan.contour);
     // the summary
     std::string t = std::string(FIT_TITLE) + "\n";
     t += "plan_sha256 " + sha256_hex(plan.text()) + "\nshape_key " + plan.shape_key() + "\nsource_sha256 " + plan.source_sha256 + "\n";
@@ -627,7 +634,8 @@ inline FitOut fit(const Plan& plan, const fs::path& plugins, const Job& job, boo
         t += "region " + std::to_string(r) + " " + rgb_hex(uint32_t(a[0]) << 16 | uint32_t(a[1]) << 8 | a[2]) + " " +
              rgb_hex(uint32_t(c[0]) << 16 | uint32_t(c[1]) << 8 | c[2]) + " " + fmt("%.4f", double(f.region_area[r])) + "\n";
     }
-    t += "clearance " + std::to_string(clear.pushed) + " " + std::to_string(clear.inside_after) + " " + fmt("%.1f", double(clear.min_gap * 1000)) + " " +
+    if(plan.contour!=Contour{})notes.push_back("Contour applied after clearance. Check the final shape for clipping");
+    else t += "clearance " + std::to_string(clear.pushed) + " " + std::to_string(clear.inside_after) + " " + fmt("%.1f", double(clear.min_gap * 1000)) + " " +
          fmt("%.1f", double(clear.max_push * 1000)) + "\n";
     if (!out.picture.empty())
         t += "picture " + sha256_hex(out.picture) + " " + std::to_string(out.picture.size()) + " " + label_text(painted, 160) + "\n";

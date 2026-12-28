@@ -368,6 +368,36 @@ int main(){
             g_ol={};g_src_items.clear();g_cfg.enabled=false;g_cfg.src_model=0;
             g_cc_zone[0]=g_cc_zone[1]=g_cc_zone[2]=0;
         }
+        // Lucia can take the head of a second person over a whole look.
+        // The checked base then already contains that head. A settled read
+        // must keep the match just computed, even with no separate body pick.
+        setup(PERSCHAR_LUCIA);
+        g_cfg.enabled=true;
+        g_cfg.src_model=g_src_active=ids[0];
+        g_cfg.head_model=g_head_active=ids[3];
+        g_src_items=parts(0);
+        g_src_items[0]=parts(3)[0];
+        bp::Checked mix;
+        CHECK(!bp::saved.body && bp::current(0).head && bp::check(bp::current(0),mix));
+        const auto seen=inspect(g_src_items);
+        CHECK(seen.h==parts(3)[0] && seen.u==parts(0)[1] && seen.l==parts(0)[2]);
+        for(int mode:{1,2}){
+            g_cfg.skin_match=mode;
+            bp::match_skin("head from");
+            const int a=g_cc_zone[0],b=g_cc_zone[1],c=g_cc_zone[2];
+            CHECK(mode==1 ? !a && b && c : a && !b && !c);
+            bp::match_worn(PERSCHAR_LUCIA,seen,"F5 copy");
+            printf("mixed head mode %d immediate %d/%d/%d settled %d/%d/%d\n",mode,a,b,c,g_cc_zone[0],g_cc_zone[1],g_cc_zone[2]);
+            CHECK(g_cc_zone[0]==a && g_cc_zone[1]==b && g_cc_zone[2]==c);
+            g_cc_zone[0]=g_cc_zone[1]=g_cc_zone[2]=0;
+            bp::match_worn(PERSCHAR_LUCIA,seen,"played one");
+            CHECK(g_cc_zone[0]==a && g_cc_zone[1]==b && g_cc_zone[2]==c);
+        }
+        g_cfg.head_model=g_head_active=0;
+        g_src_items=parts(0);
+        bp::match_worn(PERSCHAR_LUCIA,inspect(g_src_items),"one person again");
+        CHECK(!g_cc_zone[0] && !g_cc_zone[1] && !g_cc_zone[2]);
+        g_src_items.clear();
         setup(PERSCHAR_LUCIA);
         bp::saved={PERSCHAR_LUCIA,0,0,ids[2]};
         // saved with the character, one Undo step

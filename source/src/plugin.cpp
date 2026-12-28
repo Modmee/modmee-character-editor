@@ -69,6 +69,8 @@
 #include "modmee_service.h"
 #ifdef MODMEE_CHARACTER
 #include "characters/mesh_check.hpp"
+#include "characters/activation.hpp"
+namespace slot_build {bool current();}
 #endif
 #include "core/wardrobe.hpp"
 #include "core/layer_repair.hpp"
@@ -80,6 +82,7 @@
 #include "core/editor_options.hpp"
 #include "core/body_finish.hpp"
 #include "core/shape_library.hpp"
+#include "core/body_starters.hpp"
 #include "core/preview.hpp"
 #include "core/panel.hpp"
 #include "core/panel_seen.hpp"
@@ -148,7 +151,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.6"
+#define CORE_VERSION "0.43.7"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -5270,6 +5273,19 @@ void cc_retry_slider(uint32_t id, bool direct = true)
         }
     }
 }
+// An audition belongs exclusively to one F5 stand-in visit. Never feed it
+// into the owner, copies, the save lane or the other lead's mirror.
+struct BodyDisplay {
+    uintptr_t actor=0;
+    uint32_t who=0;
+    double visit=0;
+    const std::unordered_map<uint32_t,float>* values=nullptr;
+    bool matches(uintptr_t ped) const {
+        return values && ped==actor && g_subj.on && g_subj.tick && !g_subj.cross &&
+            g_subj.ptr==actor && g_subj.since==visit && g_subj.who==who &&
+            who==g_cc_who && who==g_who_played && !g_bs_on && actor!=real_player_ptr();
+    }
+} g_body_display;
 void do_shape(uintptr_t ped, bool copy = false, uint32_t copy_who = PERSCHAR_LUCIA)
 {
     // A copy of Lucia while another character is played gets the look's body with HER sliders, never the played
@@ -5283,7 +5299,9 @@ void do_shape(uintptr_t ped, bool copy = false, uint32_t copy_who = PERSCHAR_LUC
     // Until the readback commits a full pick, the sliders belong to the
     // outgoing actor. Retain them for Undo without writing them to the donor.
     static const std::unordered_map<uint32_t, float> no_edits;
-    const auto& over = foreign ? lucia_over() : full_pending(g_who_played) ? no_edits : g_cc_over;
+    const bool trying=!copy && g_body_display.matches(ped);
+    const auto& over = foreign ? lucia_over() : full_pending(g_who_played) ? no_edits :
+                       trying ? *g_body_display.values : g_cc_over;
     if (!g_shape_ok || g_cc_busy || (base->empty() && over.empty()))
         return;
     // the base look's values with the character creator's own on top
@@ -5302,8 +5320,26 @@ void do_shape(uintptr_t ped, bool copy = false, uint32_t copy_who = PERSCHAR_LUC
     }
     // a slider put back on a control the base does not list: back to 0, not left where the slider had it
     static std::unordered_map<uint32_t, std::unordered_set<uint32_t>> touched_by_owner;
+    std::unordered_set<uint32_t>* retiring=nullptr;
     if (!foreign) {
-        auto& touched = touched_by_owner[g_who_played];
+        // Temporary controls absent from the base must return to zero on
+        // this copy alone. Never carry a preview-only zero to the player.
+        static std::unordered_set<uint32_t> audition;
+        static uintptr_t previousActor=0;
+        static uint32_t previousWho=0;
+        static double previousVisit=0;
+        auto& saved=touched_by_owner[g_who_played];
+        if(g_subj.on && g_subj.ptr==ped && !copy){
+            if(previousActor!=ped || previousWho!=g_who_played || previousVisit!=g_subj.since)audition.clear();
+            previousWho=g_who_played;
+            if(!trying && !audition.empty())retiring=&audition;
+            previousActor=ped;previousVisit=g_subj.since;
+            if(trying)audition.insert(saved.begin(),saved.end());
+            else for(auto id:audition)if(!saved.count(id) && !over.count(id) &&
+                std::none_of(base->begin(),base->end(),[&](auto& p){return p.first==id;}))
+                eff.emplace_back(id,0.f);
+        }
+        auto& touched=trying?audition:saved;
         for (auto& [id, v] : over)
             touched.insert(id);
         for (uint32_t id : touched)
@@ -5523,6 +5559,19 @@ void do_shape(uintptr_t ped, bool copy = false, uint32_t copy_who = PERSCHAR_LUC
             const auto f = fights.find(id);
             if (f != fights.end() && f->second.t != g_now)
                 fights.erase(f);  // don't count an immediate read of our write on the same tick
+        }
+    }
+    // Retire a preview-only value after confirmed restoration. Retry if
+    // a clothing LOD temporarily hid the channel or the game held it.
+    if(retiring){
+        for(auto it=retiring->begin();it!=retiring->end();){
+            const uint32_t id=*it;
+            const auto p=std::find_if(cur.begin(),cur.end(),[&](auto& d){return d.id==id;});
+            if(over.count(id) || touched_by_owner[g_who_played].count(id) ||
+               std::any_of(base->begin(),base->end(),[&](auto& item){return item.first==id;}) ||
+               (p!=cur.end() && p->has && std::fabs(p->value)<1e-4f))
+                it=retiring->erase(it);
+            else ++it;
         }
     }
     // The editor's copy: is its body the character's yet (see Subj)? Anything written, another number of the held values
@@ -7823,8 +7872,8 @@ void tick_steps(double dt)
     tk_lap("hair shapes");
     if (!activity_holds_target(g_who_played)) STEADY("whole look", ol_tick(););  // Jason: a person's whole look
     tk_lap("whole look");
-    STEADY("skin finish", surface::tick(););
-    STEADY("skin tone", sk_tick(););  // skin tone: the played character's and the saved people's
+    STEADY("skin finish", body_lab::render([]{surface::tick();}););
+    STEADY("skin tone", body_lab::render([]{sk_tick();}););  // skin tone: the played character's and the saved people's
     tk_lap("skin");
     STEADY("hair colour", hc_tick(););  // any colour for hair, beard and eyebrows (haircol_game.inc)
     tk_lap("hair colour");

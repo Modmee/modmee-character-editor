@@ -145,6 +145,7 @@ namespace look_click { void new_visit() {} }  // a saved look that was tried on 
 ''' + stand_in("group_kits_of", "group_kit_of") + cut("struct OutfitHold {\n", "// An outfit asked for only to try it") + cut("void holds_tick()\n{", "// A person's putting back ends") + \
     cut("bool mirror_loading(const CcDoll& d)\n{", "\n}\n", True) + \
     ('#define MODMEE_LOCAL_GARMENTS\n#include "copy_warm.inc"\nbool copy_warm::import_piece(uint32_t h) { return h == 0xAD000001; }\n' if later else "") + r'''
+namespace vfhost { bool entry_current(const CcDoll&,const std::vector<Item>*) {return true;} }
 constexpr uint32_t OWN_GARMENT = 0xAD000001;
 std::vector<Item> him, copy_comes_in;    // what the played one wears; what the game puts on a fresh copy
 std::vector<uint64_t> people;            // whom his clothes belong to

@@ -25,6 +25,8 @@ def part(text, start, stop):
     return text[pos:text.index(stop, pos)]
 
 
+lab_source=(src/'body_lab.inc').read_text()
+
 def fn(text, start):
     return part(text, start, '\n}\n') + '\n}\n'
 
@@ -49,6 +51,7 @@ code = fixture[:fixture.index('struct WdPut {')] + r"""
 regional::State g_regions{};
 #include "core/document.hpp"
 #include "core/body_finish.hpp"
+#include "core/body_starters.hpp"
 namespace finish=modmee::finish;
 finish::Settings g_finish;
 #include "core/editor_options.hpp"
@@ -280,6 +283,7 @@ bool is_body_mesh(uint32_t h){return story_body::place(h)==story_body::upper||st
 """ + fn((src/'skin.inc').read_text(),'const UnColour* sk_sample(') + r"""
 #include "body_presets.inc"
 struct CcDoll{Ped h{3,4};uint32_t who=0;bool crossed=false;};
+namespace layer_compare { const List* closing(const CcDoll&,const List&){ return nullptr; } }
 // The body picker closes a settled copy. No garment hover is outstanding.
 // Its unchanged preset must already have suppressed an exact handoff.
 struct {
@@ -588,6 +592,13 @@ void tryon_then_body(){
     }
     puts("PASS a look tried on again still goes on at the F5 close after a body preset is applied or previewed, both leads; look_stays=0 as 0.42.3");
 }
+namespace direct_shape {
+using Shape=modmee::shapes::Shape;
+using Controls=std::unordered_set<uint32_t>;
+float cc_base_of(unsigned){return 0;}
+void cc_retry_slider(unsigned){}
+""" + part((src/'shape_library.inc').read_text(),'void apply(const Shape& preset','void press(') + r"""
+}
 int looks_again=0;  // Undo steps that put another person of the same group on again
 int main(){
     std::filesystem::create_directory("modmee_people");
@@ -819,6 +830,66 @@ int main(){
         g_finish={};
         std::string finishName;
         assert(cc_load_from("finish-test.txt",&finishName) && g_finish==finishBefore);
+        // The same Keep block as the live preview, with the committed F5
+        // history and file paths. The rig writer is tested in body_lab.py.
+        {
+            const auto previousUndo=g_cc_undo, previousRedo=g_cc_redo;
+            const auto savedState=cc_snap_take();
+            const auto savedClothes=worn;
+            auto list=modmee::sculpt::starters(j);
+            for(int i=0;i<int(list.size());++i){
+                struct Preview {
+                    modmee::sculpt::Map start;
+                    std::vector<modmee::shapes::Shape> list;
+                    int index;
+                    modmee::sculpt::Result output;
+                    std::set<uint32_t> present;
+                }d{g_cc_over,list,i};
+                d.output=modmee::sculpt::mix(list[i],65,d.start,g_finish,[](unsigned){return true;},
+                    [](unsigned){return 0.f;},-.5f,1.5f);
+                assert(d.output.changed>=9);
+                for(auto [id,x]:d.output.over)d.present.insert(id);
+                for(auto [id,x]:d.start)d.present.insert(id);
+                int attempted=0;
+                auto cc_retry_slider=[&](uint32_t){++attempted;};
+""" + part(lab_source,'    auto changed=[&](uint32_t id)','    // A half which appeared') + \
+    part(lab_source,'    g_cc_undo_key=0;', '    leave(true);') + r"""
+                assert(attempted>0 && g_cc_undo.size()==previousUndo.size()+1);
+                assert(cc_save_to("starter.txt",true));
+                cc_undo(false);
+                assert(g_cc_over==savedState.over && g_finish==savedState.finishValues && worn==savedClothes);
+                cc_undo(true);
+                assert(g_cc_over==d.output.over && g_finish==d.output.skin && worn==savedClothes);
+                cc_undo(false);
+                assert(cc_load_from("starter.txt",&finishName) && g_finish==d.output.skin);
+                assert(g_cc_over.size()==d.output.over.size());
+                for(auto [id,x]:d.output.over)assert(std::abs(g_cc_over.at(id)-x)<=.000051f);
+                cc_snap_put(savedState,true);
+            }
+            // A partial direct import changes one supported value and skin
+            // together. A dormant per-lead override must survive reload.
+            const uint32_t missing=j?0x6c83d62bu:0xc0fd5915u,valid=0x083e8443u;
+            g_cc_over[missing]=.31f;
+            g_cc_over[valid]=.25f;
+            const auto prior=g_cc_over;
+            direct_shape::Shape input;
+            assert(input.read(std::string("Modmee shape 1 ")+(j?"male":"female")+"\nTest\n"+
+                (j?"gchipwidth":"gcmusclebiceps")+" -0.3\ngcmuscleback 0.75\n@3 126\nend\n",j));
+            direct_shape::apply(input,4,{valid});
+            assert(g_cc_undo.size()==previousUndo.size()+1 && g_cc_over.at(missing)==.31f && g_cc_over.at(valid)==.75f);
+            const auto after=g_cc_over;
+            const auto skin=g_finish;
+            assert(cc_save_to("partial.txt",true));
+            cc_undo(false);assert(g_cc_over==prior && g_finish==savedState.finishValues && worn==savedClothes);
+            cc_undo(true);assert(g_cc_over==after && g_finish==skin && worn==savedClothes);
+            cc_undo(false);
+            assert(cc_load_from("partial.txt",&finishName) && g_finish==skin && g_cc_over.size()==after.size());
+            for(auto [id,x]:after)assert(std::abs(g_cc_over.at(id)-x)<=.000051f);
+            cc_snap_put(savedState,true);
+            printf("PASS %s mode %d mixed import, dormant override, undo, redo, reload\n",j?"Jason":"Lucia",mode);
+            g_cc_undo=previousUndo;g_cc_redo=previousRedo;
+            printf("PASS %s mode %d 6 starters, Keep, undo, redo, save, reload, clothes intact\n",j?"Jason":"Lucia",mode);
+        }
         const auto priorSnapshot=cc_snap_take();
         cc_apply_profile(section,&unused,saved_part::Face);
         assert(g_fs_v[0]==.7f && g_cc_skin==22 && g_cc_size==priorSnapshot.size && g_cc_over==priorSnapshot.over);

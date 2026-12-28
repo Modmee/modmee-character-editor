@@ -327,15 +327,18 @@ void set(Pick p, const char* note)
         logf("creator: %s sleeps in the game's own bed clothes", g_cc_who == PERSCHAR_JASON ? "Jason" : "Lucia");
 }
 bool here() { return g_cfg.sleep_in && !g_pe.on && !g_npc_browse && lead(g_cc_who); }
-// 1 chosen, 0 it cannot be read, -1 it has nothing for the bed
+// 1 chosen, 0 the listed file changed or cannot be read, -1 it has nothing for the bed
 int choose(int n)
 {
     WearSet outfit;
     int sex = 0;
     uint32_t fp = 0;
     std::string label;
-    if (!su_outfit_read(n, outfit, sex, label, &fp))
+    const bool read = su_outfit_read(n, outfit, sex, label, &fp);
+    if (!read || fp != su_outfit_listed(n)) {
+        g_cc_note = read ? "Outfit changed, missing or unreadable. Reselect it on Outfits." : "This outfit could not be read. Nothing changed.";
         return 0;
+    }
     if (for_bed(outfit).kinds.empty())
         return -1;
     set({n, fp}, "Chosen for bed. It goes on the next time you go to sleep, without shoes, hats and bags.");
@@ -360,7 +363,7 @@ void next()  // the row: the next saved outfit for this body, after the last one
             continue;
         if (++asked > 40)
             break;
-        if (choose(static_cast<int>(e.n)) == 1)
+        if (choose(static_cast<int>(e.n)) >= 0)  // skip only outfits with nothing for bed
             return;
     }
     if (g_pick.n)
@@ -374,8 +377,8 @@ void only(int n)  // MORE: this one, or the game's own again
         return;
     if (g_pick.n == n && g_pick.fp == su_outfit_listed(n))
         return own();
-    if (const int r = choose(n); r != 1)
-        g_cc_note = r ? "This outfit has nothing that is worn in bed. Choose one with a top, a bottom or underwear." : "This outfit could not be read. Nothing changed.";
+    if (choose(n) < 0)
+        g_cc_note = "This outfit has nothing that is worn in bed. Choose one with a top, a bottom or underwear.";
 }
 void replaced(int n)  // Replace wrote over outfit n: it is still the one that was chosen
 {

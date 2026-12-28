@@ -993,7 +993,7 @@ int sk_apply(uintptr_t ent, uint64_t model, int want, int shift = 0, int zones =
     DetailPlan plan;
     auto* prior=detailReceipts[g_subj.on?1:0];
     if(localActor) {
-        plan.merge(a,ent,app,prior,g_finish_allowed ? g_finish : finish::Settings{});
+        plan.merge(a,ent,app,prior,g_finish_allowed ? finish::visible(g_finish) : finish::Settings{});
         surface::waiting=plan.unavailable;
     }
     const bool left_out = a.left_out && g_sk_first.load(std::memory_order_relaxed);
@@ -1441,7 +1441,7 @@ void sk_tick()
     SkLocal local;
     if (due || g_sk_busy) local = sk_local();
     if (due) g_sk_pass_at = g_now + 0.5;
-    if (((g_finish_allowed && g_finish.overlays()) || !w.empty() || local.pct || local.shift || local.zones || (g_pe.on && g_pe.skin) || (g_skb && g_skb->placed)) && !g_sk_on.load() && g_now >= g_sk_ready_at) {
+    if (((g_finish_allowed && finish::visible(g_finish).overlays()) || !w.empty() || local.pct || local.shift || local.zones || (g_pe.on && g_pe.skin) || (g_skb && g_skb->placed)) && !g_sk_on.load() && g_now >= g_sk_ready_at) {
         // first: our presets in the game's table and the stub in place
         g_sk_ready_at = g_now + 2.0;
         std::string why = sk_register();

@@ -9,7 +9,7 @@ EXPORTS = {
     "modmee.asi": HOST | {"shvi_plugin_load", "shvi_plugin_unload"},
     "modmee_core.dll": {"core_init", "core_tick", "core_shutdown"},
     "character.bin": HOST | {"modmee_character_" + n for n in
-        ("leads_v1", "prepare_v1", "ready_v1", "retire_v1", "status_v1", "step", "view_step_v1")},
+        ("leads_v1", "prepare_v1", "ready_v1", "retire_v1", "status_v1", "step", "studio_v1", "view_step_v1")},
 }
 # VS 2022 static CRT, rc.4 Release import tables. Review toolchain changes explicitly.
 COMMON = set("""kernel32.dll user32.dll gdi32.dll ole32.dll oleaut32.dll
@@ -40,8 +40,7 @@ PRODUCT = "Modmee Character Editor"
 # A program that did not change since an older release is not packed anew: the package keeps the file of that release, byte for
 # byte. Per program the SHA-256 of that file, the version it names, and the SHA-256 of its source without the comments. When
 # that source changes, tests/program_parts.py is red until the entry is gone and the new build is packed.
-KEPT = {"modmee_garment.exe": ("ab9902915de700d88d2c2eba7092b532b719abe42b675798460482af32845004", "0.42.7",
-                               "a9e1bcfcab8d22ef98e42f2f4ef3f6b2232d1b43df0fe6bbc5aaa3067b160c86")}
+KEPT = {}  # F5 Studio requires the converter built from this tree.
 
 
 def source_version():

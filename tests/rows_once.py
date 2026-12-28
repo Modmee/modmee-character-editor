@@ -73,10 +73,12 @@ struct {uint32_t was=0,mute=0;double a_at=-1,used=-1,kb=-1;} g_cpad;
 ''' + part(editor, 'struct CcPadHit {', '// "RB+RIGHT"') + r'''
 std::atomic<HWND> g_cc_wnd{nullptr};
 struct {std::mutex mx,vx;bool owed=false;CcView view;std::vector<CcEv> ev;} g_ccui;
-struct {int view=2;float head=0,dist=1;} g_ccam;
+struct {int view=2;float head=0,dist=1;struct{int page=0,selection=0;void stop(){}}focus;} g_ccam;
+int cc_focus_zone(const CcView&){return -1;}
 float turned=0;
 void cc_view_touched(){}
 void cc_cam_view(int v){g_ccam.view=v;}
+void cc_cam_choose(int v){cc_cam_view(v);}
 void cc_cam_turn(float h,float){turned+=h;}
 void cc_cam_zoom(float s){g_ccam.dist*=std::pow(.88f,s);g_ccam.view=-1;}
 struct {bool st=false;} g_ccm;

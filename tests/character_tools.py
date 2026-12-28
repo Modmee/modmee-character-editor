@@ -25,8 +25,8 @@ from _browser_character import textured  # noqa: E402
 from _pe_fixture import image  # noqa: E402
 
 NOTICES = sorted(p.name for p in ROOT.glob("NOTICE*.md"))
-PAGE = "https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.6"
-GUIDE = "https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/tools/characters/README.md"
+PAGE = "https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.7"
+GUIDE = "https://github.com/Modmee/modmee-character-editor/blob/v0.43.7/tools/characters/README.md"
 
 
 def flat(name):
@@ -75,8 +75,8 @@ for name in ("installer/START.txt", "tools/characters/START.txt", "tools/charact
     said = [w for w in ("false alarm", "false positive", "file is safe", "harmless", "exclusion", "turn off", "switch off", "disable") if w in text.lower()]
     assert text and not said, (name, said)
 for name in ("installer/START.txt", "README.md", "GARMENT-STUDIO.md", "tools/README.md", "tools/characters/README.md", "tools/characters/START.txt"):
-    # F5 does use them, for this one row and only with the optional Python setup
-    assert "everything else in F5 works without it" in flat(name) and "Import as character" in flat(name), name+": what works without it"
+    # Both paths require the optional setup. Keep the independent paths explicit.
+    assert "Studio character builds need the same setup. Garment creation and body editing work without it." in flat(name) and "Import as character" in flat(name), name+": what works without it"
 print("PASS the texts say where the character tools are, why, what works without them, and lead to headings that exist")
 
 with tempfile.TemporaryDirectory(prefix="modmee-character-tools-") as tmp:
@@ -114,6 +114,7 @@ with tempfile.TemporaryDirectory(prefix="modmee-character-tools-") as tmp:
         want |= {n for n in tree if n.startswith("tools/characters/")} - {"tools/characters/START.txt"}
         want |= {"Licenses/"+n for n in ("LICENSE", *NOTICES)} | {"tools/characters/modmee_people.txt"}
         assert set(names) == want and len(names) == len(want), sorted(set(names) ^ want)
+        assert z.read("tools/characters/studio_recipe.py") == tree["tools/characters/studio_recipe.py"]
         assert z.read("character.bin") == module and z.read("START HERE.txt") == tree["tools/characters/START.txt"]
         assert z.read("tools/characters/modmee_people.txt") == tree["plugins/modmee_people.txt"], "the same list as in the main package (#145)"
         sums = dict(line.split("  ")[::-1] for line in z.read("SHA256SUMS.txt").decode().splitlines())

@@ -1037,8 +1037,10 @@ void wd_build(CcView& v, int page)
         cc_row(v, 6, "Follow game hairstyle", A_WD_OWN, 31, free ? "on now" : "Clear hair pick", free);
     }
     cc_defaults_row(v);  // the kind in view goes back to their defaults (was "Give everything on this page back", at the bottom)
-    if (page == 3)
+    if (page == 3){
         wd_clothes_filter_row(v);
+        body_lab::entry(v);
+    }
     const bool wheel = !kinds.empty() && hc_wheel_only(sel);  // colour pages build their own controls
     if (!wheel) {
         v.card_style=g_grid_style;
@@ -1110,6 +1112,8 @@ void wd_build(CcView& v, int page)
             g_wd_strip_kinds.clear();
             return;
         }
+        if(page==3 && g_cfg.additem && clothcolour_available(sel) && clothcolour_current(w,sel,sex))
+            cc_row(v,0,"Edit worn colours",A_CLOTH_VIEW,sel,"Stock variants / "+std::string(WD_SHORT[sel]));
         if(page==3) cc_row(v,0,"GTAFits",gf::Open,0,"Browse outfits");
         if(page==3) cc_row(v,0,"GTAFits offline",gf::Open,2,"Opened outfits");
         if(page==3 && furrvi_seen().there) cc_row(v,0,furrvi_seen().studio?"FurrVI Studio":"VicePeds characters",gf::Open,1,furrvi_seen().studio?"Saved looks and projects":"Import them");
@@ -3395,8 +3399,10 @@ WdShirtUndo wd_shirt_change(const CcDoll& d, const std::vector<Item>& cur, const
     return {d.ptr, d.who, g_load_over_gen, g_wd_gen, pick, std::move(before), want, std::move(covered)};
 }
 void su_end_stale_preview(const WearSet& requested);
+#include "layer_compare.inc"
 void wd_copy_reset()
 {
+    layer_compare::state = {};
     g_wd_fitting = {};
     g_wd_shirt = {};
     g_wd_covers = {};
@@ -3417,6 +3423,7 @@ void wd_copy_tick(CcDoll& d)
 {
     if (d.st != CcDoll::On || !d.ptr || d.mir != 0 || !exists(d.h))
         return;
+    if (layer_compare::tick(d)) return;
     // A reload can reuse a pointer and a revision. Never poll a collection
     // for the previous owner or let its readback settle on the new body.
     const auto target = wd_target(d);
@@ -4182,6 +4189,7 @@ std::vector<Item> wd_close_outfit(const CcDoll& d, const std::vector<Item>& cur)
 std::vector<Item> wd_close_list(const CcDoll& d)
 {
     const auto cur = capture(d.h);
+    if (const auto* full = layer_compare::closing(d,cur)) return *full;
     const auto* shirt = wd_shirt_target(d, cur);
     auto out = shirt ? *shirt : wd_close_outfit(d, cur);
     g_wd_covers.restore(d, out);

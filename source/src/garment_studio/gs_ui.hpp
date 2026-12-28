@@ -4,19 +4,31 @@
 // Host: it lists folders, runs the hidden converter, draws rows and equips through the existing additem path.
 #pragma once
 #include "gs_pipeline.hpp"
+#include "gs_design.hpp"
+#include "gs_create.hpp"
+#include "gs_worn_fit.hpp"
+#include "../characters/activation.hpp"
 #include "gs_gamefiles.hpp"
 #include "gs_places.hpp"
 
 namespace mgs::ui {
+namespace actslot=modmee::activation;
 
 enum Act {
     Open = 2300, Browse, Place, Up, Item, More, Back, Cancel, KindChip, LeadChip, PartToggle, Fit, Slider, Undo, ResetFit, Region,
     RegionReset, Save, Saved, Wear, TakeOff, Edit, Delete, Restore, Reference, ReferenceAuto, Retry, Build, AllParts, ViewTurn, Meshes, Close,
     UseLayered, Models, AvatarReview, AutoRig, AvatarNew,
     LayeredWear, WearNow,  // 0.41.2: Clothing fit Layered and Wear in one press; Wear the garment just saved
-    OverChip, OverLayer    // 0.42.7: it goes over other clothes; one of the imports it goes over
+    OverChip, OverLayer,    // 0.42.7: it goes over other clothes; one of the imports it goes over
+    Parts, Visible, MapPick, ClearMap, Overlay, Paint, UndoPart, ResetPart, PreviewParts, SaveModel, ReviewModel, DiscardParts,
+    NewDraft, Cycle, WriteDraft, StageDraft, Projects, Reopen, Original, SlotSource, Attach, Unlink, SaveCopy, EditWorn, RedoPart,
+    CreateGarment, CreateModel, StartShape, OpenShape, ShapeList, ToolGroup, ToggleShape, RequiredShape, MirrorShape,
+    Letter, UndoShape, RedoShape, ResetShape, WriteShape, Rework, WornList, ChooseWorn, LinkedWorn, WornOptions, Replacement, RenameCopy, TypeLetter, KeepName, RedoFit, Precision,
+    FitLayer, KeepLayer, WriteLayer, ReadLayer, UndoLayer, RedoLayer, ClearLayer,
+    StartContour, UndoContour, RedoContour, ClearContour, CompareContour, SaveContour, NativeStyle,
+    CheckSlot, PlaySlot
 };
-constexpr int FIRST = Open, LAST = OverLayer;
+constexpr int FIRST = Open, LAST = PlaySlot;
 inline bool ours(int act) { return act >= FIRST && act <= LAST; }
 // What was pressed, for modmee.log (never a file's, a folder's or a garment's name).
 inline const char* press_words(int act)
@@ -31,9 +43,11 @@ inline const char* press_words(int act)
     case Save: return "Save as";
     case Wear: case WearNow: case LayeredWear: return "Wear";
     case TakeOff: return "Take off";
-    case Edit: return "Edit the fit";
+    case Edit: case EditWorn: return "Edit the fit";
     case Delete: return "Remove";
     case Reference: case ReferenceAuto: return "Game files";
+    case CheckSlot:return "Check saved slot";
+    case PlaySlot:return "Play as";
     case AvatarReview: case AvatarNew: return "Import as character";
     case Back: return "Back";
     }
@@ -54,7 +68,15 @@ struct Row {
 };
 
 struct Host {
+    virtual std::vector<mgs::worn::Choice> outfit(){return {};}
+    virtual bool open_options(const mgs::worn::Choice&){return false;}
+    virtual std::vector<worn::Style> styles(const worn::Choice&){return {};}
+    virtual bool change_style(const worn::Choice&,const worn::Style&){return false;}
+    virtual worn::Mirror* mirror(const worn::Choice&){return nullptr;}
+    virtual void cancel_layer(uint64_t){}
     virtual ~Host() = default;
+    virtual bool can_stage(){return false;}
+    virtual actslot::State activation(const actslot::Ticket&,bool){return actslot::Missing;}
     virtual bool characters_ready(){return true;}
     virtual double now() = 0;
     virtual int lead() = 0;           // the regular lead in the editor: 1 Jason, 2 Lucia, 0 none
@@ -67,6 +89,7 @@ struct Host {
     virtual void cancel() = 0;
     virtual int poll(int& pct, std::string& step, std::string& answer) = 0;  // 0 running, 1 OK, 2 failed, 3 none
     virtual bool worn(const lib::Entry& e) = 0;
+    virtual bool confirm_worn(const lib::Entry& e){return worn(e);}
     virtual bool equip(const lib::Entry& e, std::string& why) = 0;  // added and put on when F5 closes
     virtual bool take_off(const lib::Entry& e, std::string& why) = 0;
     virtual void changed() = 0;  // rows or the preview changed
@@ -138,9 +161,9 @@ struct Host {
     virtual void said(const std::string& line) { (void)line; }
 };
 
-enum class Page { Home, Browse, Meshes, Adjust, Reference, Working, Avatar };
-enum class Run { None, Inspect, Fit, Save, Build, Reference, Remove, Restore, Avatar };
-enum class For { Garment, ReferenceFolder, Vicerpf, GameFolder };
+enum class Page { Home, Browse, Meshes, Adjust, Reference, Working, Avatar, Parts, Projects, Draft, Patterns, Construct, Wearing, NameCopy, LayerFit, ContourEdit, SlotReview };
+enum class Run { None, Inspect, Fit, Save, Build, Reference, Remove, Restore, Avatar, Preview, Revision, Draft, Stage, SlotSource, SlotPreview };
+enum class For { Garment, ReferenceFolder, Vicerpf, GameFolder, Texture, Mask, LayerFile };
 
 struct Listing {
     std::string name, what;
@@ -177,6 +200,7 @@ public:
     size_t first_item = 0;
     std::string fit_notes;
 
+    void cancel_layer_preview(){if(layer_serial_){step_.reset();then_=nullptr;leave_layer();}}
     explicit Studio(Host& h) : h_(h) {}
 
     // ---------------------------------------------------------------- rows
@@ -189,6 +213,29 @@ public:
         };
         follow_lead();  // (never another lead's unsaved fit, even before the first tick)
         const int lead = h_.lead();
+        if(page==Page::SlotReview){
+            row(2,"Saved character");
+            if(!review_title_.empty())row(4,review_title_);
+            row(4,"#"+std::to_string(reviewed_.index)+"   /   "+reviewed_.assembly.substr(0,10));
+            row(4,"Fitted preview only. Lighting and motion may differ.");
+            row(4,actslot::explain(slot_state_));
+            if(slot_state_!=actslot::Armed){
+                row(0,"Check slot again",CheckSlot,review_number_);
+                if(actslot::playable(slot_state_))row(0,"Play as",PlaySlot,review_number_,"Keep inventory");
+                row(0,"Back",Back);
+            }
+            return;
+        }
+        if(page==Page::NameCopy){name_rows(out,row);return;}
+        if(page==Page::ContourEdit){contour_rows(out,row);return;}
+        if(page==Page::LayerFit){layer_rows(out,row);return;}
+        if(page==Page::Wearing){worn_rows(row);return;}
+        if(creating()){creation_rows(out,row);return;}
+        if((page==Page::Adjust||page==Page::Avatar||page==Page::Meshes)&&create::local(h_.plugins(),lead,plan.source))
+            row(0,"Edit original shape",Rework,0,"New copy before fit and part edits");
+        if(page==Page::Parts||page==Page::Draft||page==Page::Projects){
+            design_rows(out,row);return;
+        }
         if (page == Page::Home) {
             row(2, "Custom clothing");
             if (!lead) {
@@ -196,8 +243,13 @@ public:
                 row(0, "Back to the wardrobe", Close);
                 return;
             }
+            row(0,"Create garment",CreateGarment,0,"New or saved");
+            row(0,"Edit worn item",WornList,0,"Stock, VF or imported");
+            row(0,"Create model",CreateModel,0,"New or saved");
             row(0, "Browse Models", Models, 0, "Sketchfab / VRoid Hub");
             row(0, "Import a garment file", Browse, 0, "GLB, glTF, VRM, OBJ, FBX");
+            row(0,"Private model revisions",Projects);
+            row(4,"Stock pieces use wardrobe fit and variants. Edit imported geometry below. VF purchases stay in Outfits.");
             if (!note.empty())
                 row(4, note);
             if (refs_known)  // (else the check is on its way: a few pictures)
@@ -214,6 +266,8 @@ public:
                 if (saved[i].id == wear_now && saved[i].ok && !h_.worn(saved[i]) && (saved[i].has_kit() || refs_ready))
                     row(0, h_.clothing_mode() == 1 ? "Wear now" : "Switch to Layered and wear now", WearNow, int(i),
                         label_text(saved[i].label, 40) + " on " + lead_name(lead));
+            for(size_t i=0;i<saved.size()&&i<64;++i)
+                if(unique_worn(saved[i]))row(0,"Edit worn garment",EditWorn,int(i),saved[i].label);
             row(2, std::string("Saved for ") + lead_name(lead));
             if (!saved_known)
                 row(4, "...");
@@ -238,6 +292,7 @@ public:
                     else
                         row(0, "Wear", Wear, int(i), e.has_kit() ? "Close F5 to put it on" : refs_ready ? "Builds its kit first" : "Needs the game files");
                     row(0, "Edit the fit", Edit, int(i), e.source_name);
+                    if(e.has_kit())row(0,"Create or edit VF draft",NewDraft,int(i),"Private shop item");
                     if (!e.has_kit() && refs_ready)
                         row(0, "Build its kit now", Build, int(i));
                     if (!e.has_kit() && !refs_ready) {
@@ -266,13 +321,21 @@ public:
                 }
             if(!note.empty())row(4,note);
             for(const auto& msg:inspected.notes)if(msg.starts_with("Character slots "))row(4,msg);
+            if(stable_model()){
+                row(0,"Edit character parts",Parts,0,std::to_string(model_.parts.size())+" included");
+                for(const auto& line:inspected.notes)if(line.starts_with("Studio: "))row(4,line.substr(8));
+                if(model_.garment.active())row(4,"Extra layer on build / "+label_text(u8(model_.garment.path.filename()))+" / "+piece::Layer::modes[model_.garment.mode]);
+                if(model_.garment.active()||!model_.edits.empty()||model_.parts.size()!=inspected.parts.size())
+                    row(4,"Add character builds this edited selection in a free slot. Original stays intact.");
+            }else row(4,"Temporary character. Use the original GLB for part edits or edit its credited slot later.");
             if(noSlot())row(4,"No free character slot. Existing characters stay intact. Remove one under Models > Your imported characters to import this one.");
             else if(tooLarge())row(4,"This model is too large: at most 500,000 triangles and 256 MiB.");
             else if(!h_.characters_ready())row(4,"Play as needs VISE ABI 1.6 with hooks, script tick and game natives. Check the host before importing.");
             else {
                 if(triangles()>65535)row(4,"The game holds 65,535 triangles per character. Modmee brings this one down to 60,000, face and hands last.");
                 if(!bound)row(4,"No skinned parts found. Switch to auto-rig only for a full, upright A or T pose.");
-                row(0,"Skeleton",AutoRig,0,autoRig?"Auto-rig unskinned":"Use model rig");
+                if(create::local(h_.plugins(),lead,plan.source))row(4,"Use model rig");
+                else row(0,"Skeleton",AutoRig,0,autoRig?"Auto-rig unskinned":"Use model rig");
                 row(4,"Confirm you may adapt this whole model for gameplay. Existing slots stay intact.");
                 row(0,"I have permission / Add character",AvatarNew,0,"New slot");
             }
@@ -284,12 +347,12 @@ public:
                                run == Run::Build ? "Building the kit" : run == Run::Reference ? "Setting up the game files" : "Working";
             row(2, run==Run::Avatar?"Fitting a new character":what);
             row(4, std::to_string(pct) + "% - " + (step.empty() ? std::string("starting") : step));
-            row(4, run==Run::Avatar?"Your current character stays active. Use Play as after a normal restart.":"You can keep playing. Nothing is worn until you choose Wear.");
+            row(4, run==Run::Avatar?"Your player stays active. Review the saved slot before playing.":"You can keep playing. Nothing is worn until you choose Wear.");
             row(0, "Cancel", Cancel);
             return;
         }
         if (page == Page::Browse) {
-            row(2, browsing == For::Garment ? (characterRoute?"Choose a character file":"Choose a garment file") : browsing == For::Vicerpf ? "Choose your vicerpf.exe" :
+            row(2, browsing==For::LayerFile?"Choose a permitted garment or accessory GLB":browsing==For::Texture?"Choose a replacement PNG":browsing==For::Mask?"Choose a mask PNG":browsing == For::Garment ? (characterRoute?"Choose a character file":"Choose a garment file") : browsing == For::Vicerpf ? "Choose your vicerpf.exe" :
                    browsing == For::GameFolder ? "Choose the game folder (the one with packs.rpf)" : "Choose a folder of decoded game files");
             if (browsing == For::GameFolder)
                 row(4, "With Vodka it is the folder Vodka runs the game from: the one with packs.rpf and game_scarlett_master.exe.");
@@ -359,10 +422,11 @@ public:
                 out(r);
             }
             if (plan.sex != lead)
-                row(4, std::string("Fitted to ") + lead_name(plan.sex) + ": it can be saved for " + lead_name(plan.sex) + " and worn by " + lead_name(plan.sex) + " only.");
+                row(4, std::string("Fitted to ") + lead_name(plan.sex) + ". Preview only here. Open on that lead to save and wear.");
             row(4, inspected.posable ? "Its bones are recognised: it follows the body's joints." : "No usable bones: it is fitted by its size and place.");
             for (const auto& n : inspected.notes)
                 row(4, n);
+            row(0,"Edit garment parts",Parts,0,"Fit, colour and maps");
             row(2, "Meshes");
             row(4, "Leave out the parts that are not the garment, such as a mannequin.");
             for (const auto& p : inspected.parts) {
@@ -388,7 +452,8 @@ public:
         if (page == Page::Adjust) {
             if (!plan.credit.empty()) row(4,plan.credit);
             row(2, label_text(plan.label.empty() ? u8(plan.source.filename()) : plan.label, 60));
-            row(4, "Change the fit and colours below, then press \"Save as\" at the bottom of this page. Wear it from the next page.");
+            if(copy_only_)row(4,"Use Shape fitted copy below Length to edit saved vertices. Other edits can be saved as a private copy.");
+            else row(4, "Change the fit and colours below, then press \"Save as\" at the bottom of this page. Wear it from the next page.");
             {
                 Row r;
                 r.kind = 4, r.pic = PREVIEW_PIC, r.key = preview_version;
@@ -409,6 +474,7 @@ public:
             slider(out, "Width", 1, a.width, 0.7f, 1.4f, 1, pc(a.width));
             slider(out, "Depth", 2, a.depth, 0.7f, 1.4f, 1, pc(a.depth));
             slider(out, "Length", 3, a.length, 0.7f, 1.4f, 1, pc(a.length));
+            if(can_contour())row(0,"Shape fitted copy",StartContour,0,"Uses saved vertices");
             slider(out, "Left / right", 4, a.offset[0], -0.1f, 0.1f, 0, mm(a.offset[0]));
             slider(out, "Up / down", 5, a.offset[2], -0.15f, 0.15f, 0, mm(a.offset[2]));
             slider(out, "Back / front", 6, -a.offset[1], -0.1f, 0.1f, 0, mm(-a.offset[1]));
@@ -417,6 +483,7 @@ public:
             slider(out, "Lean", 9, a.roll, -30, 30, 0, std::to_string(int(std::lround(a.roll))) + " degrees");
             if (!undo_.empty())
                 row(0, "Undo", Undo, 0, std::to_string(undo_.size()) + " step" + (undo_.size() > 1 ? "s" : ""));
+            if(!redo_fit_.empty())row(0,"Redo fit",RedoFit);
             row(0, "Reset fit", ResetFit);
             row(2, "Fabric colours");
             row(4, "Read from the file's materials and textures, gathered into regions.");
@@ -438,7 +505,11 @@ public:
                         row(0, "Use the file's colour", RegionReset, int(r));
                 }
             }
-            row(0, "Save as \"" + label_text(plan.label.empty() ? "Garment" : plan.label, 40) + "\"", Save, 0,
+            row(0,"Name a private copy",RenameCopy,0,label_text(plan.label,28));
+            row(0,"Save as private copy",SaveCopy,0,named_copy_?plan.label:"Keep the original");
+            if(copy_only_)row(4,"Worn edits save a private copy. The original stays intact.");
+            else if(!named_copy_&&!editing_.empty())row(4,"Save updates this garment. A changed fit while worn creates a copy.");
+            if(!copy_only_&&!named_copy_)row(0, "Save as \"" + label_text(plan.label.empty() ? "Garment" : plan.label, 40) + "\"", Save, 0,
                 refs_ready ? std::string("For ") + lead_name(plan.sex) : "Saved; its kit needs the game files");
             if (!refs_ready) {
                 row(4, "To wear it in the game, set up Game files once.");
@@ -455,11 +526,44 @@ public:
     {
         if (follow_lead())
             return;  // (a press on a page of the lead the editor just left: dropped)
+        if(act>=FitLayer&&act<=NativeStyle){
+            if(run!=Run::None)return;
+            if(act==FitLayer||act==NativeStyle){
+                if(page!=Page::Wearing||choice_<0||step_)return;
+            }else if(act<=ClearLayer){
+                if(page!=Page::LayerFit)return;
+            }else if(act==StartContour){
+                if(page!=Page::Adjust||step_||!can_contour())return;
+            }else if(page!=Page::ContourEdit)return;
+        }
+        if(page==Page::SlotReview){
+            if(run!=Run::None||slot_state_==actslot::Armed)return;
+            if(act==Back){page=Page::Home;reviewed_={};note.clear();}
+            else if(arg==review_number_&&reviewed_.valid()&&
+                    (act==CheckSlot||(act==PlaySlot&&actslot::playable(slot_state_)))){
+                slot_state_=h_.activation(reviewed_,act==PlaySlot);
+                if(slot_state_==actslot::Armed){page=Page::Home;reviewed_={};note.clear();}
+                else next_review_number();
+            }else return;
+            h_.changed();
+            return;
+        }
+        if(act==CheckSlot||act==PlaySlot)return;
+        if((run==Run::SlotPreview||run==Run::Avatar)&&act!=Cancel)return;
+        if(page==Page::LayerFit&&act!=Back&&(act<KeepLayer||act>ClearLayer))return;
+        if(page==Page::ContourEdit&&act!=Back&&(act<UndoContour||act>SaveContour))return;
+        if((creating()||page==Page::LayerFit)&&step_&&act!=Back)return;
         note.clear(), note_bad = false;
         step_.reset(), then_ = nullptr;  // (what an earlier press still waited for is no longer wanted)
         const int lead = h_.lead();
         if (act != WearNow)
             wear_now.clear();  // (offered once, right after the save)
+        if(page==Page::NameCopy||act==RenameCopy){name_press(act,arg);h_.changed();return;}
+        if(page==Page::ContourEdit||act==StartContour){contour_press(act);h_.changed();return;}
+        if(page==Page::LayerFit){layer_press(act);h_.changed();return;}
+        if(page==Page::Wearing||act==WornList){worn_press(act,arg);h_.changed();return;}
+        if(creating()||(act>=CreateGarment&&act<=Rework)){creation_press(act,arg,chip);h_.changed();return;}
+        if((act>=Parts&&act<SaveCopy)||act==RedoPart){design_press(act,arg);h_.changed();return;}
         switch (act) {
         case Open: page = Page::Home; break;
         case Browse:
@@ -506,19 +610,32 @@ public:
             if(page==Page::Meshes && characterFile())page=Page::Avatar;
             break;
         case AutoRig:
-            if(page==Page::Avatar)autoRig=!autoRig;
+            if(page==Page::Avatar&&!create::local(h_.plugins(),lead_,plan.source))autoRig=!autoRig;
             break;
         case AvatarNew:
             if(page==Page::Avatar && run==Run::None && characterFile() && !job_.empty() && !noSlot() && !tooLarge() && h_.characters_ready()){
-                start(Run::Avatar,{"avatar","--job",u8(job_),"--plugins",u8(h_.plugins()),"--sha",plan.source_sha256,"--rig-mode",autoRig?"static":"skin"},
-                    [job=job_,credit=plan.credit,title=plan.label]{
+                bool edited=model_.garment.active()||!model_.edits.empty()||model_.parts.size()!=inspected.parts.size();
+                if((edited&&!stable_model())||plan.sex!=lead_){note="Reopen for the active lead.";break;}
+                if(edited&&model_.parts.empty()){note="Include at least one mesh.";break;}
+                std::vector<std::string> args{"avatar","--job",u8(job_),"--plugins",u8(h_.plugins()),"--sha",plan.source_sha256,"--rig-mode",autoRig?"static":"skin"};
+                if(edited)args.insert(args.end(),{"--edited","yes"});
+                if(create::local(h_.plugins(),lead_,plan.source)){
+                    if(autoRig){note="Studio characters need their model rig.";break;}
+                    args.insert(args.end(),{"--created","yes"});
+                }
+                build_visit_=visit_;
+                start(Run::Avatar,args,
+                    [job=job_,credit=plan.credit,title=plan.label,recipe=edited?model_.text():std::string{}]{
+                        if(!recipe.empty())write_text_atomic(job/"model.txt",recipe);
                         write_text_atomic(job/"credit.txt",credit);
                         write_text_atomic(job/"title.txt",title);
                     });
             }
             break;
         case Back:
-            if (page==Page::Avatar) page=Page::Meshes;
+            if(page==Page::Parts)design_press(DiscardParts,0);
+            else if(page==Page::Browse&&(browsing==For::LayerFile||browsing==For::Texture||browsing==For::Mask))page=Page::Parts;
+            else if (page==Page::Avatar) page=Page::Meshes;
             else if (page == Page::Adjust && fitted)
                 page = Page::Home;
             else if (page == Page::Browse && browsing != For::Garment)
@@ -532,10 +649,11 @@ public:
         case Cancel:
             if (run != Run::None) {
                 h_.cancel();
-                note = run==Run::Avatar?"Cancelled. Check Imported characters before retrying if the slot was being saved.":"Cancelled. Nothing was changed.";
+                note = (run==Run::Stage||run==Run::Draft||run==Run::Revision||run==Run::Save)?"Cancelled. Check for a completed revision before retrying.":run==Run::Avatar?"Cancelled. Check Imported characters before retrying if the slot was being saved.":"Cancelled. Nothing was changed.";
                 run = Run::None;
                 pending_wear_.clear();  // (a Wear waiting for this kit is not put on by a later build)
                 page = back_;
+                if(last_run_==Run::Avatar&&(!build_visit_||visit_!=build_visit_))page=Page::Home;
                 exact = exact || (fitted && page == Page::Adjust && fit_is_of_plan());
             }
             break;
@@ -608,15 +726,23 @@ public:
             start_fit();
             break;
         case Meshes:
-            if (arg == 1 && fitted)
+            if (arg == 1 && fitted){
                 page = Page::Adjust;
+                if(!fit_is_of_plan())adjusted(false);
+            }
             else if (!inspected.parts.empty())
                 page = Page::Meshes;
             else
                 start(Run::Inspect, {"inspect", "--job", u8(job_)}, make_job(job_, plan.source));
             break;
+        case RedoFit:
+            if(page==Page::Adjust&&!redo_fit_.empty()){
+                undo_.push_back(plan.adjust);plan.adjust=redo_fit_.back();redo_fit_.pop_back();adjusted(false);
+            }
+            break;
         case Undo:
             if (!undo_.empty()) {
+                redo_fit_.push_back(plan.adjust);
                 plan.adjust = undo_.back();
                 undo_.pop_back();
                 adjusted(false);
@@ -637,25 +763,45 @@ public:
                 ++preview_version;
             }
             break;
+        case SaveCopy:
         case Save:
-            if (!fitted || !exact) {
+            if(page!=Page::Adjust||!lead||plan.sex!=lead){
+                note="Switch to the fitted lead to save.";break;
+            }
+            if (!fitted || !exact || !fit_is_of_plan()) {
                 note = "Wait for the exact fit before saving.";
                 break;
             }
             {
-                std::vector<std::string> args{"save", "--job", u8(job_), "--plugins", u8(h_.plugins())};
+                if(!still_worn())break;
+                std::vector<std::string> args{"save", "--job", u8(job_), "--plugins", u8(h_.plugins()),"--fresh","yes"};
                 // 0.41.2 (a player's second "cubanchain" row): the id is the name and the fit's shape, so a changed fit
                 // was saved beside the garment it was edited from. Now it replaces it (to the trash, as a save over the
                 // same id does) - unless that one is worn, which stays until it is taken off.
                 bool worn = false;
                 for (const auto& x : saved)
                     worn |= x.id == editing_ && h_.worn(x);
-                if (!editing_.empty() && !worn)
-                    args.insert(args.end(), {"--replace", editing_});
-                start(Run::Save, args, with_plan());
+                if(!named_copy_&&(copy_only_||act==SaveCopy||(worn&&lib::entry_id(plan)!=editing_)))args.insert(args.end(),{"--copy","yes"});
+                else if (!named_copy_&&!editing_.empty())
+                    args.insert(args.end(), {"--replace", editing_,"--prior",prior_plan_,"--prior-fit",prior_fit_});
+                start(Run::Save,args,[verify=verify_link(linked_origin_,editing_),write=with_plan(),
+                    origin=copy_only_?editing_:std::string{},plugins=h_.plugins(),lead=lead_,prior=prior_plan_,hash=prior_fit_]{
+                    verify();
+                    if(!origin.empty()){
+                        auto e=lib::check(lib::lead_dir(plugins,lead)/origin);
+                        if(!e.ok || e.sex!=lead || e.fit_sha256!=hash || e.plan_sha256!=prior ||
+                           sha256_hex(read_text(e.dir/"plan.txt",65536))!=prior)
+                            fail("The original garment changed. Reopen it.");
+                    }
+                    write();
+                });
             }
             break;
         case Saved: expanded = expanded == arg ? -1 : arg; break;
+        case EditWorn:
+            if(page==Page::Home&&arg>=0&&size_t(arg)<saved.size()&&saved[arg].ok&&
+               unique_worn(saved[arg])&&h_.confirm_worn(saved[arg]))entry_action(Edit,arg,lead,true);
+            break;
         case Wear:
         case TakeOff:
         case Edit:
@@ -693,7 +839,7 @@ public:
             break;
         }
         case Retry:
-            if (!last_args_.empty())
+            if (!last_args_.empty()&&(last_run_==Run::Inspect||last_run_==Run::Fit||last_run_==Run::Reference))
                 start(last_run_, last_args_, last_before_);
             break;
         case LayeredWear:
@@ -729,6 +875,16 @@ public:
             const float x = have_frac ? lo + std::clamp(frac, 0.f, 1.f) * (hi - lo) : v + float(step) * unit;
             return std::clamp(std::round(x / unit) * unit, lo, hi);
         };
+        if(follow_lead()||!std::isfinite(frac)||page==Page::SlotReview||
+           page==Page::Wearing||run==Run::SlotPreview||run==Run::Avatar)return;
+        if(page==Page::NameCopy){
+            if(arg==53){letter_=int(pick(float(letter_),0,float(sizeof(create::letters)-2),1,1));h_.changed();}
+            return;
+        }
+        if(page==Page::ContourEdit){contour_slide(arg,pick);return;}
+        if(page==Page::LayerFit){layer_slide(arg,pick);return;}
+        if(creating()||arg>=50){creation_slide(arg,pick);return;}
+        if(arg>=20){design_slide(arg,pick);return;}
         if (arg == 10) {
             plan.colours = int(pick(float(plan.colours), 1, 8, 8, 1));
             h_.changed();
@@ -769,6 +925,7 @@ public:
         if (a.size == plan.adjust.size && a.width == plan.adjust.width && a.depth == plan.adjust.depth && a.length == plan.adjust.length &&
             a.offset == plan.adjust.offset && a.yaw == plan.adjust.yaw && a.pitch == plan.adjust.pitch && a.roll == plan.adjust.roll)
             return;
+        redo_fit_.clear();
         if (h_.now() - last_change_ > 0.8)
             remember();
         last_change_ = h_.now();
@@ -804,6 +961,7 @@ public:
     // ---------------------------------------------------------------- every tick
     void tick()
     {
+        if(layer_serial_&&!layer())cancel_layer_preview();
         if (!cleaned_ && run == Run::None) {
             cleaned_ = true;
             const auto w = std::make_shared<Work>();
@@ -827,7 +985,7 @@ public:
                 finished(was, answer);
             else {
                 pending_wear_.clear(), wear_built_ = false;
-                page = back_;
+                page = was==Run::Avatar&&(!build_visit_||visit_!=build_visit_)?Page::Home:back_;
                 note = st == 2 ? "Could not finish: " + answer : "The converter stopped.";
                 if (auto_ref_)
                     note = "Your AutoFit converter's game files could not be used: " + (st == 2 ? answer : std::string("the converter stopped")) +
@@ -869,6 +1027,13 @@ public:
         characterRoute=character;
         pending_credit=credit;
     }
+    void review_slot(const actslot::Ticket& t,std::string title={}){
+        follow_lead();
+        if(run!=Run::None||step_||page!=Page::Home||!lead_||!t.valid())return;
+        note.clear();note_bad=false;
+        reviewed_=t;review_title_=std::move(title);
+        start(Run::SlotPreview,{"studio-preview","--plugins",u8(h_.plugins()),"--slot",std::to_string(t.index),"--id",t.id});
+    }
     const fs::path& job() const { return job_; }
     bool reading() const { return list_ || refs_ || source_ || looking(); }  // something the host took is on its way
     bool looking() const { return looking_ || step_ || first_place_; }  // and the page waits for it: a folder, or a press
@@ -877,9 +1042,21 @@ public:
 
 private:
     Host& h_;
+    actslot::Ticket reviewed_;
+    std::string review_title_;
+    actslot::State slot_state_=actslot::Unchecked;
+    int review_number_=0;
+    uint64_t build_visit_=0;
+    void next_review_number(){review_number_=review_number_==0x7fffffff?1:review_number_+1;}
+#include "gs_create_ui.inc"
+#include "gs_worn_ui.inc"
+#include "gs_worn_layer.inc"
+#include "gs_worn_shape.inc"
+#include "gs_controls.inc"
     fs::path job_;
-    std::vector<fit::Adjust> undo_;
+    std::vector<fit::Adjust> undo_,redo_fit_;
     double last_change_ = -100, listed_at_ = -100, refs_at_ = -100;
+    std::string prior_plan_,prior_fit_;
     std::string pending_credit,expected_hash;
     bool characterRoute=false,autoRig=false,reviewSource=false;
     size_t triangles() const{
@@ -892,6 +1069,11 @@ private:
         return std::any_of(inspected.notes.begin(),inspected.notes.end(),[](const std::string& s){
             return s.starts_with("Character slots 8/8")||s.starts_with("Character slots unavailable");
         });
+    }
+    bool stable_model() const{
+        // VicePeds temporarily unwraps .character into the current job.
+        // Ordinary import uses that reviewed file. A revision must outlive the job.
+        return model_.source==plan.source&&inspected.format!="character"&&lower(u8(plan.source.extension()))!=".character";
     }
     bool characterFile() const{
         auto e=lower(u8(plan.source.extension()));
@@ -943,7 +1125,7 @@ private:
         pipe::Inspected inspected;
         std::string text;  // fit.txt
         Fitted fit;
-        std::string failed, no_fit;
+        std::string failed, no_fit, resources;
         std::atomic<bool> done{false};
     };
     // A saved garment, read and laid into a job folder of its own (Edit the fit).
@@ -989,7 +1171,7 @@ private:
     bool follow_lead()
     {
         const int lead = h_.lead();
-        if (lead == lead_)
+        if (lead == lead_ && (!lead||visit_==h_.identity()))
             return false;
         const bool left = lead_ != 0;
         // A new playable slot is independent of the editor lead. Keep polling even
@@ -1005,11 +1187,18 @@ private:
             note_bad = false;
         }
         if (left) {
+            reviewed_={};slot_state_=actslot::Unchecked;
+            build_visit_=0;
+            leave_layer();
+            constructing_.reset();patterns_.clear();past_.clear();future_.clear();redo_parts_.clear();
+            shape_={};at_entry_={};wearing_.clear();vf_link_.clear();choice_=-1;copy_only_=false;linked_origin_.reset();
+            last_args_.clear();last_before_={};reopening_.reset();armed_=0;projects_.clear();history_.clear();
             region = -1, dirty_ = false, pending_wear_.clear(), wear_built_ = false, ref_from_ = Page::Home;
             if (step_ && note == waiting_)
                 note.clear();
             step_.reset(), then_ = nullptr, source_.reset();  // (a garment on its way was that lead's)
         }
+        visit_=h_.identity();
         lead_ = lead;
         listed_at_ = -100;
         expanded = -1;
@@ -1196,8 +1385,8 @@ private:
         if (w->job != job_ || page != Page::Adjust || run != Run::None)
             return;
         if (!w->there)
-            note = "The original file was moved: you can recolour and save, not refit.";
-        else if (!w->picture) {
+            note = "The original file was moved or is unavailable. Shape fitted copy and colours still work. Refitting needs the source.";
+        else if (!w->picture && !copy_only_ && plan.contour==Contour{}) {
             // (saved before 0.42.1, or its picture could not be made then: the notes of the new fit say which)
             note = "This garment has no picture of its own yet, so it is fitted again now. Save as keeps the new fit, Back leaves the old one.";
             exact = false, dirty_ = true, last_change_ = h_.now() - 1;
@@ -1373,7 +1562,7 @@ private:
             if (!it->is_regular_file(e2))
                 continue;
             const std::string ext = lower(u8(p.extension()));
-            const bool want = w.browsing == For::Garment ? (ext == ".glb" || ext == ".gltf" || ext == ".vrm" || ext == ".obj" || ext == ".fbx" || ext == ".stl" || ext == ".ply")
+            const bool want = w.browsing==For::LayerFile?ext==".glb":(w.browsing==For::Texture||w.browsing==For::Mask)?ext==".png":w.browsing == For::Garment ? (ext == ".glb" || ext == ".gltf" || ext == ".vrm" || ext == ".obj" || ext == ".fbx" || ext == ".stl" || ext == ".ply")
                             : w.browsing == For::Vicerpf ? lower(name) == "vicerpf.exe" || ext == ".exe"
                             : w.browsing == For::GameFolder ? lower(name) == "packs.rpf"
                                                             : false;
@@ -1448,6 +1637,8 @@ private:
     }
     void picked(const fs::path& p)
     {
+        if(browsing==For::LayerFile){pick_layer(p);return;}
+        if(browsing==For::Texture||browsing==For::Mask){pick_map(p);return;}
         if (browsing == For::Vicerpf) {
             go_on<fs::path>("the game's folder", "the search for the game folder", "Looking for the game folder...", [h = &h_](fs::path& game) { game = h->game(); }, [this, p](fs::path& game) {
                 game_ = game;
@@ -1466,6 +1657,7 @@ private:
         }
         if (browsing != For::Garment)
             return;
+        redo_fit_.clear();named_copy_=false;copy_only_=false;linked_origin_.reset();constructing_.reset();reopening_.reset();model_={};editing_.clear();
         job_ = new_job();
         fit_text_.clear();
         plan = Plan{};
@@ -1524,8 +1716,10 @@ private:
     static void read_made(Made& m, Run r, const fs::path& job)
     {
         try {
-            if (r == Run::Inspect)
+            if (r == Run::Inspect){
                 m.inspected = pipe::parse_inspect(read_text(job / "inspect.txt", 1 << 20));
+                if(fs::is_regular_file(job/"resources.txt"))m.resources=read_text(job/"resources.txt",65536);
+            }
             else {
                 m.text = read_text(job / "fit.txt", 1 << 20);
                 try {
@@ -1568,12 +1762,40 @@ private:
     void finished(Run was, const std::string& answer)
     {
         switch (was) {
-        case Run::Avatar:
-            page=Page::Home;
-            note="New slot saved. After a normal restart open F5 > Character > Imported characters > Play as.";
+        case Run::SlotSource:{
+            page=Page::Projects;
+            if(!lib::hex64s(answer)){note="Private source could not be confirmed.";note_bad=true;break;}
+            const auto path=lib::root(h_.plugins())/"slot-sources"/lib::lead_key(lead_)/answer.substr(0,24)/"model.glb";
+            from_download(path,answer,slot_credit_,"Slot "+std::to_string(slot_number_)+" copy",true);
             break;
+        }
+        case Run::Preview: case Run::Revision:
+            page=Page::Parts;
+            note=was==Run::Revision?"Private revision saved. Reopen from Models.":"Preview updated. Source pose and approximate colours.";
+            break;
+        case Run::Draft:
+            revision_=writing_;stored_=draft_;page=Page::Draft;note="Draft saved. Apply separately for the next start.";break;
+        case Run::Stage:
+            page=Page::Draft;note="Pack staged. Restart, check vise.log and load its kit. Obtain the item in game.";break;
+        case Run::SlotPreview: case Run::Avatar:{
+            auto t=actslot::parse(answer);
+            const bool same=was==Run::SlotPreview?t==reviewed_:
+                build_visit_&&build_visit_==visit_&&t.source==plan.source_sha256&&t.lead==lead_;
+            if(t.valid()&&same){
+                if(was==Run::Avatar)review_title_=plan.label;
+                reviewed_=t;next_review_number();
+                slot_state_=h_.activation(t,false);
+                page=Page::SlotReview;note.clear();note_bad=false;
+            }else{
+                page=Page::Home;reviewed_={};
+                note=was==Run::SlotPreview?actslot::explain(actslot::Changed):
+                    answer=="avatar"?"New slot saved. Check Imported characters. Restart normally if the module is missing.":
+                    "New slot saved. Reopen the fitted preview in Models.";
+            }
+            break;
+        }
         case Run::Inspect:
-            editing_.clear();  // (a new file: a new garment)
+            // Reinspection of a saved garment retains its selection and fit.
             try {
                 if (!made_->done)
                     read_made(*made_, was, job_);
@@ -1585,6 +1807,10 @@ private:
                 expected_hash.clear();
                 if(!inspected.credit.empty() && plan.credit.find(inspected.credit)==std::string::npos)
                     plan.credit+=(plan.credit.empty()?"":" / ")+inspected.credit;
+                if(fitted&&!editing_.empty()){
+                    if(plan.source_sha256!=inspected.sha256){inspected={};fail("Source changed. Reopen the saved fit.");}
+                    page=Page::Meshes;break;
+                }
                 plan.source_sha256 = inspected.sha256;
                 plan.source_size = inspected.size;
                 plan.kind = inspected.kind;
@@ -1592,7 +1818,25 @@ private:
                 for (const auto& p : inspected.parts)
                     if (!p.mannequin && inspected.format!="vrm")
                         plan.parts.push_back(p.index);
+                model_=plan;model_.parts.clear();
+                for(const auto& part:inspected.parts)model_.parts.push_back(part.index);
                 page = characterRoute && characterFile()?Page::Avatar:Page::Meshes;
+                if(constructing_){
+                    auto r=std::move(*constructing_);constructing_.reset();
+                    if(r.digest!=inspected.sha256||r.project.rig()!=characterRoute||!create::local(h_.plugins(),lead_,plan.source))
+                        fail("Creation changed. Reopen from Your creations.");
+                    if(!characterRoute){
+                        plan.kind=r.project.kind();
+                        plan.parts=model_.parts;
+                        start_fit();
+                    }
+                }
+                if(reopening_){
+                    auto rev=std::move(*reopening_);reopening_.reset();
+                    if(rev.model.sex!=lead_||rev.model.parts.empty()||size_t(rev.model.parts.back())>=inspected.parts.size()||
+                       made_->resources!=rev.resources)fail("Model resources changed. Choose the original again.");
+                    model_=std::move(rev.model);open_parts(true);
+                }
             } catch (const Error& e) {
                 note = e.what(), note_bad = true, page = Page::Home;
             }
@@ -1676,6 +1920,7 @@ private:
     }
     void remember()
     {
+        redo_fit_.clear();
         if (undo_.empty() || !(undo_.back().size == plan.adjust.size && undo_.back().width == plan.adjust.width &&
                                undo_.back().depth == plan.adjust.depth && undo_.back().length == plan.adjust.length &&
                                undo_.back().offset == plan.adjust.offset && undo_.back().yaw == plan.adjust.yaw &&
@@ -1694,11 +1939,12 @@ private:
             last_change_ = h_.now() - 1;
         ++preview_version;
     }
-    void entry_action(int act, int arg, int lead)
+    void entry_action(int act, int arg, int lead,bool private_copy=false)
     {
         if (arg < 0 || size_t(arg) >= saved.size())
             return;
         const lib::Entry e = saved[size_t(arg)];
+        if(!lead||e.sex!=lead)return;
         std::string why;
         if (act == Delete) {
             if (h_.worn(e) && !h_.take_off(e, why)) {
@@ -1721,15 +1967,27 @@ private:
             return;
         }
         if (act == Edit) {
-            go_on<Opened>("edit|" + u8(e.dir), "the files of a saved garment", "Opening " + e.label + "...", [from = e.dir, job = new_job()](Opened& o) {
-                o.plan = parse_plan(read_text(from / "plan.txt", 1 << 16));
-                o.fit = mgf_read(read_file(from / "fit.mgf", 64 << 20, "fitted garment"));
+            auto linked=private_copy&&page==Page::Wearing&&choice_>=0?
+                std::optional<worn::Choice>(wearing_.at(choice_)):std::nullopt;
+            go_on<Opened>("edit|" + u8(e.dir)+"|"+(private_copy?std::to_string(++worn_request_):""), "the files of a saved garment", "Opening " + e.label + "...",
+                [from=e.dir,job=new_job(),e,verify=verify_link(linked,e.id)](Opened& o) {
+                verify();
+                auto text=read_text(from/"plan.txt",65536);
+                auto bytes=read_file(from/"fit.mgf",64<<20,"fitted garment");
+                if(sha256_hex(text)!=e.plan_sha256||sha256_hex(bytes)!=e.fit_sha256)fail("Saved garment changed. Reopen it.");
+                o.plan=parse_plan(text);o.fit=mgf_read(bytes);
+                if(o.plan.sex!=e.sex||o.fit.sex!=e.sex||o.plan.kind!=e.kind||o.fit.kind!=e.kind||o.plan.source_sha256!=e.source_sha256)fail("Wrong actor for this fit.");
                 make_job(job, o.plan.source)();
                 o.text = take_along(from, job, o.plan);
                 std::error_code ec;
                 o.picture = fs::is_regular_file(job / picnote::PICTURE_NAME, ec);
                 o.job = job;
-            }, [this, id = e.id](Opened& o) {
+            }, [this, id = e.id,prior=e.plan_sha256,fitsha=e.fit_sha256,private_copy,e,linked](Opened& o) {
+                if(private_copy&&(linked?!current_choice(*linked):!unique_worn(e)||!h_.confirm_worn(e))){
+                    note="Worn garment changed. Select again.";return;
+                }
+                redo_fit_.clear();named_copy_=false;copy_only_=private_copy;linked_origin_=linked;
+                prior_plan_=prior;prior_fit_=fitsha;
                 expected_hash.clear();characterRoute=false;reviewSource=false;
                 plan = std::move(o.plan), fit = std::move(o.fit);
                 job_ = o.job, fit_text_ = std::move(o.text);

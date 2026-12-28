@@ -2,6 +2,7 @@
 // tests/garment_pose.cpp, the fits are the converter's. Nothing comes from game files. tests/garment_over.py builds and drives it:
 //   garment_over through SEX UNDER.mgf OVER.mgf [PLUGINS]   one line per pose: the skin both cover, and where the lower one lies outside
 //   garment_over height SEX FIT.mgf MM [PLUGINS]            where the outermost cloth lies less than MM over the skin; and on the back
+//   garment_over hood-pair SEX UNDER.mgf OVER.mgf [PLUGINS]   separate the detached cushion from the shirt and check matched rays
 //   garment_over hang SEX OUT.mgf [PLUGINS]                 a loose shirt as the game has them: it hangs straight from the chest to the seat
 //   garment_over <any command of garment_pose or of the converter>
 #define POSE_MAIN pose_main
@@ -158,6 +159,99 @@ void height(int sex, const fs::path& file, float mm, const fs::path& plugins)
     printf("covered %.0f low %.2f back %.1f\n", all * 1e4, all > 0 ? 100 * low / all : 100., back.empty() ? -1. : double(back[back.size() / 2]) * 1000);
 }
 
+// The fixture contains a loose tee and one smaller detached cushion.
+// Split on welded topology before ray casting. An outermost hit on the
+// combined garment cannot identify the hood, especially on a short ray.
+void hood_pair(int sex, const fs::path& under, const fs::path& over, const fs::path& plugins)
+{
+    const Spots s(sex,plugins);
+    const Rig rig(s.b);
+    Cloth hood(under), shirt(under), jacket(over);
+    std::map<uint32_t,uint32_t> parent;
+    auto root = [&](uint32_t i) {
+        parent.emplace(i,i);
+        while (parent.at(i) != i) {
+            parent[i] = parent.at(parent.at(i));
+            i = parent.at(i);
+        }
+        return i;
+    };
+    const auto& weld = hood.g.weld;
+    for (auto t : hood.tri)
+        for (size_t j : {1,2})
+            parent[root(weld.at(t[j]))] = root(weld.at(t[0]));
+    std::map<uint32_t,size_t> counts;
+    for (auto t : hood.tri) ++counts[root(weld.at(t[0]))];
+    if (counts.size() != 2 || counts.begin()->second == counts.rbegin()->second)
+        throw std::runtime_error("expected one detached hood and one shirt");
+    const auto small = std::min_element(counts.begin(),counts.end(),
+        [](auto x,auto y){return x.second < y.second;})->first;
+    auto select = [&](Cloth& c, bool cushion) {
+        size_t n = 0;
+        for (size_t i = 0; i < c.tri.size(); ++i)
+            if ((root(weld.at(c.tri[i][0])) == small) == cushion) {
+                c.tri[n] = c.tri[i];
+                c.of[n++] = c.of[i];
+            }
+        c.tri.resize(n);
+        c.of.resize(n);
+    };
+    select(hood,true);
+    select(shirt,false);
+    const auto m = moves(rig,poses[0]);
+    hood.pose(rig,m);
+    shirt.pose(rig,m);
+    jacket.pose(rig,m);
+    std::vector<float> old, coat, h, j, gap, axialH, axialJ, axialGap;
+    size_t spots = 0, onHood = 0, onShirt = 0, missedHood = 0, missedJacket = 0;
+    const float chest = rig.at(body::Arm,1)[2] - .10f;
+    for (const auto& spot : s.all) {
+        const auto [p,d] = s.at(spot,s.b.pos);
+        if (!(std::fabs(p[0]) < .06f && std::fabs(p[2]-chest) < .05f && d[1] > .7f)) continue;
+        ++spots;
+        const auto v = s.b.tris[spot.tri][0];
+        auto hit = [&](Cloth& c,float reach){ return c.height(s.b,v,p,d,reach); };
+        const float a = hit(shirt,spot.reach), b = hit(hood,spot.reach), c = hit(jacket,spot.reach);
+        if (std::max(a,b) >= 0) {
+            old.push_back(std::max(a,b));
+            if (b > a) ++onHood;
+            else ++onShirt;
+        }
+        if (c >= 0) coat.push_back(c);
+        const float x = hit(hood,.18f), y = hit(jacket,.18f);
+        missedHood += x < 0;
+        missedJacket += y < 0;
+        if (x >= 0 && y >= 0) {
+            h.push_back(x);
+            j.push_back(y);
+            gap.push_back(x-y);
+        }
+        // The flat fixture in hooded() faces along the back axis. Independent
+        // parallel probes use the identical origins, without spreading beyond
+        // the cushion as local normals diverge. Never pool the two directions.
+        const V3 axis{0,1,0};
+        const float u = hood.height(s.b,v,p,axis,.18f), w = jacket.height(s.b,v,p,axis,.18f);
+        if (u >= 0 && w >= 0) {
+            axialH.push_back(u);
+            axialJ.push_back(w);
+            axialGap.push_back(u-w);
+        }
+    }
+    auto median = [](std::vector<float>& v){
+        std::sort(v.begin(),v.end());
+        return v.empty() ? -1. : double(v[v.size()/2])*1000;
+    };
+    const double legacy = median(old), legacyJacket = median(coat);
+    printf("shirtFaces %zu hoodFaces %zu spots %zu legacyHits %zu shirtHits %zu hoodHits %zu jacketHits %zu legacy %.1f legacyJacket %.1f "
+           "paired %zu missedHood %zu missedJacket %zu hood %.3f jacket %.3f gap %.3f minimum %.3f "
+           "axisPaired %zu axisHood %.3f axisJacket %.3f axisGap %.3f axisMinimum %.3f\n",
+           shirt.tri.size(),hood.tri.size(),spots,old.size(),onShirt,onHood,coat.size(),legacy,legacyJacket,
+           h.size(),missedHood,missedJacket,median(h),median(j),median(gap),
+           gap.empty() ? -1. : double(*std::min_element(gap.begin(),gap.end()))*1000,
+           axialH.size(),median(axialH),median(axialJ),median(axialGap),
+           axialGap.empty() ? -1. : double(*std::min_element(axialGap.begin(),axialGap.end()))*1000);
+}
+
 // A tube around the trunk, 1 cm off the chest and off the seat, straight in between. The converter never hears of it, as it cannot see
 // what the game puts on.
 void hang(int sex, const fs::path& file, const fs::path& plugins)
@@ -222,6 +316,8 @@ int main(int argc, char** argv)
     try {
         if (what == "through" && argc >= 5)
             return through(atoi(argv[2]), argv[3], argv[4], argc > 5 ? argv[5] : ""), 0;
+        if (what == "hood-pair" && argc >= 5)
+            return hood_pair(atoi(argv[2]), argv[3], argv[4], argc > 5 ? argv[5] : ""), 0;
         if (what == "height" && argc >= 5)
             return height(atoi(argv[2]), argv[3], strtof(argv[4], nullptr), argc > 5 ? argv[5] : ""), 0;
         if (what == "hang" && argc >= 4)

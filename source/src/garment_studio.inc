@@ -329,7 +329,7 @@ bool start(const std::vector<std::string>& args, std::string& why, const std::fu
         why = "the converter is still busy";
         return false;
     }
-    if(!args.empty() && args[0]=="inspect")g_local_avatar.reset();
+    if(!args.empty() && (args[0]=="inspect"||args[0]=="studio-preview"))g_local_avatar.reset();
     auto r = std::make_shared<Runner>();
     // The window gives the player ten minutes (account creation, two-step codes); stop a little after.
     r->signingIn=args.size()>=5 && args[0]=="models" && args[3]=="--mode" && args[4]=="login";r->deadline=GetTickCount64()+615000;
@@ -417,6 +417,11 @@ int poll(int& pct, std::string& step, std::string& answer, mgs::models::Page* mo
     }
     if(!models && code==0 && r.models.complete() && r.models.page.cards.size()==1)
         g_local_avatar=r.models.page.cards.front().photo;
+    if(!models&&code==0&&modmee::activation::parse(ok).valid()&&
+       (!r.models.complete()||r.models.page.cards.size()!=1||!r.models.page.cards.front().photo)){
+        ok="saved-no-preview";
+        g_local_avatar.reset();
+    }
     if(models && code==0){
         if(!r.models.complete()){ fail="Incomplete browser response.";code=2; }
         else *models=std::move(r.models.page);
@@ -499,8 +504,71 @@ struct GameHost : mgs::ui::Host {
         // VRoid Hub still needs a verified app registration.
         return hub ? mgs::models::registration(true).enabled() : true;
     }
+    std::vector<mgs::worn::Choice> outfit() override {
+        std::vector<mgs::worn::Choice> out;
+        if(!lead()||g_wear_cross||g_cc.cmp||g_cc_who!=g_who_played)return out;
+        const int sex=wd_ui_sex();
+        const auto& w=wd_cur();
+        for(int k:wd_page_kinds(3,sex)){
+            if(!clothcolour_available(k))continue;
+            auto* p=clothcolour_current(w,k,sex);
+            const auto& on=w.has(k)?w.kinds.at(k):g_wd_seen;
+            if(!p){
+                // Extra stock variants require one unambiguous item and the
+                // same checked family that the stock colour view uses.
+                if(!g_wd_extra_done||size_t(k)>=g_wd_extra_kind.size())continue;
+                auto only=wd_worn_in(on,k);
+                if(only.size()!=1||wd_find(only[0].h))continue;
+                for(auto index:g_wd_extra_kind[k]){
+                    const auto& x=g_wd_extra[index];
+                    if(x.h==only[0].h&&x.stock&&x.stock->family&&wd_extra_visible(x,sex)){
+                        out.push_back({x.h,only[0].v,0,0,0,k,std::string(WD_SHORT[k])+" / "+x.label});
+                        break;
+                    }
+                }
+                continue;
+            }
+            if(std::count_if(on.begin(),on.end(),[p](const auto& i){return i.h==p->h;})!=1)continue;
+            for(auto i:on)if(i.h==p->h){
+                out.push_back({i.h,i.v,0,0,0,k,std::string(WD_SHORT[k])+" / "+wd_label(*p)});break;
+            }
+        }
+        for(const auto& v:vfhost::worn_products()){
+            const auto& x=v.product;
+            out.push_back({x.item,v.row.fit,x.base,x.anchor,x.layer,-1,std::string(mmvf::layer(x.layer))+" / "+mgs::hex32(x.item),
+                           g_doll.ptr,g_wd_gen,x.slot,x.cut});
+        }
+        return out;
+    }
+    bool open_options(const mgs::worn::Choice& x) override;
     bool characters_ready() override {return browserCharacterHost();}
+    modmee::activation::State activation(const modmee::activation::Ticket& t,bool play) override {
+        if(!characters_ready())return modmee::activation::Unsupported;
+        if(!lead()||g_wear_cross||g_cc.cmp||g_cc_who!=g_who_played||!t.valid())return modmee::activation::Busy;
+        return imported::activate(t.index,play?981:0,t);
+    }
+    bool confirm_worn(const mgs::lib::Entry& e) override {
+        if(!lead()||lead()!=e.sex||g_cc_who!=g_who_played||g_cc.cmp||g_wear_cross||in_load()||
+           !g_pending.empty())return false;
+        auto actor=real_player_ped();
+        if(!actor.valid()||!real_player_ptr()||ped_ptr_by_handle(actor)!=real_player_ptr())return false;
+        bool complete=false;
+        auto now=capture(actor,&complete);
+        if(!complete)return false;
+        auto plain=item_of(e),pic=picture_item_of(e);
+        return std::count_if(now.begin(),now.end(),[&](auto i){
+            return (i.h==plain||(pic&&i.h==pic))&&ai::added(i.h);
+        })==1;
+    }
+#include "garment_worn_styles.inc"
+    mgs::worn::Mirror* mirror(const mgs::worn::Choice& x) override {
+        return lead() ? garment_visual::editing(x) : nullptr;
+    }
+    void cancel_layer(uint64_t serial) override {
+        for(auto& m:garment_visual::mirrors)if(m.serial==serial)m.preview.reset();
+    }
     double now() override { return g_now; }
+    bool can_stage() override {return vfhost::can_stage();}
     int lead() override
     {
         if (!g_cc.open || g_pe.on || g_npc_browse || imported::visual::live() || (g_subj.on && g_subj.cross))
@@ -768,6 +836,30 @@ struct GameHost : mgs::ui::Host {
 GameHost g_host;
 mgs::ui::Studio g_studio(g_host);
 bool g_open = false;
+bool GameHost::open_options(const mgs::worn::Choice& x){
+    if(!lead()||g_wear_cross||g_cc.cmp||g_cc_who!=g_who_played)return false;
+    if(x.vf()){
+        // Run the normal planner checks on its own page. A failed handoff
+        // must leave the worn picker on Clothes with its selection intact.
+        const auto prior=g_cc.page;
+        g_cc.page=P_OUTFITS;
+        try {
+            if(!vfhost::focus_worn(x.item,x.fit,x.base,x.anchor,x.layer)){
+                g_cc.page=prior;
+                return false;
+            }
+        } catch(...) {
+            g_cc.page=prior;
+            throw;
+        }
+    }else{
+        if(!clothcolour_available(x.category))return false;
+        g_cc.page=P_WD-3;g_wd_sel[3]=x.category;
+        clothcolour_press(x.category,1);
+    }
+    g_open=false;g_cc.sel=0;++g_cc.top;
+    return true;
+}
 mgs::ui::Opening g_opening;  // where its page was opened (gs_aim)
 // F5 -> Models: a job of models/inside.hpp, on a thread of its own beside the questions about folders and drives.
 bool models_beside(std::shared_ptr<mgs::models::inside::Task> task, mgs::models::inside::Ask ask)
@@ -1095,14 +1187,16 @@ void refresh_wearing()
 
 void draw_preview()
 {
-    if (!g_studio.fitted || g_studio.preview_version == g_drawn)
+    const bool making=g_studio.page==mgs::ui::Page::Construct;
+    if ((!making&&!g_studio.fitted) || g_studio.preview_version == g_drawn)
         return;
     g_drawn = g_studio.preview_version;
     mgs::preview::Image im;
     mgs::preview::View view;
     view.yaw = g_studio.view_yaw;
     view.highlight = g_studio.region;
-    mgs::preview::render(g_studio.fit, g_studio.shown.empty() ? g_studio.fit.pos : g_studio.shown, view, im, 300, 360);
+    if(making)g_studio.draw_creation(im);
+    else mgs::preview::render(g_studio.fit, g_studio.shown.empty() ? g_studio.fit.pos : g_studio.shown, view, im, 300, 360);
     std::lock_guard<std::mutex> lk(g_su_studio.mu);
     g_su_studio.w = im.w, g_su_studio.h = im.h;
     g_su_studio.bgra = std::move(im.bgra);
@@ -1155,6 +1249,7 @@ struct OwnTime {
 double g_tick_most = 0, g_rows_most = 0;
 void contain(const char* where, const char* what)
 {
+    g_studio.cancel_layer_preview();
     logf("garment studio: %s failed - %s (the studio went back to its first page)", where, what);
     g_studio.note = std::string("Something went wrong (") + where + "). See modmee.log.";
     g_studio.note_bad = true;
@@ -1171,6 +1266,8 @@ void gs_tick()
         return;
     const gstudio::OwnTime own{"a tick of Custom clothing and Models", &gstudio::g_tick_most};
     try {
+        if(!g_cc.open||!gstudio::g_open||gstudio::browser::b.open)
+            gstudio::g_studio.cancel_layer_preview();
         gstudio::g_wait.ran();
         auto& notes = gstudio::g_notes;
         if (!g_cc.open && notes.seen)
@@ -1229,6 +1326,10 @@ bool gs_models_back(){
         // level on the import pages that already expose a Back action.
         namespace ui=mgs::ui;
         auto& s=gstudio::g_studio;
+        if(gstudio::g_open&&s.run==ui::Run::None&&(s.page==ui::Page::SlotReview||s.page==ui::Page::NameCopy||s.page==ui::Page::Wearing||s.page==ui::Page::LayerFit||s.page==ui::Page::ContourEdit||s.creating()||s.page==ui::Page::Parts||s.page==ui::Page::Projects||s.page==ui::Page::Draft||
+           (s.page==ui::Page::Browse&&(s.browsing==ui::For::LayerFile||s.browsing==ui::For::Mask||s.browsing==ui::For::Texture)))){
+            CcRow back;back.act=ui::Back;return gs_press(back,-1);
+        }
         if(g_cc.page!=P_MODELS||!gstudio::g_open||s.run!=ui::Run::None||
            (s.page!=ui::Page::Avatar&&s.page!=ui::Page::Meshes&&s.page!=ui::Page::Browse))return false;
         CcRow back;back.act=ui::Back;
@@ -1254,10 +1355,10 @@ void gs_models_page(CcView& v){
     // a draft or cancel a worker merely because the user selected a rail tab.
     if(s.run!=ui::Run::None||s.page!=ui::Page::Home){
         gstudio::g_open=true;
-        v.modelStatus=s.run!=ui::Run::None?"WORKING":s.page==ui::Page::Avatar?"FULL CHARACTER":
+        v.modelStatus=s.run!=ui::Run::None?"WORKING":(s.page==ui::Page::Avatar||s.page==ui::Page::SlotReview)?"FULL CHARACTER":
             s.page==ui::Page::Meshes?"CHOOSE MESHES":s.page==ui::Page::Browse?"LOCAL FILES":"GARMENT STUDIO";
         gs_rows(v,3);
-        if(s.page==ui::Page::Avatar||s.page==ui::Page::Meshes||s.page==ui::Page::Browse)
+        if(s.page==ui::Page::SlotReview||s.page==ui::Page::Avatar||s.page==ui::Page::Meshes||s.page==ui::Page::Browse)
             for(size_t i=0;i<v.rows.size();++i)if(v.rows[i].act==ui::Back)v.modelBack=int(i);
         return;
     }
@@ -1284,6 +1385,8 @@ bool gs_rows(CcView& v, int page)
     if (!g_cfg.additem || page != 3)
         return false;
     if (!gstudio::g_open) {
+        cc_row(v,0,"Create garment",mgs::ui::CreateGarment,0,"New or saved");
+        cc_row(v,0,"Edit worn item",mgs::ui::WornList,0,"Stock, VF or imported");
         cc_row(v, 0, "Custom clothing", mgs::ui::Open, 0, "Import, fit and wear your own garments");
         if (!gstudio::g_notes.empty()) {  // 0.41.2: what the last Wear did, on the page F5 opens on
             cc_row(v, 4, gstudio::g_notes.text());
@@ -1302,7 +1405,14 @@ bool gs_rows(CcView& v, int page)
         v.studio = int(first);
         const int lead = gstudio::g_host.lead();
         cc_row(v, 2, std::string(g_cc.page==P_MODELS?"MODELS   /   ":"CUSTOM CLOTHING - ") + std::string(lead == 1 ? "JASON" : lead == 2 ? "LUCIA" : "NOT AVAILABLE"));
-        if((gstudio::g_studio.page==mgs::ui::Page::Avatar || gstudio::g_studio.page==mgs::ui::Page::Meshes) &&
+        if(gstudio::g_studio.page==mgs::ui::Page::SlotReview){
+            if(gstudio::g_local_avatar){
+                cc_row(v,4,"Fitted preview");
+                v.rows.back().pic=98;
+                v.rows.back().outfitPhoto=gstudio::g_local_avatar;
+            }else cc_row(v,4,"Fitted preview unavailable.");
+        }
+        if((gstudio::g_studio.page==mgs::ui::Page::Parts || gstudio::g_studio.page==mgs::ui::Page::Avatar || gstudio::g_studio.page==mgs::ui::Page::Meshes) &&
            gstudio::g_local_avatar && !gstudio::g_studio.inspected.parts.empty()){
             cc_row(v,4,"Source model preview");
             v.rows.back().pic=98;
@@ -1366,9 +1476,18 @@ bool gs_press(const CcRow& r, int chip)
     const auto page_before = s.page;
     const bool open_before = gstudio::g_open;
     try {
+        if(r.act==mgs::ui::Open||r.act==mgs::ui::Close)s.cancel_layer_preview();
         if (r.act == mgs::ui::Open) {
             gstudio::g_open = true;
-            s.page = mgs::ui::Page::Home;
+            if(s.run==mgs::ui::Run::None)s.page = mgs::ui::Page::Home;
+        } else if((r.act==mgs::ui::CreateGarment||r.act==mgs::ui::WornList)&&!gstudio::g_open){
+            if(s.run==mgs::ui::Run::None&&gstudio::g_host.lead()){
+                gstudio::g_open=true;s.page=mgs::ui::Page::Home;s.tick();s.press(r.act,0);
+            }else{
+                g_cc_note=s.run!=mgs::ui::Run::None?"Wait for the converter or cancel it first.":
+                    "Open Clothes on the played character and wait for the preview.";
+                return true;
+            }
         } else if (r.act == mgs::ui::Close) {
             if (s.run != mgs::ui::Run::None) {
                 g_cc_note = "Wait for the converter or cancel it first.";
@@ -1376,9 +1495,21 @@ bool gs_press(const CcRow& r, int chip)
             }
             gstudio::g_open = false;
         } else {
-            if(r.act==mgs::ui::Edit)gstudio::g_local_avatar.reset();
+            if(r.act==mgs::ui::Edit||r.act==mgs::ui::EditWorn||r.act==mgs::ui::LinkedWorn)gstudio::g_local_avatar.reset();
             s.press(r.act, r.arg, chip);
+            if(s.page==mgs::ui::Page::Wearing&&(r.act==mgs::ui::ChooseWorn||r.act==mgs::ui::NativeStyle||r.act==mgs::ui::Back)){
+                gstudio::g_opening={};++g_cc.top;g_cc.sel=0;
+            }
+            if(s.page==mgs::ui::Page::Construct&&(r.act==mgs::ui::Precision||r.act==mgs::ui::Back)){
+                gstudio::g_opening={};++g_cc.top;g_cc.sel=0;
+            }
         }
+    } catch (const mgs::Error& e) {
+        // The synchronous host can report the same file refusal that a
+        // worker normally returns. Keep the editable preview in either case.
+        if(s.run==mgs::ui::Run::None && (r.act==mgs::ui::SaveContour || r.act==mgs::ui::SaveCopy)){
+            s.note=e.what();s.note_bad=true;
+        }else gstudio::contain("press",e.what());
     } catch (const std::exception& e) {
         gstudio::contain("press", e.what());
     }

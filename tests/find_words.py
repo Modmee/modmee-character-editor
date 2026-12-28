@@ -49,7 +49,7 @@ struct Setting{const char *label,*head;};
 std::vector<Setting> su_settings(){return {{"Stop time while editing","Menu"},{"Night light","Menu"}};}
 constexpr int FS_N=1,CF_N=1;struct{const char *label,*sect;}FS_CTLS[]={{"Nose bridge","Nose"}},CF_CTLS[]={{"Tops: chest",""}};
 struct{bool on=false;}g_pe;struct{bool cross=false;}g_subj;
-struct Ctl{int id;std::string group;};std::vector<Ctl> g_cc_ctls={{1,"Face"}};std::vector<std::string> g_cc_groups={"Face"};
+struct Ctl{int id;std::string group;bool dead=false;};std::vector<Ctl> g_cc_ctls={{1,"Face"}};std::vector<std::string> g_cc_groups={"Face"};
 struct Pair{int l,m;const char* label;}CC_PAIRS[1]={};const Pair* cc_pair_of(int){return nullptr;}
 bool cc_hidden(const Ctl&){return false;}bool cg_has(int){return false;}std::string cc_slider_name(const Ctl&){return "Jaw";}
 namespace variants{std::string hex(int){return "00000001";}}

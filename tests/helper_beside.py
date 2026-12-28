@@ -50,6 +50,8 @@ void touch(const std::filesystem::path& p) { wait_for(p.string().starts_with(gon
 namespace std::slowfs {
 using namespace std::filesystem;
 inline bool is_directory(const path& p, error_code& ec) { touch(p); return filesystem::is_directory(p, ec); }
+inline bool is_regular_file(const path& p) { touch(p); return filesystem::is_regular_file(p); }
+inline file_time_type last_write_time(const path& p) { touch(p); return filesystem::last_write_time(p); }
 inline bool is_regular_file(const path& p, error_code& ec) { touch(p); return filesystem::is_regular_file(p, ec); }
 inline bool create_directories(const path& p, error_code& ec) { touch(p); return filesystem::create_directories(p, ec); }
 inline uintmax_t remove_all(const path& p, error_code& ec) { touch(p); return filesystem::remove_all(p, ec); }
@@ -491,7 +493,7 @@ with TemporaryDirectory() as tmp:
     (t / "slow_files.hpp").write_text(files.replace("namespace furrvi {", "namespace slowfurrvi {\nusing namespace furrvi;").replace("std::filesystem::", "std::slowfs::").replace("std::ifstream", "std::slowfs::ifstream")
                                       .replace("std::chrono::steady_clock", "TestClock"))
     (t / "helper.cpp").write_text(code)
-    subprocess.run(["clang++", "-std=c++20", "-O1", "-DMGS_TEST_PINS", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-pthread", "-I", str(src), "-I", str(t), "-I", str(Path(__file__).resolve().parent),
+    subprocess.run(["clang++", "-std=c++20", "-O1", "-DMGS_TEST_PINS", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-pthread", "-I", str(src), "-I", str(src / "garment_studio"), "-I", str(t), "-I", str(Path(__file__).resolve().parent),
                     str(t / "helper.cpp"), "-o", str(t / "helper")], check=True)
     _in_time.run(t / "helper", t, limit=60)
 if new:

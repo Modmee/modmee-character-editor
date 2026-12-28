@@ -45,7 +45,11 @@ def check(ok, *what):
 tick = (root/'source/src/garment_studio.inc').read_text().split('\nvoid gs_tick()\n', 1)[1].split('\n}\n', 1)[0]
 check(0 < tick.find('furrvi_finished();') < tick.find('g_studio.tick();'), 'gs_tick: furrvi_finished before the tick')
 # A file that is being saved is looked after on every tick, whatever F5 shows.
-check(0 < tick.find('furrvi_export_tick();') < tick.find('browser::b.open'), 'gs_tick: furrvi_export_tick before everything that returns')
+# The first browser state read now cancels a layer preview without leaving the tick.
+# Check the actual handoff and the first return in the enabled path.
+enabled = tick[tick.index('try {'):]
+check(0 < enabled.find('furrvi_export_tick();') < enabled.find('browser::tick();') < enabled.find('return;'),
+      'gs_tick: furrvi_export_tick before browser work and the first early return')
 
 
 def png(w, h, data=b'\0'*1000):

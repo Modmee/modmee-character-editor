@@ -275,6 +275,15 @@ int main(int argc, char** argv)
             load_cfg(false);  // the game's tick, within a second
         } else if (what == "pack") {
             std::filesystem::copy_file(g_dir / "modmee_language.zh-CN.tsv", g_dir / ("modmee_language." + arg + ".tsv"));
+        } else if (what == "hide" || what == "unreadable") {
+            const auto pack = g_dir / ui_lang_file(arg);
+            std::filesystem::rename(pack, g_dir / "held.tsv");
+            if (what == "unreadable") std::filesystem::create_directory(pack);  // Linux opens it but fgets fails
+        } else if (what == "restore") {
+            path += " [" + g_cc_note + "]";
+            const auto pack = g_dir / ui_lang_file(arg);
+            if (std::filesystem::is_directory(pack)) std::filesystem::remove(pack);
+            std::filesystem::rename(g_dir / "held.tsv", pack);
         } else {
             tick([&] {  // the page is built, then the press goes on from the value it shows
                 cc_build(v);
@@ -316,9 +325,14 @@ CASES = [
     ('language=en\n', ['file:language=ko-KR\n', 'file:language=zh-CN\n'], 'zh-CN', 2),
 ]
 # the languages a row of presses goes through
+UNAVAILABLE = '[Could not read the language pack. Nothing changed.]'
 PRESSES = [
     ('language=en\n', ['right:', 'right:', 'left:', 'left:'], 'en', 4, 'ko-KR zh-CN ko-KR en'),  # as on 23 December
     ('language=en\n', ['pack:zz-ZZ', 'again:', 'left:'], 'zz-ZZ', 2, 'en zz-ZZ'),  # the new pack is the last in the list
+    # The list was built before a pack went away. Keep the old words and setting until a successful press.
+    ('language=ko-KR\n', ['hide:zh-CN', 'right:', 'restore:zh-CN'], 'ko-KR', 1, 'ko-KR ' + UNAVAILABLE),
+    ('language=zh-CN\n', ['unreadable:ko-KR', 'press:ko-KR', 'restore:ko-KR'], 'zh-CN', 1, 'zh-CN ' + UNAVAILABLE),
+    ('language=en\n', ['hide:ko-KR', 'press:ko-KR', 'restore:ko-KR', 'press:ko-KR'], 'ko-KR', 2, 'en ' + UNAVAILABLE + ' ko-KR'),
 ]
 # nothing to read again: Settings > Language loaded its pack already, or the file names the same language
 QUIET = [
@@ -359,9 +373,25 @@ with tempfile.TemporaryDirectory() as d:
             bad.append(f'{story}: the panel was asked to draw {draws} times, not {draw}')
     # the word differs in each language, so words kept from the language before would show
     assert len(set(words[c] for c in ('en', 'zh-CN', 'ko-KR'))) == 3, words
+    # The first 2048-byte row still fits with a UTF-8 BOM and Windows line endings.
+    # Check that row itself, then the name and a translation that come after it.
+    folder = pathlib.Path(d) / 'boundary'
+    folder.mkdir()
+    for key in (WORD, 'Other'):
+        value = 'x' * (2048 - len(key) - 1)
+        pack = f'{key}\t{value}\r\n#name: Sample\r\n'
+        if key != WORD:
+            pack += f'{WORD}\tLater\r\n'
+        (folder / 'modmee_language.zz.tsv').write_bytes(pack.encode('utf-8-sig'))
+        out = subprocess.run([exe, str(folder), 'language=zz\n', 'again:'], check=True, capture_output=True,
+                             text=True).stdout.splitlines()
+        expected = 'zz / ' + (value if key == WORD else 'Later') + ' / Sample of 2'
+        if out[:4] != [expected] * 4:
+            bad.append(f'UTF-8 BOM and 2048-byte first row ({key}): F5 lost the pack name or translation')
     for b in bad:
         print('FAIL ' + b)
     if bad:
-        sys.exit(f'{len(bad)} of {len(CASES) + len(PRESSES) + len(QUIET)}: the menu does not follow the language chosen or saved')
+        sys.exit(f'{len(bad)} of {len(CASES) + len(PRESSES) + len(QUIET) + 2}: the menu does not follow the language chosen or saved')
+    print('PASS UTF-8 BOM and 2048-byte first row: first and later translations and pack name survive rescan')
     print(f'PASS language_ini: {len(CASES)} saves of modmee.ini while the game runs draw what a start with that file '
           f'draws; {len(QUIET)} without a new language read no pack again; presses go on from the row on every thread of the game')

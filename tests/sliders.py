@@ -394,6 +394,14 @@ int main(int argc, char** argv)
     }
     CHECK(g_cc_names_n.game == 1 && g_cc_names_n.named == 3 && g_cc_names_n.hidden == 3 && g_cc_names_n.unknown == 1 && g_cc_names_n.never == 1,
           "counts game %d named %d hidden %d unknown %d never %d", g_cc_names_n.game, g_cc_names_n.named, g_cc_names_n.hidden, g_cc_names_n.unknown, g_cc_names_n.never);
+    {
+        CcCtl dead;
+        dead.id=0xc0fd5915u;
+        dead.group=CC_DEAD; dead.label="No movement";
+        g_cc_ctls={dead};g_cc_more_all=false;
+        cc_names_apply();
+        CHECK(cc_hidden(g_cc_ctls.front()),"A named channel with a fixed Hidden measurement stays inactive");
+    }
     // a stop part-way puts back the control under test and leaves the list alone
     {
         game_reset(); G_LAG = 6; g_dir = tmp; std::filesystem::remove(tmp / "modmee_controls.txt");

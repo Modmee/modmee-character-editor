@@ -121,7 +121,7 @@ int st_bone_id(const char* name){
     return -1;
 }
 // @mesh
-struct CcCtl{unsigned id;bool rev=false;};
+struct CcCtl{unsigned id;bool rev=false,dead=false;};
 std::vector<CcCtl> g_cc_ctls;
 std::map<unsigned,float> g_cc_over;
 int g_cc_skin,g_cc_warmth,g_cc_marks,g_cc_wet,againMask,g_cc_zone[3];

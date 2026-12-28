@@ -328,6 +328,19 @@ def import_notes(stage):
     names=('left_out','brought_along','placed_joints','turned','bones_found_by','see_through','simplified','fingers')
     return {k:said[k] for k in names if said.get(k)}
 
+def studio_receipt(ready,profile,lead,credit):
+    """Bind the reviewed assembly to all immutable inputs before atomic publication."""
+    header=f"fr1 {profile['i']} {lead} {profile['kit']} {credit['sha256']} {credit['assembled']}"
+    kit='kits/additem-arm3-f/'
+    paths=['asked.txt','custom.txt','CREDIT.txt','CREDIT.json','modmee_people.txt',
+           'pack/verified.txt',kit+'additem.txt',kit+'manifest.txt','pack/variants.ttpf','diffuse.png']
+    paths.extend(kit+profile['stem']+'_whole'+suffix+'.zdd' for suffix in ('','+hi','+lo'))
+    if (ready/kit/'regions.bin').exists():paths.append(kit+'regions.bin')
+    record=header+'\n'+''.join(name+' '+sha((ready/name).read_bytes())+'\n' for name in paths)
+    ticket=header+' '+sha(record.encode('ascii'))
+    (ready/'studio-v1.txt').write_bytes(ticket.encode('ascii'))
+    return ticket
+
 def check_duplicate(folder,credit):
     for p in slots():
         i=p['i']
@@ -344,7 +357,9 @@ def check_duplicate(folder,credit):
         installation.verify_slot(old,p)
         module=folder.parent/f'modmee_character_{i}.asi'
         require(module.is_file() and module.stat().st_size>0,f'Slot {i} needs module repair with the game closed')
-        raise ValueError(f'Already imported in slot {i}. Use Imported characters after restarting')
+        if info.get('studioLead') in (1,2):
+            raise ValueError(f'Already imported in slot {i}. Open that saved slot in Models')
+        raise ValueError(f'Already imported in slot {i}. Check Imported characters')
 
 def preflight_rig(rig):
     from gta6imp.autofit import REFERENCES,absent,other_version
@@ -398,11 +413,17 @@ def main():
                         help='Composite a matching RGBA PNG onto a base material. Repeat to stack.')
     parser.add_argument('--joint', action='append', default=[], metavar='SOURCE=TARGET',
                         help='Map an exact source joint name to ' + ', '.join(wholechar.NAMES))
+    parser.add_argument('--studio-lead',type=int,choices=(1,2),help=argparse.SUPPRESS)
+    parser.add_argument('--studio-recipe',help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.studio_lead:
+        require(args.browser_job and not args.static and not args.finished,'Studio characters need their model rig')
+    if args.studio_recipe:
+        require(args.browser_job and re.fullmatch('[0-9a-f]{64}',args.studio_recipe),'Invalid studio job')
     if args.browser_job or args.browser_sha:
         require(args.browser_job and args.browser_sha and args.model and args.rig and args.plugins and
                 all(v is None or v is False or v==[] for k,v in vars(args).items()
-                    if k not in ('browser_job','browser_sha','model','rig','plugins','static','finished','limbs_on_joints')),
+                    if k not in ('browser_job','browser_sha','studio_recipe','studio_lead','model','rig','plugins','static','finished','limbs_on_joints')),
                 'The browser can only create a new slot')
     wholechar.LIMBS_ON_JOINTS=args.limbs_on_joints
     # The switch itself is read, for an import from F5 (its converter program hands over what it did in 0.42.7) and for one by hand.
@@ -484,7 +505,7 @@ def main():
     people=installation.catalogue(root)
     folder.mkdir(exist_ok=True)
     require(not folder.is_symlink() and folder.resolve().parent==root,'Invalid character folder')
-    if credit:check_duplicate(folder,credit)
+    if credit and not args.studio_recipe:check_duplicate(folder,credit)
     profile=next((b for b in slots() if not any(os.path.lexists(path) for path in
         (folder/str(b['i']),root/f"modmee_character_{b['i']}.asi",folder/f".install-{b['i']}"))),None)
     if args.replace_slot is not None:
@@ -498,6 +519,14 @@ def main():
             source=stage/('reviewed.vrm' if args.model.suffix.lower()=='.vrm' else 'reviewed.glb')
             source.write_bytes(snapshot)
             del snapshot
+            if args.studio_recipe:
+                from studio_recipe import revise, assembly
+                edited=stage/('revision'+source.suffix)
+                credit['originalAssembly']=credit['assembled']
+                credit['assembled'],layer,args.clothing=revise(args.browser_job,args.studio_recipe,source,edited,args.finished)
+                if layer:credit['studioLayer']=layer
+                check_duplicate(folder,credit)
+                source=edited
             print('BROWSER_FIT',flush=True)
         else:source=prepare_source(stage,root)
         convert(source,args.rig,stage,profile,args.atlas,model_palette.parse(args.set),args.static,joints,args.clothing,args.smooth_weights,args.legacy_layout,args.finished)
@@ -511,9 +540,17 @@ def main():
         shutil.copyfile(people,ready/'modmee_people.txt')
         if credit:
             _,current=browser_input(args.model,args.browser_sha,args.browser_job,args.static,args.finished)
+            if args.studio_recipe:
+                current['originalAssembly']=current['assembled']
+                current['assembled']=assembly(source,layer)
+                if layer:
+                    require(sha(args.clothing[0].path.read_bytes())==layer['sha256'],'Extra layer changed while fitting')
+                    current['studioLayer']=layer
             require(current==credit,'Model changed while fitting')
             notes=import_notes(stage)
             if notes:credit['changes']=notes
+            if args.studio_lead:
+                credit['studioLead']=args.studio_lead
             (ready/'CREDIT.json').write_text(json.dumps(credit,ensure_ascii=False,indent=2),encoding='utf-8')
             (ready/'CREDIT.txt').write_text(credit['source']+'\nAdapted in Modmee for the FR1 character rig. See CREDIT.json for metadata.\n',encoding='utf-8')
             label=credit['title'] or args.model.stem
@@ -524,11 +561,14 @@ def main():
         shutil.copyfile(template,module)
         require(sha(module.read_bytes())==sha(template.read_bytes()),'Incomplete module')
         if args.replace_slot is None:
+            if args.studio_lead:
+                ticket=studio_receipt(ready,profile,args.studio_lead,credit)
             installation.publish(ready,module,folder,profile)
+            if args.studio_lead:print('STUDIO_BUILT '+ticket,flush=True)
         else:
             backup=installation.replace_slot(ready,folder,profile,module)
             print('Previous slot backed up at',backup)
-    print('Selected slot',i,'- after a normal restart open F5 > Character > Imported characters > Play as.')
+    if not args.studio_lead:print('Selected slot',i,'- after a normal restart open F5 > Character > Imported characters > Play as.')
 
 def reason(error):
     """The words of our own checks as they are. Anything Python itself stumbled over means that the file does not add up."""

@@ -990,6 +990,14 @@ void cc_names_apply()
     CcNameCount n;
     for (CcCtl& c : g_cc_ctls) {
         const auto it = std::find_if(std::begin(CC_NAMES), std::end(CC_NAMES), [&](const CcName& x) { return x.id == c.id; });
+        // A known name is not proof that this rig responds. The v2
+        // measurement takes precedence over the static label.
+        if(g_cc_ctl_v2 && (c.group==CC_DEAD || (c.dead && c.region==CC_DEAD)) && it!=std::end(CC_NAMES)){
+            c.region=CC_DEAD;c.group=CC_UNNAMED;c.label=it->label;
+            c.sure=true;c.dead=true;c.area=-1;
+            ++n.hidden;
+            continue;
+        }
         if (it != std::end(CC_NAMES)) {
             c.group = it->group;
             c.label = it->label;
@@ -1156,6 +1164,8 @@ constexpr float g_cg_fovk = 1.f;  // the camera's angle is used as the game give
 constexpr bool g_cg_hfov = false, g_cg_rad = true;
 constexpr int CG_MAX = 32;
 struct CgPub {
+    int event[CG_MAX]={}; // stable region + visit, independent of screen order
+    char positive[CG_MAX]={},negative[CG_MAX]={};
     bool on = false;
     int n = 0;
     float x[CG_MAX] = {}, y[CG_MAX] = {}, hs[CG_MAX] = {}, vs[CG_MAX] = {}, as[CG_MAX] = {}, bs[CG_MAX] = {}, cx = 0.5f;
@@ -1249,8 +1259,8 @@ struct UiLanguage {
     void add(std::string line) {
         if (line.rfind("\xEF\xBB\xBF",0)==0) line.erase(0,3);
         while (!line.empty() && (line.back()=='\n' || line.back()=='\r')) line.pop_back();
-        // Menu labels plus the wardrobe catalog can exceed 4096 entries. Keep the 1 MiB file limit.
-        if (line.empty() || line[0]=='#' || labels.size()>=8192) return;
+        // Studio and the wardrobe catalog together exceed 8192 entries. Keep the 1 MiB file limit.
+        if (line.empty() || line[0]=='#' || labels.size()>=16384) return;
         size_t tab=line.find('\t');
         if (!tab || tab==std::string::npos || tab+1>=line.size() || line.size()>2048) return;
         for (size_t i=0;i<line.size();++i)
@@ -1261,7 +1271,7 @@ struct UiLanguage {
     static bool read(const std::wstring& file, UiLanguage* into, std::string* name, bool name_only) {
         FILE* fp=_wfopen((g_dir/file).c_str(),L"rb");
         if (!fp) return false;
-        char b[2052];
+        char b[3 + 2048 + 2 + 1];  // UTF-8 BOM, full row, CRLF and terminating null
         size_t bytes=0;
         while (fgets(b,sizeof b,fp)) {
             if ((bytes+=strlen(b))>1024*1024 || (!strchr(b,'\n') && !feof(fp))) break;
@@ -1277,14 +1287,18 @@ struct UiLanguage {
             if (name_only) continue;
             if (into) into->add(std::move(line));
         }
+        const bool ok = !ferror(fp);
         fclose(fp);
-        return true;
+        return ok;
     }
-    void load(const std::string& want) {
-        labels.clear();
+    bool load(const std::string& want) {
+        // A listed pack can disappear or fail partway through a read. Keep the current words until the read succeeds.
+        UiLanguage next;
+        if (!want.empty() && !read(ui_lang_file(want), &next, nullptr, false))
+            return false;
+        labels.swap(next.labels);
         code = want;
-        if (!want.empty())
-            read(ui_lang_file(want), this, nullptr, false);
+        return true;
     }
     bool known(const std::string& c) const {
         return std::find_if(packs.begin(), packs.end(), [&](const UiLangPack& p) { return p.code == c; }) != packs.end();
@@ -1460,6 +1474,7 @@ struct CgWin {
     bool dirty = false, shown = false, alt = false;  // alt: Shift was held when the dot was grabbed
     bool orbit = false;  // the mouse holds the picture itself (no dot): the view turns
     CgPub p;
+    int dragEvent=0;
 } g_cgw;
 constexpr COLORREF CG_KEY = RGB(1, 0, 1);
 void cg_paint()
@@ -1534,14 +1549,17 @@ void cg_paint()
         // a small label beside the dot, as wide as its words
         char bl[4][160] = {"", "", "", ""};
         const bool sh = g.drag >= 0 ? g.alt : GetAsyncKeyState(VK_SHIFT) < 0;
+        auto sign=[&](int bit){
+            return !(p.negative[act]&bit)?" (+)":!(p.positive[act]&bit)?" (-)":"";
+        };
         if (p.has[act] & 1)
-            snprintf(bl[0], sizeof bl[0], "\xE2\x86\x94 %s %+.2f", p.hname[act], p.hs[act]);
+            snprintf(bl[0], sizeof bl[0], "\xE2\x86\x94 %s%s %+.2f", p.hname[act], sign(1), p.hs[act]);
         if (p.has[act] & 2)
-            snprintf(bl[1], sizeof bl[1], "\xE2\x86\x95 %s %+.2f", p.vname[act], p.vs[act]);
+            snprintf(bl[1], sizeof bl[1], "\xE2\x86\x95 %s%s %+.2f", p.vname[act], sign(2), p.vs[act]);
         if (p.has[act] & 4)
-            snprintf(bl[2], sizeof bl[2], "Shift \xE2\x86\x94 %s %+.2f", p.aname[act], p.as[act]);
+            snprintf(bl[2], sizeof bl[2], "Shift \xE2\x86\x94 %s%s %+.2f", p.aname[act], sign(4), p.as[act]);
         if (p.has[act] & 8)
-            snprintf(bl[3], sizeof bl[3], "Shift \xE2\x86\x95 %s %+.2f", p.bname[act], p.bs[act]);
+            snprintf(bl[3], sizeof bl[3], "Shift \xE2\x86\x95 %s%s %+.2f", p.bname[act], sign(8), p.bs[act]);
         const std::string nm = p.name[act] ? p.name[act] : "";
         const int lh = cc_px(17), pad = cc_px(8);
         int lines = 1, bw = width(f1, nm);
@@ -1628,6 +1646,9 @@ LRESULT cg_catch(HWND h, UINT m, WPARAM wp, LPARAM lp)
         if (g.drag >= 0) {
             if (m != WM_MOUSEMOVE)
                 return 0;
+            if(g.drag>=g.p.n || !g.p.ok[g.drag] || g.dragEvent!=g.p.event[g.drag]){
+                g.drag=-1;ReleaseCapture();g.dirty=true;return 0;
+            }
             int dx = x - g.lx, dy = y - g.ly;
             g.lx = x, g.ly = y;
             if (!g.axis) {  // the first few pixels decide which of the two it is
@@ -1636,15 +1657,18 @@ LRESULT cg_catch(HWND h, UINT m, WPARAM wp, LPARAM lp)
                 if (std::abs(g.ax) < thr && std::abs(g.ay) < thr)
                     return 0;
                 const int has = (g.drag < g.p.n ? g.p.has[g.drag] : 0) >> (g.alt ? 2 : 0) & 3;
-                g.axis = has == 1 ? 1 : has == 2 ? 2 : std::abs(g.ax) >= std::abs(g.ay) ? 1 : 2;
+                // A missing axis must never turn a sideways gesture into a
+                // vertical edit, or a Shift gesture into a regular one.
+                g.axis = std::abs(g.ax) >= std::abs(g.ay) ? 1 : 2;
+                if(!(has & g.axis)){g.drag=-1;ReleaseCapture();g.dirty=true;return 0;}
                 dx = g.ax, dy = g.ay;
                 g.dirty = true;
             }
             const float per = 1.f / cc_px(240);
             if (g.axis == 1 && dx)
-                cc_ev(g.alt ? 11 : 8, g.drag, g.sign * dx * per);
+                cc_ev(g.alt ? 11 : 8, g.dragEvent, g.sign * dx * per);
             if (g.axis == 2 && dy)
-                cc_ev(g.alt ? 12 : 9, g.drag, -dy * per);
+                cc_ev(g.alt ? 12 : 9, g.dragEvent, -dy * per);
             return 0;
         }
         int best = -1;
@@ -1661,13 +1685,14 @@ LRESULT cg_catch(HWND h, UINT m, WPARAM wp, LPARAM lp)
         g.hover = best;
         if (best >= 0 && m == WM_LBUTTONDOWN) {
             g.drag = best;
-            g.alt = GetAsyncKeyState(VK_SHIFT) < 0 && (g.p.has[best] & 12);
+            g.alt = GetAsyncKeyState(VK_SHIFT) < 0;
+            g.dragEvent=g.p.event[best];
             g.axis = 0, g.ax = g.ay = 0, g.lx = x, g.ly = y;
             g.sign = g.p.x[best] < g.p.cx - 0.012f ? -1.f : 1.f;  // a dot left of the body's middle: pulling it outward is "more" too
             SetCapture(h);
             g.dirty = true;
         } else if (best >= 0 && m == WM_RBUTTONDOWN)
-            cc_ev(10, best);
+            cc_ev(10, g.p.event[best]);
         else if (best < 0 && m == WM_LBUTTONDOWN) {  // the picture itself: turn the view
             g.orbit = true;
             g.lx = x, g.ly = y;
@@ -2989,11 +3014,14 @@ bool g_ui3_more = false;          // ui3 (overhaul 12-19): the top bar's More fo
 constexpr int SU_STRIP_N = 8;
 inline std::string su_look_title(const std::string& custom, int n) { return custom.empty() ? "Look " + std::to_string(n) : custom; }
 struct Ui3Try {
-    int n = 0;             // the place tried on (0: none)
+    int n = 0;             // saved place, 0 for none, negative for a person on Outfits
     uint32_t who = 0;      // whose
     size_t depth = 0;      // the undo list's length right after it went on: anything changed since keeps it
     std::string what;      // its name, also the undo step's (one Esc / B or UNDO takes exactly that step back)
-    int page = 0;          // where: P_WHO (a saved character's place) or P_OUTFITS (a saved outfit)
+    int page = 0;          // P_WHO or P_OUTFITS
+    uint32_t wardrobe = 0, load = 0;
+    uintptr_t copy = 0;
+    double visit = 0;
 };
 Ui3Try g_ui3_try;         // Enter / A on a used place tries it on; KEEP (or Enter / A on it again) keeps it; Esc / B goes back
 int g_ui3_slot_more = 0;  // the place whose MORE fold is open (Replace, Rename, Remove, Load a part)
@@ -3678,7 +3706,7 @@ void cc_touch()
 }
 bool cg_has(uint32_t id)
 {
-    return id && std::any_of(g_cc_ctls.begin(), g_cc_ctls.end(), [&](const CcCtl& c) { return c.id == id && !cc_hidden(c); });
+    return id && std::any_of(g_cc_ctls.begin(), g_cc_ctls.end(), [&](const CcCtl& c) { return c.id == id && !c.dead && !cc_hidden(c); });
 }
 float cg_val(uint32_t id)
 {
@@ -3688,23 +3716,22 @@ float cg_val(uint32_t id)
 // one value for a control with a "more" and a "less" input: above zero is more, below zero is less
 float cg_pair(uint32_t m, uint32_t l)
 {
-    if (!cg_has(m))
-        return 0;
-    return (cg_val(m) - cc_base_of(m)) - (cg_has(l) ? cg_val(l) - cc_base_of(l) : 0.f);
+    return (cg_has(m) ? cg_val(m) - cc_base_of(m) : 0.f) - (cg_has(l) ? cg_val(l) - cc_base_of(l) : 0.f);
 }
 void cg_pair_range(uint32_t m, uint32_t l, float& lo, float& hi)
 {
-    const bool hl = cg_has(l);
-    const float bm = cc_base_of(m), bl = hl ? cc_base_of(l) : 0.f;
-    lo = std::min(hl ? -(CC_MAX_CTL - bl) : CC_MIN_CTL - bm, 0.f);
-    hi = std::max(CC_MAX_CTL - bm, 0.f);
+    const bool hm = cg_has(m), hl = cg_has(l);
+    const float bm = hm ? cc_base_of(m) : 0.f, bl = hl ? cc_base_of(l) : 0.f;
+    // Either side can be absent from a measured list. True singles (l==0)
+    // still accept signed offsets, including muscle.
+    lo = std::min(hl ? -(CC_MAX_CTL - bl) : l || !hm ? 0.f : CC_MIN_CTL - bm, 0.f);
+    hi = hm ? std::max(CC_MAX_CTL - bm, 0.f) : 0.f;
 }
 void cg_pair_add(uint32_t m, uint32_t l, float d, bool reset, bool direct = true)
 {
-    if (!cg_has(m))
-        return;
-    const bool hl = cg_has(l);
-    const float bm = cc_base_of(m), bl = hl ? cc_base_of(l) : 0.f;
+    const bool hm = cg_has(m), hl = cg_has(l);
+    if (!hm && !hl) return;
+    const float bm = hm ? cc_base_of(m) : 0.f, bl = hl ? cc_base_of(l) : 0.f;
     float lo = 0, hi = 0;
     cg_pair_range(m, l, lo, hi);
     const float s = reset ? 0.f : std::clamp(cg_pair(m, l) + d, lo, hi);
@@ -3716,7 +3743,7 @@ void cg_pair_add(uint32_t m, uint32_t l, float d, bool reset, bool direct = true
             g_cc_over[id] = std::clamp(v, CC_MIN_CTL, CC_MAX_CTL);
         cc_retry_slider(id, direct);
     };
-    put(m, bm + (hl ? std::max(s, 0.f) : s), bm);
+    if (hm) put(m, bm + (l ? std::max(s, 0.f) : s), bm);
     if (hl)
         put(l, bl + std::max(-s, 0.f), bl);
     cc_touch();
@@ -3753,7 +3780,7 @@ float cc_macro(int act)
     int n = 0;
     if (act == A_FAT) {
         for (const CcPair& p : CC_PAIRS)
-            if (p.fat && cg_has(p.m))
+            if (p.fat && (cg_has(p.m) || cg_has(p.l)))
                 sum += cg_pair(p.m, p.l), ++n;
     } else
         for (uint32_t id : CC_MUSCLE)
@@ -3766,7 +3793,7 @@ int cc_macro_n(int act)
     int n = 0;
     if (act == A_FAT) {
         for (const CcPair& p : CC_PAIRS)
-            n += p.fat && cg_has(p.m);
+            n += p.fat && (cg_has(p.m) || cg_has(p.l));
     } else
         for (uint32_t id : CC_MUSCLE)
             n += cg_has(id);
@@ -3774,17 +3801,6 @@ int cc_macro_n(int act)
 }
 constexpr auto& CC_MACRO_LO=modmee::motion::macroLow;
 constexpr auto& CC_MACRO_HI=modmee::motion::macroHigh;
-void cc_macro_set(int act, float v)
-{
-    if (act == A_FAT) {
-        for (const CcPair& p : CC_PAIRS)
-            if (p.fat && cg_has(p.m))
-                cg_pair_add(p.m, p.l, v - cg_pair(p.m, p.l), false);
-    } else
-        for (uint32_t id : CC_MUSCLE)
-            if (cg_has(id))
-                cg_pair_add(id, 0, v - cg_pair(id, 0), false);
-}
 // what the page's sliders show, in order: a control with two inputs once
 std::vector<const CcCtl*> cc_page_ctls()
 {
@@ -3793,7 +3809,7 @@ std::vector<const CcCtl*> cc_page_ctls()
         for (const auto& c : g_cc_ctls) {
             if (c.group != g_cc_groups[g_cc.page] || cc_hidden(c))
                 continue;
-            if (const CcPair* p = cc_pair_of(c.id); p && p->l == c.id && cg_has(p->m))
+            if (const CcPair* p = cc_pair_of(c.id); p && !c.dead && p->l == c.id && cg_has(p->m))
                 continue;  // the "less" input: it is the left half of the slider of its "more"
             v.push_back(&c);
         }
@@ -5519,7 +5535,9 @@ void cv_hook_release()  // the mod is being reloaded: the stub stays, it just ca
             Sleep(1);
     }
 }
+#include "core/body_camera.hpp"
 struct CcCam {
+    body_camera::Motion focus;
     float head = 180, pitch = 4;  // degrees: 180 = in front of the character; up
     float dist = 2.6f, lift = 0;  // metres from the point looked at; that point moved up or down
     int view = -1;                // the lit button (3 legs, 4 feet: shop framings with no button)
@@ -5543,6 +5561,8 @@ void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the fro
     g_ccam.framed = true;
     g_ccam.view = std::clamp(v, 0, 4);
     g_ccam.low = g_ccam.view == 3 ? 1 : g_ccam.view == 4 ? 2 : 0;
+    g_ccam.focus.legs=float(g_ccam.low==1);
+    g_ccam.focus.feet=float(g_ccam.low==2);
     g_ccam.head = 180;
     g_ccam.lift = 0;
     static const float PITCH[5] = {2.f, 4.f, 6.f, 14.f, 20.f}, DIST[5] = {1.0f, 1.9f, 3.7f, 2.2f, 1.5f};  // legs/feet: the game's shop looks down 15 and 22 degrees
@@ -5551,14 +5571,25 @@ void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the fro
     static const char* const NAME[5] = {"face", "upper body", "whole body", "legs", "feet"};
     logf("view: %s", NAME[g_ccam.view]);
 }
+void cc_cam_choose(int v)
+{
+    cc_view_touched();
+    const int view=std::clamp(v,0,4);
+    g_ccam_behind=false;
+    g_ccam.view=view;
+    g_ccam.focus.restore(body_camera::framing(view));
+}
 void cc_cam_turn(float dh, float dp)
 {
+    g_ccam.focus.stop();
+    g_ccam.framed=true;
     cc_view_touched();  // VIEWCOVER-2 (a drag on the view, the pad's stick)
     g_ccam.head = std::remainder(g_ccam.head + dh, 360.f);
     g_ccam.pitch = std::clamp(g_ccam.pitch + dp, -35.f, 75.f);
 }
 void cc_cam_zoom(float steps)
 {
+    g_ccam.focus.stop();
     cc_view_touched();  // VIEWCOVER-2 (the wheel, the pad's stick)
     g_ccam.dist = std::clamp(g_ccam.dist * std::pow(0.88f, steps), 0.3f, 6.f);
     g_ccam.framed = true;
@@ -8715,9 +8746,23 @@ struct CcDoll {
     bool crossed = false;
     std::vector<uint64_t> mirror_owners;
     bool mirror_retry = false;
+#ifdef MODMEE_LOCAL_GARMENTS
+    struct Entry {
+        uintptr_t player=0, module=0;
+        uint32_t load=0, generation=0;
+        mmvf::Mode mode=mmvf::Mode::Unavailable;
+        bool incomplete=false;
+    } entry;
+#endif
     double alone = 0, tick_at = 0, place_at = 0;  // cc_doll_alone: ticks of other scripts only, since its own ran last
 } g_doll;
 
+#ifdef MODMEE_LOCAL_GARMENTS
+namespace vfhost {
+void capture_entry(CcDoll&,uintptr_t);
+bool entry_current(CcDoll&,const std::vector<Item>*);
+}
+#endif
 // Clothing specific to a donor can stream out after picking another look.
 // Keep its actual model loaded, even when no shop sells that piece.
 uint64_t outfit_owner(uint32_t h)
@@ -9257,6 +9302,9 @@ void cc_doll_tick()
         }
         d.mirror.clear();
         d.worn.clear();
+#ifdef MODMEE_LOCAL_GARMENTS
+        d.entry={};
+#endif
         d.mir_ok = false;
         d.crossed = false;
         if (d.who && d.who == g_npc.who)
@@ -9266,7 +9314,11 @@ void cc_doll_tick()
             // the real character are different"): her copy was left in the clothes the game gives a fresh copy, with her
             // set over them, while the played Lucia wears the clothes the game's save holds under the same set. Her look
             // step waits until the copy wears what she wears (cc_doll_mirroring), then puts her look on it as on her.
+#ifdef MODMEE_LOCAL_GARMENTS
+            vfhost::capture_entry(d,me);
+#else
             d.mirror = capture(player_ped());
+#endif
             if (story_body::foreign_anatomy(d.who, d.mirror)) {
                 d.crossed = true;
                 d.mirror.clear();
@@ -9502,7 +9554,11 @@ void cc_doll_tick()
                     return;
                 }
             }
-            if (!coll_valid(d.coll) || refused > 0 || !stream_start(d.coll,d.req)) {
+            if (!coll_valid(d.coll) || refused > 0 ||
+#ifdef MODMEE_LOCAL_GARMENTS
+                !vfhost::entry_current(d,nullptr) ||
+#endif
+                !stream_start(d.coll,d.req)) {
                 logf("stand-in: the game refused %d of the %zu pieces he wears (%s) - the copy keeps its own clothes", refused, d.mirror.size(), ref.c_str());
                 if (coll_valid(d.coll))
                     coll_release(d.coll);
@@ -9517,6 +9573,9 @@ void cc_doll_tick()
                 bool complete=false;
                 const auto built=coll_items(d.coll,&complete);
                 const bool ok = complete && !built.empty() && wd_preview_complete(d.mirror,built) &&
+#ifdef MODMEE_LOCAL_GARMENTS
+                    vfhost::entry_current(d,&built) &&
+#endif
                     stream_apply(d.h,d.coll,d.req);
                 logf("stand-in: requested %zu pieces for the copy, accepted=%d after %.2f s", d.mirror.size(), ok, g_now - d.mir_at);
                 coll_release(d.coll);
@@ -9542,9 +9601,12 @@ void cc_doll_tick()
                                                 (!d.worn.empty() && wd_exact_same(copy, d.worn)));
             if (seen || superseded || elapsed >= 1.5) {
                 d.mir_ok = seen;
+#ifdef MODMEE_LOCAL_GARMENTS
+                if (seen && !vfhost::entry_current(d,nullptr)) d.mir_ok=false;
+#endif
                 d.mir = 0;
                 g_next = g_now;
-                logf("stand-in: mirror %s after %.2f s", seen ? "confirmed" : superseded ? "superseded" : "unconfirmed", elapsed);
+                logf("stand-in: mirror %s after %.2f s", d.mir_ok ? "confirmed" : superseded ? "superseded" : "unconfirmed", elapsed);
             }
         }
         if (!gone && !(g_pe.on && variants::ui.page==variants::Browser::Preview))
@@ -10441,17 +10503,14 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
     if (changed) st_pp = 0;
     {
         float raw[3] = {top[0] + (mid[0] - top[0]) * k, top[1] + (mid[1] - top[1]) * k, top[2] + (mid[2] - top[2]) * k};
-        if (g_ccam.low) {  // legs / feet: aimed from the feet themselves (any size, any pose); no feet: by the hips-to-head span
-            float lf[3], rf[3];
-            const bool fl = bone("skel_l_foot", lf), fr = bone("skel_r_foot", rf);
-            raw[0] = pel[0], raw[1] = pel[1];
-            if (fl || fr) {
-                const float fz = fl && fr ? 0.5f * (lf[2] + rf[2]) : fl ? lf[2] : rf[2];
-                raw[2] = g_ccam.low == 1 ? 0.5f * (pel[2] + fz) - 0.05f : fz + 0.12f;  // the legs' middle; just above the ankles
-            } else {
-                const float span = std::clamp(hd[2] - pel[2], 0.4f, 1.2f);
-                raw[2] = pel[2] - span * (g_ccam.low == 1 ? 0.8f : 1.4f);
-            }
+        const float legs=g_ccam.focus.legs,feet=g_ccam.focus.feet;
+        if (legs+feet>0) {
+            float lf[3],rf[3];
+            const bool fl=bone("skel_l_foot",lf),fr=bone("skel_r_foot",rf);
+            const float span=std::clamp(hd[2]-pel[2],.4f,1.2f);
+            const float z=fl && fr ? .5f*(lf[2]+rf[2]) : fl ? lf[2] : fr ? rf[2] : pel[2]-1.5f*span;
+            for (int i=0;i<2;++i) raw[i]+=(pel[i]-raw[i])*(legs+feet);
+            raw[2]+=legs*(.5f*(pel[2]+z)-.05f-raw[2])+feet*(z+.12f-raw[2]);
         }
         const float raw_tall = std::clamp((hd[2] - pel[2]) / 0.64f, 1.f, 1.6f);
         const float dx = raw[0] - st_t[0], dy = raw[1] - st_t[1], dz = raw[2] - st_t[2];
@@ -11017,9 +11076,12 @@ void su_setting_press(int idx, int chip)
     if (i == 4) {  // the editor's own text: a pack next to the plugin, or the built-in English
         const int ci = std::clamp(pick, 0, static_cast<int>(g_ui_language.packs.size()) - 1);
         const std::string want = g_ui_language.packs[ci].code;
+        if (!g_ui_language.load(want)) {
+            g_cc_note = "Could not read the language pack. Nothing changed.";
+            return;
+        }
         ini_set("language", want.empty() ? "en" : want);
         load_cfg(true);
-        g_ui_language.load(want);  // the next drawing of a row shows it
         if (ui_lang_safe_code(g_cfg.language) != want && !(want.empty() && g_cfg.language == "en")) {
             g_cc_note = "Could not save the language setting.";
             return;
@@ -11059,6 +11121,8 @@ std::string cc_flags(int n, int on)
 }
 #include "wardrobe_favorites.inc"
 #include "layer_trace.inc"
+namespace body_lab { void entry(CcView&); }
+namespace finder_ui { extern int quietPage,quietRow; }
 #include "wear_ui.inc"
 #include "garment_rgb.inc"
 #include "garment_live.inc"
@@ -11553,7 +11617,7 @@ void su_surprise_part()
     int n = 0;
     for (const CcCtl* c : cc_page_ctls()) {
         const float r = (cc_rand(-1.f, 1.f) + cc_rand(-1.f, 1.f)) * 0.5f;
-        if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id) {
+        if (const CcPair* p = cc_pair_of(c->id); p && !c->dead) {
             float lo = 0, hi = 0;
             cg_pair_range(p->m, p->l, lo, hi);
             const float want = std::round((r < 0 ? -r * lo : r * hi) * 0.6f * 100.f) / 100.f;
@@ -12103,10 +12167,27 @@ struct SuPpOutfit {
 };
 std::vector<SuPpOutfit> g_su_pp;
 size_t g_su_pp_of = 0;  // g_wd_extra's size they were made from
+// Only the last unchanged trial in this visit may give up its undo step.
+bool su_pp_ready()
+{
+    return g_cc.open && g_cc.page == P_OUTFITS && cc_ui3_on() && !g_cc.cmp && !g_pe.on &&
+           !g_wear_cross && g_subj.on && !g_subj.cross && g_subj.who == g_cc_who && g_cc_who == g_who_played &&
+           g_subj.ptr && g_subj.ptr == g_doll.ptr && !g_load_now && !g_load_screen && !g_game_cut &&
+           !g_bs_on && !g_hl_transition && !fc_pending() && !lc_unconfirmed();
+}
+void su_pp_guard()
+{
+    const auto& t = g_ui3_try;
+    if (t.n < 0 && (!su_pp_ready() || !su_ui3_try_live() || t.wardrobe != g_wd_gen ||
+                    t.load != g_load_over_gen || t.visit != g_subj.since || t.copy != g_subj.ptr))
+        g_ui3_try = {};
+}
 void su_pp_build()
 {
     if (!g_wd_extra_done || g_su_pp_of == g_wd_extra.size())
         return;
+    if (g_ui3_try.n < 0)
+        g_ui3_try = {};  // the rebuilt list can assign this row to somebody else
     g_su_pp_of = g_wd_extra.size();
     g_su_pp.clear();
     std::unordered_map<uint64_t, size_t> at;  // owner -> g_su_pp
@@ -12186,8 +12267,10 @@ void su_pp_put(int i)
     wd_changed(o.who + "'s outfit is on: " + words + ". The rest stays as it was worn (None on the Clothes page takes a piece off); Undo goes back.");
     logf("creator: people's outfit - %s: %d pieces of theirs picked once as wardrobe picks (%s), body %d", o.who.c_str(), n, put.c_str(), sex);
 }
-// Direct picks take the complete donor. Copy clothes and Surprise Me
-// keep their separate wardrobe actions. Commit edits only on readback.
+// Direct picks take the complete donor. The comparison below is preview only.
+#include "layer_compare_ui.inc"
+// Copy clothes and Surprise Me keep their separate wardrobe actions.
+// Commit edits only on readback.
 struct LookClothes {
     bool on = false;
     double at = 0, ready = 0;
@@ -12780,7 +12863,7 @@ void cc_defaults(int arg)
         for (const CcCtl* c : cc_page_ctls()) {
             if (g_cc_over.erase(c->id))
                 cc_retry_slider(c->id), ++n;
-            if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id && g_cc_over.erase(p->l))
+            if (const CcPair* p = cc_pair_of(c->id); p && !c->dead && p->m == c->id && cg_has(p->l) && g_cc_over.erase(p->l))
                 cc_retry_slider(p->l), ++n;
         }
     }
@@ -12812,6 +12895,7 @@ void cc_defaults(int arg)
 #include "look_mix.inc"
 #include "shape_library.inc"
 #include "regional.inc"
+#include "body_lab.inc"
 bool g_finish_open=false;
 std::string finish_status();
 namespace surface { int automatic(); }
@@ -12847,10 +12931,13 @@ void finish_rows(CcView& v) {
 #ifndef MODMEE_CHARACTER
 #ifdef MODMEE_LOCAL_GARMENTS
 namespace vfhost {
-enum : int { Browse=18810, Cancel, Pick, Page, Apply, Slot, Save, Load };
+enum : int { Browse=18810, Cancel, Pick, Page, Apply, Slot, Save, Load, Create };
+bool can_stage();
+mmvf::Set worn_products();
+bool focus_worn(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
 void rows(CcView&);
 void press(int,int);
-void tick();
+void tick(bool);
 }
 #endif
 namespace gtaward {
@@ -12955,6 +13042,9 @@ void cc_build(CcView& v)
         g_cc.page = pages[0];
     v.tab = cc_tab_of(g_cc.page);
     look_mix::sync();
+    body_lab::sync();
+    const bool returningToClothes=body_lab::restoreClothes();
+    if(returningToClothes)g_wd_keep_search=true;
     const int look = cc_look_now();
     const std::string who = g_pe.on ? g_pe.label : !cc_other() ? "Lucia" : g_cc_who == PERSCHAR_JASON ? "Jason" : "This character";
     v.base = g_pe.on ? g_pe.label + ": a person of the world" + (g_pe.dirty ? " - private draft" : g_pe.saved ? " - saved" : "")
@@ -13212,7 +13302,10 @@ void cc_build(CcView& v)
             npc_fx::rows(v);
             cc_row(v, 4, "Part by part: Chest, Belly and the other parts in the strip at the top.");
         }
+    } else if (g_cc.page==P_BODY && body_lab::active()) {
+        body_lab::rows(v);
     } else if (g_cc.page == P_BODY) {
+        body_lab::entry(v);
         cc_pose_row(v);
         if (g_cc_who == PERSCHAR_LUCIA || g_cc_who == PERSCHAR_JASON)
             cc_row(v,0,"Body presets",A_BP_OPEN,0,"Keep my head and outfit");
@@ -13299,11 +13392,15 @@ void cc_build(CcView& v)
                 clothing_rgb::decorate(v);
             }
         }
+    } else if (g_cc.page == P_OUTFITS && layer_compare::state.active()) {
+        layer_compare::rows(v);
     } else if (g_cc.page == P_OUTFITS) {  // shop-ui (12-10): saved outfits
         v.keys = "Up/Down choose   Enter: put that outfit on   Type a name: find a person's outfit   Delete: remove a saved one   Ctrl+Z undo   Esc or F5 close";
         su_outfits_page();
         const int body = wd_clothing_body();
         cc_row(v, 2, "OUTFITS - " + cc_upper(who));
+        if (su_pp_ready())
+            cc_row(v,0,"Compare layers",layer_compare::Open,0,"Preview one layer off");
         cc_defaults_row(v);
         wd_clothes_filter_row(v);
         if (cc_ui3_on())  // ui3 (12-19): a page action, beside Defaults and the filter (under the tiles it read as part of an open tile's MORE)
@@ -13312,6 +13409,8 @@ void cc_build(CcView& v)
         gtaward::row(v);
 #ifdef MODMEE_LOCAL_GARMENTS
         vfhost::rows(v);
+        if(g_cfg.additem && !g_pe.on && !g_wear_cross && !g_cc.cmp)
+            cc_row(v,0,"Create VF wardrobe item",vfhost::Create,0,"Choose a saved garment");
 #endif
 #endif
         sleep_in::row(v);
@@ -13338,6 +13437,8 @@ void cc_build(CcView& v)
             std::string words;
             if (su_pp_pick(o, body, nullptr, &words) < 2)
                 continue;
+            if (g_ui3_try.n == -1 - static_cast<int>(i) && su_ui3_try_live())
+                words = "Trying on. Press again to keep. " + words;
             cc_row(v, 6, o.who + "'s outfit", A_PP_OUTFIT, static_cast<int>(i), words);
             ++pp;
         }
@@ -13477,12 +13578,12 @@ void cc_build(CcView& v)
         int section = -1;
         const size_t first = v.rows.size();
         for (const CcCtl* c : cc_page_ctls())
-            if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id)
+            if (const CcPair* p = cc_pair_of(c->id); p && !c->dead)
                 names.reserve(p->label);
             else
                 names.seen(cc_slider_name(*c));
         for (const CcCtl* c : cc_page_ctls()) {
-            if (const CcPair* p = cc_pair_of(c->id); p && p->m == c->id) {
+            if (const CcPair* p = cc_pair_of(c->id); p && !c->dead) {
                 float lo = 0, hi = 0;
                 cg_pair_range(p->m, p->l, lo, hi);
                 const float s = cg_pair(p->m, p->l);
@@ -13517,6 +13618,13 @@ void cc_build(CcView& v)
     if (g_cfg.editor_vk != VK_F5)  // another key opens and closes the editor (editor_key=): the help line names that one
         if (const auto at = v.keys.rfind("Esc or F5 close"); at != std::string::npos)
             v.keys.replace(at + 7, 2, g_cfg.editor_key);
+    if(returningToClothes){
+        g_wd_keep_search=false;
+        const auto row=std::find_if(v.rows.begin(),v.rows.end(),[](const CcRow& r){
+            return r.act==body_lab::Enter && r.transaction==g_cc_who;
+        });
+        if(row!=v.rows.end())g_cc.sel=int(row-v.rows.begin());
+    }
     const int n = static_cast<int>(v.rows.size());
     g_cc.sel = std::clamp(g_cc.sel, 0, std::max(0, n - 1));
     // words are never the chosen row; the colour wheel (a kind-4 row, pic 30) is a row like any other (owner 12-11 15:05:
@@ -13525,6 +13633,10 @@ void cc_build(CcView& v)
     for (int k = 0; k < n && words_at(g_cc.sel); ++k)
         g_cc.sel = (g_cc.sel + 1) % n;
     v.sel = g_cc.sel;
+    if(returningToClothes){
+        finder_ui::quietPage=g_cc.page;
+        finder_ui::quietRow=g_cc.sel;
+    }
     if (material_rgb::garmentActive()) v.dye_session = clothing_rgb::session;
     v.note = cc_file_blocked ? (g_cc.page==P_SAVED && !g_cc_note.empty() ?
         g_cc_note : "Your saved settings cannot be read right now. Trying again. The file is not changed.") : g_cc_note;
@@ -13542,12 +13654,13 @@ void cc_build(CcView& v)
     v.can_redo = !g_pe.on && !g_cc_redo.empty();
     v.cmp = g_cc.cmp;
     v.can_cmp = !g_pe.on && !(g_subj.on && g_subj.cross);
-    if (look_mix::active()) {
+    if (look_mix::active() || body_lab::active()) {
         v.can_save = v.can_reset = v.can_cmp = v.can_surprise = v.can_undo = v.can_redo = v.cmp = false;
         v.keys = "Up/Down choose   Enter / A select   Esc / B back";
         v.grab = -1;
     }
     if (variants::ui.page==variants::Browser::Preview) v.can_save=v.can_reset=false;
+    if(body_lab::active())v.keys="Left / Right adjust   Enter / A select   Esc / B cancel";
     v.who = (g_npc_browse || g_pe.on) ? 3 : g_who_played == PERSCHAR_LUCIA ? 1 : g_who_played == PERSCHAR_JASON ? 2 : 0;
     v.npc = g_pe.on ? g_pe.label : std::string();
     v.swap = cc_who_state();
@@ -13608,40 +13721,20 @@ bool cc_page_back(int pg)
 {
     return !cc_is_wd(pg) && pg != P_FACE && pg >= 0 && pg < static_cast<int>(g_cc_groups.size()) && g_cc_groups[pg] == "Back";
 }
+#include "body_focus.inc"
 void cc_auto_frame()
 {
-    static int last = 1 << 30;
-    static double pend = -1;  // the editor just opened: its camera is set up first, the page's framing comes after
+    auto& motion=g_ccam.focus;
     if (!g_cc.open) {
-        last = 1 << 30, pend = -1, g_ccam_behind = false;
+        motion={};
+        g_ccam_behind=false;
         return;
     }
-    bool now = false;
-    const int key = g_cc.page * 1000 + cc_page_view(g_cc.page);  // a new page, or a kind on it that is framed otherwise
-    if (key != last) {
-        const bool first = last == (1 << 30);
-        last = key;
-        if (first)
-            pend = g_now + 0.8;
-        else
-            now = true, pend = -1;
-    } else if (pend > 0 && g_now >= pend)
-        now = true, pend = -1;
-    if (portrait::active() || portrait::drain) { pend = -1; return; }
-    if (now && g_su_autoframe) {
-        if (g_ccam.view != cc_page_view(g_cc.page)) {
-            const float head = g_ccam.head;
-            const bool bh = g_ccam_behind;
-            cc_cam_view(cc_page_view(g_cc.page));
-            g_ccam.head = head;  // the turn the player gave the view stays
-            g_ccam_behind = bh;
-        }
-        if (const bool back = cc_page_back(g_cc.page); back != g_ccam_behind) {  // half a turn round, the player's own turn kept
-            g_ccam.head = std::remainder(g_ccam.head + 180.f, 360.f);
-            g_ccam_behind = back;
-            logf("view: %s", back ? "from behind (Back page)" : "from the front again");
-        }
-    }
+    const bool paused=portrait::active() || portrait::drain || tb_busy() || !g_ccam.held || (!g_su_autoframe && !motion.manual);
+    const int zone=motion.page==g_cc.page && motion.selection>=0 ? motion.selection :
+        cc_page_back(g_cc.page) ? body_camera::Rear : cc_page_view(g_cc.page);
+    motion.tick(g_ccam,zone,g_now,paused);
+    if (!paused && !motion.manual) g_ccam_behind=zone==body_camera::Rear;
 }
 std::vector<int> su_covers(int k);
 // Keep the selected top visible. A preview temporarily removes outer layers,
@@ -14238,7 +14331,6 @@ bool cc_panel_lock(std::unique_lock<std::mutex>& lock)
 // made: rows built earlier in this tick, from the state made_sign says; nothing was done since (rows_once)
 void cc_publish_rows(CcView* made, uint64_t made_sign)
 {
-    cc_auto_frame();
     {  // shop-ui (review): the body-swap help row comes or goes at the top of the page shown: the chosen row stays the same row
         static bool was_cross = false;
         static int was_page = 1 << 30;
@@ -14280,6 +14372,9 @@ void cc_publish_rows(CcView* made, uint64_t made_sign)
             if(first>=0)g_cc.sel=v.sel=first;
         }
     }
+    g_ccam.focus.page=g_cc.page;
+    g_ccam.focus.selection=cc_focus_zone(v);
+    cc_auto_frame();
     cc_pick_hold_tick();  // VIEWCOVER hold
     tk_lap("editor: before pictures");
     tb_tick(v);  // ui2: pictures - a tried-on piece's, the page's bake (thumbs.inc)
@@ -14740,6 +14835,8 @@ void cc_toggle()
             logf("creator: close asked - stays open for now, a person of the world has changes that are not saved (close again to leave them)");
             return;
         }
+        if(body_lab::active())body_lab::leave(false);
+        body_lab::back={};
         if (g_ccm.st) cc_meas_end("the editor closed");
         iris_live::surface::close_copy();
         clothing_rgb::processLive(true);
@@ -14929,6 +15026,78 @@ bool cc_face_wait()
     }
     return false;
 }
+namespace shape_library {
+// The ordinary body rows also run before history capture. Never accept a
+// missing signed half as an edit of the available half or erase a dormant
+// override. A manual Show all row can still probe a hidden ID on the copy.
+bool canEdit(const CcRow& r,bool drag,float frac,int step,bool reset) {
+    auto unavailable=[](){g_cc_note="Unavailable";return false;};
+    if(!body_lab::ready() || !g_cfg.shape || !g_shape_ok || body_lab::active())return unavailable();
+    const auto store=store_of(g_subj.ptr);
+    if(!store)return unavailable();
+    const auto live=dofs_of(store);
+    auto has=[&](uint32_t id){return std::any_of(live.begin(),live.end(),[&](auto& d){return d.id==id;});};
+    if(r.act==A_CTL){
+        const auto id=g_cc_ctls[r.arg].id;
+        if(!has(id))return unavailable();
+        if(reset)return g_cc_over.count(id)!=0;
+        if(g_cc_ctls[r.arg].rev)frac=1.f-frac,step=-step;
+        const float cur=cg_val(id);
+        if(!std::isfinite(cur))return unavailable();
+        const float raw=drag?std::round((CC_MIN_CTL+frac*(CC_MAX_CTL-CC_MIN_CTL))*100.f)/100.f:
+                             std::round((cur+step*.05f)*20.f)/20.f;
+        if(std::clamp(raw,CC_MIN_CTL,CC_MAX_CTL)==cur){
+            if(raw!=cur)g_cc_note="At limit";
+            return false;
+        }
+        return true;
+    }
+    if(r.arg<0 || r.arg>=int(std::size(CC_PAIRS)))return false;
+    const auto& p=CC_PAIRS[r.arg];
+    float lo,hi;
+    cg_pair_range(p.m,p.l,lo,hi);
+    const float cur=cg_pair(p.m,p.l);
+    if(!std::isfinite(cur) || !std::isfinite(lo) || !std::isfinite(hi))return unavailable();
+    const float raw=drag?std::round((lo+frac*(hi-lo))*100.f)/100.f:std::round((cur+step*.05f)*20.f)/20.f;
+    const float next=reset?0.f:std::clamp(raw,lo,hi);
+    if(!reset && ((raw<0 && lo==0 && cur<=0) || (raw>0 && hi==0 && cur>=0)))return unavailable();
+    auto touched=[&](uint32_t id,bool target){return cg_has(id) && (target || g_cc_over.count(id));};
+    const bool m=touched(p.m,next>0),l=touched(p.l,next<0);
+    if((m && !has(p.m)) || (l && !has(p.l)))return unavailable();
+    return (m || l) && (reset || std::fabs(next-cur)>=.0001f);
+}
+}
+// Stage the entire macro against one read of this copy. Missing members
+// stay untouched, even if the profile has a value for a different rig.
+void cc_macro_set(int act,float v)
+{
+    if(g_cc.page!=P_BODY || !body_lab::ready() || !g_cfg.shape || !g_shape_ok || body_lab::active() || !std::isfinite(v)){
+        g_cc_note="Wait for the character preview to settle.";
+        return;
+    }
+    const auto present=shape_library::available(store_of(g_subj.ptr));
+    modmee::shapes::Shape request;
+    for(const auto& ch:modmee::shapes::channels){
+        const auto* pair=cc_pair_of(ch.more);
+        if(act==A_FAT ? pair && pair->fat :
+            std::find(std::begin(CC_MUSCLE),std::end(CC_MUSCLE),ch.more)!=std::end(CC_MUSCLE))
+            request.values.push_back({&ch,v});
+    }
+    auto next=modmee::sculpt::mix(request,100,g_cc_over,g_finish,
+        [&](uint32_t id){return present.count(id)!=0;},cc_base_of,CC_MIN_CTL,CC_MAX_CTL);
+    if(next.changed){
+        cc_mark(act*4096+1);
+        g_regions[act-A_FAT]={};
+        g_cc_over.swap(next.over);
+        for(auto id:present){
+            auto a=next.over.find(id),b=g_cc_over.find(id);
+            if(a==next.over.end()?b!=g_cc_over.end():b==g_cc_over.end() || a->second!=b->second)
+                cc_retry_slider(id);
+        }
+        cc_touch();
+    }
+    g_cc_note=next.receipt();
+}
 void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset)
 {
     if ((r.act==A_FINISH || r.act==A_CF) && (!shape_library::regular() || r.transaction!=g_cc_who ||
@@ -14936,8 +15105,22 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
         g_subj.who!=g_cc_who || g_doll.st!=CcDoll::On || g_doll.veiled || g_doll.model ||
         (have_frac && !std::isfinite(frac)) || cc_face_wait())) return;
     if (r.act == A_FS && cc_face_wait()) return;
+    if(r.rest || (have_frac && !std::isfinite(frac)))return;
+    if(r.act==A_CTL || r.act==A_PAIR || r.act==A_FAT || r.act==A_MUSCLE){
+        if(g_pe.on || g_load_now || g_load_screen || g_subj.cross || g_wear_cross || g_bs_on ||
+           (g_doll.want && (g_doll.model || (g_doll.want_who && g_doll.want_who!=g_cc_who))))return;
+        if(r.act==A_CTL && (r.arg<0 || r.arg>=int(g_cc_ctls.size()) || cc_hidden(g_cc_ctls[r.arg])))return;
+    }
     if (r.kind != 1 || g_cc.cmp)
         return;
+    if ((r.act==A_PAIR || r.act==A_CTL) && !shape_library::canEdit(r,have_frac,frac,step,reset))
+        return;  // reject before cc_mark so a missing direction cannot clear Redo
+    if(r.act==A_FAT || r.act==A_MUSCLE){
+        const float lo=CC_MACRO_LO[r.act-A_FAT],hi=CC_MACRO_HI[r.act-A_FAT];
+        const float nv=reset?0.f:have_frac?lo+frac*(hi-lo):cc_macro(r.act)+step*.05f;
+        cc_macro_set(r.act,std::clamp(std::round(nv*100.f)/100.f,lo,hi));
+        return;
+    }
     if (r.act==regional_ui::adjust) return regional_ui::set(r,have_frac,frac,step,reset);
     if (r.act == material_rgb::slider) {
         material_rgb::channel(r.arg, have_frac, frac, step, reset);
@@ -15025,7 +15208,8 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
         break;
     }
     case A_FINISH: {
-        if (c<0 || c>=finish::Count || (have_frac && !std::isfinite(frac))) return;
+        if (c<0 || c>=finish::Count || (have_frac && !std::isfinite(frac)) ||
+            (g_cc_who==PERSCHAR_JASON && (c==finish::ChestL || c==finish::ChestR))) return;
         const int lo=finish::low(c),hi=finish::high(c,g_cc_who==PERSCHAR_JASON);
         int& x=g_finish.v[c];
         const int nv=reset ? finish::normal(c) : have_frac ?
@@ -15087,14 +15271,6 @@ void cc_set_row(const CcRow& r, bool have_frac, float frac, int step, bool reset
         const int hi = hue ? 359 : 100, unit = hue ? 3 : f == 6 ? 5 : 2;
         const int nv = reset ? start[f] : have_frac ? static_cast<int>(std::lround(frac * static_cast<float>(hi))) : *val[f] + step * unit;
         *val[f] = hue && !have_frac ? ((nv % 360) + 360) % 360 : std::clamp(nv, 0, hi);  // the keys go round the colour circle
-        break;
-    }
-    case A_FAT:
-    case A_MUSCLE: {
-        g_regions[r.act-A_FAT]={};
-        const float lo = CC_MACRO_LO[r.act - A_FAT], hi = CC_MACRO_HI[r.act - A_FAT];
-        const float nv = reset ? 0.f : have_frac ? lo + frac * (hi - lo) : cc_macro(r.act) + step * 0.05f;
-        cc_macro_set(r.act, std::clamp(std::round(nv * 100.f) / 100.f, lo, hi));
         break;
     }
     case A_PAIR: {
@@ -15335,11 +15511,22 @@ void cc_press(const CcRow& r, int chip)
     // ui3 (12-19): a saved outfit's tile on the Outfits page - the first press tries it on (its own undo step: Esc / B or
     // UNDO takes it back off), the next on the same tile (or KEEP) keeps it; the slot model of the Character page's strip
     const bool otile = r.act == A_OUTFIT && r.kind == 8 && r.gx >= 0 && g_cc.page == P_OUTFITS && cc_ui3_on();
-    if (otile) {
+    su_pp_guard();
+    const bool people = r.act == A_PP_OUTFIT && su_pp_ready();
+    if (people && (r.arg < 0 || static_cast<size_t>(r.arg) >= g_su_pp.size() ||
+                   su_pp_pick(g_su_pp[r.arg], wd_clothing_body(), nullptr, nullptr) < 2)) {
+        g_cc_note = "Outfit unavailable. Kept the current preview.";
+        return;
+    }
+    // A saved preset can be the starting look for browsing people. Keep that base.
+    if (people && g_ui3_try.n > 0 && g_ui3_try.page == P_OUTFITS)
+        g_ui3_try = {};
+    const int trial = people ? -1 - r.arg : r.arg;
+    if (otile || people) {
         g_ui3_outfit_more = 0;
-        if (g_ui3_try.n == r.arg && g_ui3_try.page == P_OUTFITS && su_ui3_try_live()) {
+        if (g_ui3_try.n == trial && g_ui3_try.page == P_OUTFITS && su_ui3_try_live()) {
             g_cc_note = "Kept: " + g_ui3_try.what + ".";
-            logf("ui3: saved outfit %d kept", r.arg);
+            logf(people ? "ui3: people outfit %d kept" : "ui3: saved outfit %d kept", r.arg);
             g_ui3_try = {};
             return;
         }
@@ -15429,9 +15616,18 @@ void cc_press(const CcRow& r, int chip)
         if(fitsTry)g_cc_undo.back().what=r.sub.empty()?"GTAFits outfit":r.sub;
         if (cmw)
             g_cc_undo.back().what = cpy_undo_what;  // copy modes: "Alicia's clothes" (the Undo / Redo note names it)
-        if (otile) {  // ui3: tried on (this step); KEEP / again keeps it, Esc / B goes back
-            g_cc_undo.back().what = "Outfit " + std::to_string(r.arg);
-            g_ui3_try = {r.arg, g_cc_who, g_cc_undo.size(), g_cc_undo.back().what, P_OUTFITS};
+        if (otile || people) {  // ui3: tried on (this step); KEEP / again keeps it, Esc / B goes back
+            g_cc_undo.back().what = people ? g_su_pp[r.arg].who + "'s outfit" : "Outfit " + std::to_string(r.arg);
+            g_ui3_try = {trial, g_cc_who, g_cc_undo.size(), g_cc_undo.back().what, P_OUTFITS};
+            if (people) {
+                g_ui3_try.wardrobe = g_wd_gen;
+                g_ui3_try.load = g_load_over_gen;
+                g_ui3_try.copy = g_subj.ptr;
+                g_ui3_try.visit = g_subj.since;
+                g_cc_note = "Trying " + g_ui3_try.what + ". Press again to keep. Esc / B goes back.";
+                logf("ui3: people outfit %d tried on", r.arg);
+                return;
+            }
             g_cc_note += (g_cc_note.empty() ? "" : " ") + std::string("Trying on: KEEP (or Enter / A again) keeps it, Esc / B goes back.");
             logf("ui3: saved outfit %d tried on", r.arg);
         }
@@ -15459,6 +15655,7 @@ void wd_layer_mode(int mode)
 }
 void cc_press_do(const CcRow& r, int chip)
 {
+    if (layer_compare::press(r)) return;
     if (variants::press(r)) return;
     if (group_pick::press(r)) return;
     if ((r.act == A_FS_RESET || r.act == A_RANDOM_FACE || (r.act == A_DEFAULTS && g_cc.page == P_FACE)) && cc_face_wait()) return;
@@ -15470,6 +15667,10 @@ void cc_press_do(const CcRow& r, int chip)
         return;
     }
 #ifdef MODMEE_LOCAL_GARMENTS
+    if(g_cc.page==P_OUTFITS&&r.act==vfhost::Create&&g_cfg.additem&&!g_pe.on&&!g_wear_cross){
+        g_cc.page=P_WD-3;g_cc.sel=0;++g_cc.top;
+        CcRow open;open.act=mgs::ui::Open;gs_press(open,-1);return;
+    }
     if(g_cc.page==P_WD-3 && !g_pe.on && !g_wear_cross && gf::press(r,chip))return;
     if((g_cc.page==P_WD-3||g_cc.page==P_MODELS) && !g_pe.on && !g_wear_cross && gs_press(r,chip))return;
     if(g_cc.page==P_WD-3 && !g_pe.on && !g_wear_cross && vw_press(r,chip))return;  // vise_wardrobe.inc
@@ -15786,7 +15987,11 @@ void cc_press_do(const CcRow& r, int chip)
         if(!g_ccam.held || !cc_pose_target()){g_cc_note="Wait for the preview.";break;}
         cycle(g_view_angle,4);
         cc_view_touched();
-        g_ccam.head=180.f+90.f*g_view_angle;
+        {
+            auto view=g_ccam.focus.read(g_ccam);
+            view.yaw=180.f+90.f*g_view_angle;
+            g_ccam.focus.restore(view);
+        }
         break;
     case A_STUDIO_TURN: {
         if(!g_ccam.held || !cc_pose_target()){g_cc_note="Wait for the preview.";break;}
@@ -15967,6 +16172,9 @@ void cc_press_do(const CcRow& r, int chip)
             sleep_in::next();
         break;
     case A_FINISH_OPEN: g_finish_open=!g_finish_open; break;
+    case body_lab::Browse: case body_lab::Camera: case body_lab::Enter: case body_lab::Return:
+        body_lab::open(r,chip);
+        break;
     case A_SHAPES_REFRESH: case A_SHAPES_HIDE: case A_SHAPES_BLEND: case A_SHAPES_APPLY:
         shape_library::press(r,chip);
         break;
@@ -16086,38 +16294,97 @@ const CgRegion CG_REGIONS[] = {
 };
 constexpr int CG_N = static_cast<int>(std::size(CG_REGIONS));
 static_assert(CG_N <= CG_MAX);
-int g_cg_map[CG_MAX] = {};  // dot on the screen -> row of CG_REGIONS, as last told to the panel
-int g_cg_shown = 0;
+// The panel can still hold a previous projection while the game thread
+// rebuilds the list. Stamp the actual region, never its compacted screen slot.
+namespace body_dots {
+using namespace modmee::sculpt;
+struct Binding {
+    body_lab::Owner owner;
+    int serial=0;
+    uint32_t wardrobe=0;
+    shape_library::Controls ids;
+    bool same()const{return owner.same() && wardrobe==g_wd_gen;}
+    bool bind(){
+        if(!g_cg_on || body_lab::active() || look_mix::active() || !g_cfg.shape ||
+           !g_shape_ok || !body_lab::ready()){
+            owner={};return false;
+        }
+        auto now=shape_library::available(store_of(g_subj.ptr));
+        if(now.empty()){owner={};return false;}
+        if(!same() || ids!=now){
+            owner.capture();wardrobe=g_wd_gen;ids=std::move(now);
+            serial=serial>=0x7fffffff/CG_MAX-1?1:serial+1;
+        }
+        return true;
+    }
+    Axis read(uint32_t m,uint32_t l)const{
+        if(!m)return {};
+        return axis(Channel{"",m,l,true},g_cc_over,[&](uint32_t id){return ids.count(id)!=0;},
+                    cc_base_of,CC_MIN_CTL,CC_MAX_CTL);
+    }
+    bool publish(CgPub& p,int i)const{
+        const auto& g=CG_REGIONS[i];
+        if((g.who==1 && owner.who!=PERSCHAR_LUCIA) || (g.who==2 && owner.who!=PERSCHAR_JASON))return false;
+        const int k=p.n;
+        auto show=[&](char bit,uint32_t m,uint32_t l,float& out){
+            auto a=read(m,l);
+            if(!a.valid)return;
+            if(a.hi>0)p.positive[k]|=bit;
+            if(a.lo<0)p.negative[k]|=bit;
+            out=a.current();
+        };
+        show(1,g.hm,g.hl,p.hs[k]);show(2,g.vm,g.vl,p.vs[k]);
+        show(4,g.am,g.al,p.as[k]);show(8,g.bm,g.bl,p.bs[k]);
+        p.has[k]=p.positive[k]|p.negative[k];
+        if(!p.has[k])return false;
+        p.event[k]=serial*CG_MAX+i;
+        p.name[k]=g.name;p.hname[k]=g.hname;p.vname[k]=g.vname;p.aname[k]=g.aname;p.bname[k]=g.bname;
+        ++p.n;
+        return true;
+    }
+} binding;
+}
 void cg_event(const CcEv& e)
 {
-    if (e.a < 0 || e.a >= g_cg_shown)
-        return;
-    const CgRegion& r = CG_REGIONS[g_cg_map[e.a]];
-    if (g_cc.cmp)
-        return;
-    cc_mark(-100 - e.a * 8 - (e.type == 10 ? 0 : e.type - 7));
-    if (e.type == 8)
-        cg_pair_add(r.hm, r.hl, e.f, false);
-    else if (e.type == 9)
-        cg_pair_add(r.vm, r.vl, e.f, false);
-    else if (e.type == 11)
-        cg_pair_add(r.am, r.al, e.f, false);
-    else if (e.type == 12)
-        cg_pair_add(r.bm, r.bl, e.f, false);
-    else {
-        cg_pair_add(r.hm, r.hl, 0, true);
-        cg_pair_add(r.vm, r.vl, 0, true);
-        cg_pair_add(r.am, r.al, 0, true);
-        cg_pair_add(r.bm, r.bl, 0, true);
-    }
+    auto& b=body_dots::binding;
+    if(e.a<=0 || !std::isfinite(e.f) || !b.bind() || e.a/CG_MAX!=b.serial)return;
+    const int i=e.a%CG_MAX;
+    CgPub check;
+    if(i>=CG_N || !b.publish(check,i))return;
+    const auto& r=CG_REGIONS[i];
+    const bool reset=e.type==editor_input::ResetDot;
+    bool marked=false;
+    auto move=[&](int action,uint32_t m,uint32_t l){
+        if(!m || (!reset && e.type!=action))return;
+        const auto a=b.read(m,l);
+        if(!a.valid)return;
+        const float cur=a.current();
+        if(!reset && ((a.lo==0 && cur<=0 && e.f<0) || (a.hi==0 && cur>=0 && e.f>0)))return;
+        const float x=reset?0.f:std::clamp(cur+e.f,a.lo,a.hi);
+        if(!reset && (e.f==0 || std::fabs(x-cur)<.0001f))return;
+        auto put=[&](uint32_t id,float base,float delta){
+            const auto val=std::clamp(base+delta,CC_MIN_CTL,CC_MAX_CTL);
+            const bool clear=std::fabs(val-base)<.0001f;
+            if(clear?!g_cc_over.count(id):cg_val(id)==val)return;
+            if(!marked){cc_mark(-193800-i*8-(e.type-editor_input::X));marked=true;}
+            if(clear)g_cc_over.erase(id);
+            else g_cc_over[id]=val;
+            cc_retry_slider(id);
+        };
+        if(a.more)put(m,a.bm,l?std::max(0.f,x):x);
+        if(a.less)put(l,a.bl,std::max(0.f,-x));
+    };
+    move(editor_input::X,r.hm,r.hl);move(editor_input::Y,r.vm,r.vl);
+    move(editor_input::AltX,r.am,r.al);move(editor_input::AltY,r.bm,r.bl);
+    if(marked){g_cc_note.clear();cc_touch();}
+    else if(!reset)g_cc_note="Unavailable";
 }
 void cg_tick()
 {
     static bool was = false;
     static uint32_t ver = 0;
     static double say_at = 0;
-    if (!(g_cg_on && g_cc.open && !g_pe.on && !(g_subj.on && g_subj.cross))) {  // no dots on the look's own body (they would move his sliders)
-        g_cg_shown = 0;  // a dot event still on its way finds no dot
+    if (!body_dots::binding.bind()) {
         if (was) {
             std::unique_lock<std::mutex> lk(g_ccui.mx, std::defer_lock);
             if (!cc_panel_lock(lk)) return;  // (the next tick takes the dots off)
@@ -16131,7 +16398,7 @@ void cg_tick()
     CgPub p;
     p.on = true;
     StSkel s;
-    const uintptr_t pp = player_ptr();
+    const uintptr_t pp = body_dots::binding.owner.copy;
     vise::NativeCall c1{}, c2{}, c3{};
     c2.push_i32(2);
     const bool ok = pp && site_ok(S_BONE_ID_TO_IDX) && site_ok(S_SKEL_WORLD_POS) && st_open(pp, s) && call(0x13D4BE90ACAD1FDAULL, c1) &&  // GET_FINAL_RENDERED_CAM_COORD
@@ -16170,20 +16437,10 @@ void cg_tick()
         const bool have_pel = pel_bone && screen(pel, px, py);
         if (have_pel)
             p.cx = px;
-        const bool lucia = !cc_other();
         for (int i = 0; i < CG_N && p.n < CG_MAX; ++i) {
             const CgRegion& g = CG_REGIONS[i];
-            if ((g.who == 1 && !lucia) || (g.who == 2 && lucia))
-                continue;
-            const int has = (cg_has(g.hm) ? 1 : 0) | (cg_has(g.vm) ? 2 : 0) | (cg_has(g.am) ? 4 : 0) | (cg_has(g.bm) ? 8 : 0);
-            if (!has)
-                continue;
-            const int k = p.n++;
-            g_cg_map[k] = i;
-            p.name[k] = g.name, p.hname[k] = g.hname, p.vname[k] = g.vname, p.aname[k] = g.aname, p.bname[k] = g.bname;
-            p.as[k] = cg_pair(g.am, g.al), p.bs[k] = cg_pair(g.bm, g.bl);
-            p.has[k] = static_cast<char>(has);
-            p.hs[k] = cg_pair(g.hm, g.hl), p.vs[k] = cg_pair(g.vm, g.vl);
+            const int k=p.n;
+            if(!body_dots::binding.publish(p,i))continue;
             float a[3], b[3];
             if (!bone(g.a, a))
                 continue;
@@ -16205,7 +16462,6 @@ void cg_tick()
         say_at = g_now + 10.0;
         logf("grab: the body or the camera could not be read (player %d, bone look-up %d, bone positions %d)", pp ? 1 : 0, site_ok(S_BONE_ID_TO_IDX) ? 1 : 0, site_ok(S_SKEL_WORLD_POS) ? 1 : 0);
     }
-    g_cg_shown = p.n;
     p.ver = ++ver;
     std::unique_lock<std::mutex> lk(g_ccui.mx, std::defer_lock);
     if (cc_panel_lock(lk)) g_ccui.grab = p;  // (else the next tick's)
@@ -16648,6 +16904,8 @@ struct CloseAfterClicks {
 } g_close_clicks;
 void cc_tick()
 {
+    body_lab::sync();
+    su_pp_guard();
     look_mix::sync();  // give back the preview before a switch, a save or another wardrobe takes over
     cc_who_sync();
     fc_tick();  // Copy face: a preview left behind (another page, character or body) is given back, before the sets move
@@ -16724,7 +16982,7 @@ void cc_tick()
     // A normal wardrobe write replaces the imported body's single verified kit.
     if (!importedBody) wd_keep_tick();
 #ifdef MODMEE_LOCAL_GARMENTS
-    vfhost::tick();
+    vfhost::tick(g_cc.page==P_BODY && body_lab::fromClothes());
 #endif
     tk_lap("wardrobe keep");
     const bool story_player = !g_bs_on && !g_subj.on;
@@ -16803,7 +17061,7 @@ void cc_tick()
         if (g_finish.scaled()) g_cf_dirty=true;
         g_finish_allowed=allowFinish;
     }
-    cf_world_tick();
+    body_lab::render([]{cf_world_tick();});
     tk_lap("fit");
 #ifdef MODMEE_ANATOMY
     if (static double gn_next = 0; !g_bs_on && g_now >= gn_next && std::any_of(std::begin(g_gn_v), std::end(g_gn_v), [](float x) { return x != 0; })) {
@@ -16950,6 +17208,17 @@ void cc_tick()
         }
         return;
     }
+    if(body_lab::active()){
+        if(std::any_of(evs.begin(),evs.end(),[](auto& e){return e.type==editor_input::Close;})){
+            if(g_wd_close_fit.take(true))cc_toggle();
+            return;
+        }
+        body_lab::input(now,evs,ph,front,cc_key(VK_UP,kup,true),cc_key(VK_DOWN,kdn,true),
+            cc_key(VK_LEFT,kl,true),cc_key(VK_RIGHT,kr,true),cc_key(VK_RETURN,kent,false),cc_key(VK_ESCAPE,kesc,false));
+        if(look_mix::drain)releaseInputs();
+        cc_publish();
+        return;
+    }
     if (finder_ui::input(now,evs,front,ph,kent,kesc,kup,kdn)){
         g_cpad.slider_reset={};
         cc_publish();
@@ -16985,7 +17254,7 @@ void cc_tick()
             cc_build(now);
             continue;
         }
-        if (g_cc.cmp || look_mix::active())
+        if (g_cc.cmp || look_mix::active() || body_lab::active())
             continue;  // "before" is held: nothing else
         if (nameAction) continue;
         if (e.type == editor_input::Press && row_ok(e.a) && now.rows[e.a].act == portrait::action) {
@@ -17081,7 +17350,7 @@ void cc_tick()
             }
         } else if (e.type == 14 || e.type == 15) {
             if (!g_pe.on)  // the played character's undo: never while a person is in the editor
-                cc_undo(e.type == 15);
+                if (!layer_compare::cancel_for_edit()) cc_undo(e.type == 15);
         } else if (e.type == 27) {  // ui1: RESET in the top bar, pressed twice - the person's own, or everything back to the base look
             // note 7h B (owner 12-11 05:25): Lucia's and Jason's RESET is their original defaults - the game's default
             // outfit, their own head, body controls, size and hair colour, nothing of the mod's (cc_original)
@@ -17142,7 +17411,7 @@ void cc_tick()
                 su_surprise_all();
         } else if (e.type == 16) {
             if (!g_pe.on && !(g_subj.on && g_subj.cross))  // (the look's own body: its sliders rest, before and after look the same)
-                cc_cmp(true);
+                if (!layer_compare::cancel_for_edit()) cc_cmp(true);
         }
 #if CC_GRAB
         else if (e.type == 7 && !g_pe.on && !(g_subj.on && g_subj.cross)) {
@@ -17163,7 +17432,7 @@ void cc_tick()
         else if (e.type == 18)
             cc_who_ask(e.a);
         else if (e.type == 19)
-            cc_view_touched(), cc_cam_view(e.a);  // (VIEWCOVER-2: a view button)
+            cc_cam_choose(e.a);  // (VIEWCOVER-2: a view button)
         else if (e.type == 20)
             cc_cam_turn(-e.f * 180.f, 0);
         else if (e.type == 21)
@@ -17211,7 +17480,7 @@ void cc_tick()
         su_hc_recent_push(g_hc_keys.t, g_hc_keys.h, g_hc_keys.s, g_hc_keys.v);
         g_hc_keys.dirty = false;
     }
-    if (look_mix::active()) { cc_publish(); return; }  // opened by mouse in this batch
+    if (look_mix::active() || body_lab::active()) { cc_publish(); return; }  // opened by mouse in this batch
     if (front && g_ccm.st && (bk || (en && row_ok(g_cc.sel) && now.rows[g_cc.sel].act == A_MEASURE))) {
         cc_meas_end("stopped on the panel");
         cc_publish();
@@ -17261,13 +17530,13 @@ void cc_tick()
         if (ph.view_down != viewHeld) {
             viewHeld = ph.view_down;
             if (!viewHeld || !(g_subj.on && g_subj.cross)) {  // (the look's own body: before and after look the same)
-                cc_cmp(viewHeld);
+                if (!viewHeld || !layer_compare::cancel_for_edit()) cc_cmp(viewHeld);
                 cc_publish();
                 return;
             }
         }
         if (!g_cc.cmp && (ph.y || ph.l3)) {
-            cc_undo(ph.l3);
+            if (!layer_compare::cancel_for_edit()) cc_undo(ph.l3);
             cc_publish();
             return;
         }
@@ -17334,8 +17603,7 @@ void cc_tick()
             int at = 0;
             while (at < 5 && order[at] != g_ccam.view)
                 ++at;
-            cc_view_touched();  // VIEWCOVER-2
-            cc_cam_view(order[at < 5 ? (at + 1) % 5 : 0]);
+            cc_cam_choose(order[at < 5 ? (at + 1) % 5 : 0]);
         }
         if (ph.turn != 0)  // the right stick: sideways turns the view, up and down comes closer and goes back
             cc_cam_turn(-ph.turn * 140.f, 0);
@@ -17527,6 +17795,10 @@ void cc_tick()
 #ifdef MODMEE_LOCAL_GARMENTS
         if(bk && (g_cc.page==P_MODELS||g_cc.page==P_WD-3) && gs_models_back())bk=false;
 #endif
+        if(bk && body_lab::fromClothes() && !g_ui3_more && (g_cc.page==P_BODY ||
+           g_cc.page==P_EXTRA || g_cc.page==P_FACE || g_cc.page>=0)){
+            body_lab::wardrobe();cc_publish();return;
+        }
         if (bk && tb_esc())  // ui2 B2: Esc while the pictures are taken pauses them (a second Esc within 2 s closes)
             bk = false;
         if (bk) {
@@ -17554,6 +17826,8 @@ void cc_tick()
                 gf::press(fr, -1);
                 logf("ui3: GTAFits - Esc / B: %s", fr.act == gf::Close ? "back to Clothes" : "back to the outfits");
 #endif
+            } else if (g_cc.page == P_OUTFITS && layer_compare::state.active()) {
+                layer_compare::state.back();
             } else if (cc_ui3_on() && g_sup.active() && g_sup.page == g_cc.page) {
                 // ui3 (page 5): a wardrobe piece tried on goes back off; its card stays chosen and resting on it does not try it on
                 // again (a press does, or another card) - as a saved character or outfit tried on (the slot model)

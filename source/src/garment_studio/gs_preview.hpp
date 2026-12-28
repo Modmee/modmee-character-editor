@@ -22,7 +22,8 @@ struct View {
 // many seconds. A garment as people make them needs a few millions; past this only the triangles go in that still fit.
 inline constexpr uint64_t MOST_PIXELS = 100'000'000;
 
-inline void render(const Fitted& f, const std::vector<V3>& garment_pos, const View& view, Image& out, int w = 320, int h = 400)
+inline void render(const Fitted& f, const std::vector<V3>& garment_pos, const View& view, Image& out, int w = 320, int h = 400,
+                   const src::Source* source = nullptr)
 {
     uint64_t left = MOST_PIXELS;
     out.w = w, out.h = h;
@@ -59,6 +60,10 @@ inline void render(const Fitted& f, const std::vector<V3>& garment_pos, const Vi
                        bl = uint32_t(std::clamp(rgb[2] * lit, 0.f, 255.f));
         return (uint32_t(alpha) << 24) | (r * alpha / 255) << 16 | (g * alpha / 255) << 8 | (bl * alpha / 255);
     };
+    // Model jobs pass the source in its original part order. UVs are
+    // already in texture space and this projection is orthographic.
+    const image::Picture* picture=nullptr;
+    V2 uv[3]{};
     auto tri = [&](const V3& a, const V3& b, const V3& cc, uint32_t colour) {
         float x[3], y[3], z[3];
         screen(a, x[0], y[0], z[0]);
@@ -87,7 +92,13 @@ inline void render(const Fitted& f, const std::vector<V3>& garment_pos, const Vi
                 const size_t at = size_t(py) * w + size_t(px);
                 if (d < depth[at]) {
                     depth[at] = d;
-                    out.bgra[at] = colour;
+                    if(!picture)out.bgra[at]=colour;
+                    else {
+                        auto axis=[&](int k){return w0*uv[0][k]+w1*uv[1][k]+w2*uv[2][k];};
+                        auto sample=picture->at(axis(0),axis(1));
+                        auto channel=[&](int k,int shift){return ((colour>>shift)&255u)*sample[k]/255u;};
+                        out.bgra[at]=0xff000000u|(channel(0,16)<<16)|(channel(1,8)<<8)|channel(2,0);
+                    }
                 }
             }
     };
@@ -98,10 +109,26 @@ inline void render(const Fitted& f, const std::vector<V3>& garment_pos, const Vi
             tri(a, b, cc, shade(a, b, cc, grey, 255));
         }
     }
+    size_t mesh=0,first=0;
     for (size_t t = 0; t + 2 < f.idx.size(); t += 3) {
         const uint32_t ia = f.idx[t], ib = f.idx[t + 1], ic = f.idx[t + 2];
         const uint8_t r = f.region[ia];
         std::array<uint8_t, 3> rgb = r < f.colours.size() ? f.colours[r] : std::array<uint8_t, 3>{200, 200, 200};
+        if(source){
+            picture=nullptr;
+            while(mesh<source->parts.size() && size_t(ia)>=first+source->parts[mesh].pos.size()){
+                first+=source->parts[mesh].pos.size();
+                ++mesh;
+            }
+            if(mesh<source->parts.size()){
+                const auto& p=source->parts[mesh];
+                if(p.picture>=0 && p.uv.size()==p.pos.size()){
+                    uv[0]=p.uv.at(ia-first);uv[1]=p.uv.at(ib-first);uv[2]=p.uv.at(ic-first);
+                    picture=&source->pictures.at(size_t(p.picture));
+                    rgb=p.colour;
+                }else rgb=f.colours.at(mesh);
+            }
+        }
         if (view.highlight >= 0 && r == view.highlight)
             for (auto& x : rgb)
                 x = uint8_t(std::min(255, x + 60));

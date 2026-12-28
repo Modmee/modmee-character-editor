@@ -41,6 +41,12 @@ bool inspect(int index,State& result){
     }
     return true;
 }
+// Cold builds must have all three private names free. A previous owner's
+// identical slot number, even with three loaded drawables, proves nothing.
+bool unused(int i){
+    State info;
+    return i>=0&&i<8&&inspect(i,info)&&info.names==0;
+}
 // A retry of an already accepted but empty request should stay in F5.
 // A fresh, partial, unverified or completed request uses the normal loader.
 bool pendingEmpty(int i){

@@ -693,7 +693,7 @@ void pick_waits(const char* why) {
     if (!g_preview.on) { g_held_f5={}; return; }
     if (g_held_f5.tell(why))
         logf("IRIS: F5 %s waits for %.0f s: %s (%s)",hex6(uint32_t(g_preview.rgb)).c_str(),g_now-g_held_f5.since,why,editor_state().c_str());
-    if (g_held_f5.lines) say("Not on the preview yet: "+std::string(g_held_f5.told)+". The colour comes on by itself after that.");
+    if (g_held_f5.lines) say("Not on the preview yet: "+std::string(why)+". The colour comes on by itself after that.");
 }
 void editor(uint32_t who) {
     if (g_cc_who!=who || g_pe.on || g_npc_browse || g_doll.who!=who) {

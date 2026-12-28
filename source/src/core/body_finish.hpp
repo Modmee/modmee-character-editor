@@ -59,6 +59,16 @@ struct Settings {
         return amount*float(v[Fit])*.000003f;
     }
 };
+// A preview is visible only while binding the stand-in or requesting its
+// skin. Profile readers, imports and world actors keep the committed values.
+inline thread_local const Settings* preview=nullptr;
+struct Scope {
+    const Settings* previous;
+    explicit Scope(const Settings* value):previous(preview){preview=value;}
+    ~Scope(){preview=previous;}
+    Scope(const Scope&)=delete;
+};
+inline const Settings& visible(const Settings& saved){return preview?*preview:saved;}
 struct Overlay {uint32_t id; int zone,field;};
 // Stock item and preset IDs from fxceless/VICBBE c31e6df, build 1.0.2.1.
 constexpr Overlay details[]={{0xad9c3ca0,1,Stretch},{0x4aecc0c7,2,Stretch},

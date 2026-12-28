@@ -1241,9 +1241,12 @@ void match_worn(uint32_t who, const story_body::Seen& s, const char* why)
     const Item nu = native_of(who, story_body::upper), nl = native_of(who, story_body::lower);
     bool one = s.h.h == nh.h && s.u == nu && s.l == nl;
     const char* pair = "the story head over the story body";
-    if (!one && !saved.body && current(0).look) {
+    if (!one && !saved.body) {
+        // Lucia's head-from mix already includes the second person's head in
+        // the checked base. Only an unmixed look proves a single donor.
+        const Choice id = current(0);
         Checked c;
-        if (check(current(0), c) && s.h == c.base.h && s.u == c.base.u && s.l == c.base.l)
+        if (id.look && !id.head && check(id, c) && s.h == c.base.h && s.u == c.base.u && s.l == c.base.l)
             one = true, pair = "the look's own head and body";
     }
     int z[3] = {0, 0, 0};

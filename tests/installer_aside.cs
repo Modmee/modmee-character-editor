@@ -136,17 +136,46 @@ class InstallerAside
 
     static void Refusals()
     {
+        Case("Recover keeps both records when pending.txt and installed.txt coexist", () => {
+            string root = Fresh("two-records"), dir = Stopped(root);
+            File.Copy(Path.Combine(dir, "pending.txt"), Path.Combine(dir, "installed.txt"));
+            LeadsOn(root, dir, "pending.txt and installed.txt");
+        });
+        Case("Recover does not roll back just the entries in a shorter pending list", () => {
+            string root = Fresh("short-record");
+            var before = Shot(root, false);
+            var tx = new Transaction(files, root);
+            string dir = tx.Install(), pending = Path.Combine(dir, "pending.txt");
+            Put(pending, File.ReadLines(Path.Combine(dir, "installed.txt")).First() + "\n");
+            var now = Shot(root, true);
+            Need(Try(() => tx.Undo(dir)) != null && Stuck(tx), "Recover must stop before changing files");
+            Same(Shot(root, true), now, "the files and both lists");
+            File.Move(pending, pending + ".saved");
+            tx.Undo(dir);
+            Same(Shot(root, false), before, "Undo after moving the shorter list aside");
+            Need(tx.Last() == null && !Stuck(tx), "the backup still counts as installed");
+        });
         Case("the list was cut off in the middle of a line", () => {
             string root = Fresh("cut"), dir = Stopped(root), list = Path.Combine(dir, "pending.txt");
             string text = File.ReadAllText(list);
             Put(list, text.Substring(0, text.LastIndexOf(' ')));
             LeadsOn(root, dir, "Invalid backup entry.");
         });
-        Case("the list was cut off in the middle of a checksum", () => { // (which refusal it is depends on the line that it hits)
+        Case("the list was cut off in the middle of a checksum", () => {
             string root = Fresh("half-line"), dir = Stopped(root), list = Path.Combine(dir, "pending.txt");
             string text = File.ReadAllText(list);
             Put(list, text.Substring(0, text.TrimEnd().Length - 20));
-            LeadsOn(root, dir, "");
+            LeadsOn(root, dir, "Invalid backup entry.");
+        });
+        Case("the last checksum is cut short and the last file has not been put in place", () => {
+            string root = Fresh("short-last"), dir = Stopped(root), list = Path.Combine(dir, "pending.txt");
+            var rows = File.ReadAllLines(list);
+            var last = rows.Last().Split(' ');
+            Need(last[1] == "-", "the last file was new");
+            File.Move(Place(root, last[0]), Path.Combine(dir, (rows.Length - 1) + ".new"));
+            string text = File.ReadAllText(list).TrimEnd();
+            Put(list, text.Substring(0, text.Length - 1));
+            LeadsOn(root, dir, "Invalid backup entry.");
         });
         Case("the list is empty, as after a power cut", () => {
             string root = Fresh("empty"), dir = Stopped(root);

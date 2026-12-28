@@ -22,6 +22,7 @@
 #include <mutex>
 #include <thread>
 #include "../gtafits.hpp"
+#include "../characters/activation.hpp"
 #include "../garment_studio/gs_util.hpp"
 #ifdef _WIN32
 #include <psapi.h>  // loaded(): EnumProcessModules / GetModuleBaseNameW (after windows.h, which gs_util.hpp includes)
@@ -94,6 +95,9 @@ struct Info {
     bool folder=false,module=false,installing=false,pending=false,complete=false,played=false;
     int copyOf=-1;                   // retry-for.txt: a newer copy of slot copyOf
     string name,credit;
+    bool studio=false;
+    modmee::activation::Ticket ticket;
+    fs::file_time_type built{};
     fs::path picture;                // the slot's own picture: thumb.png/.jpg, else its texture atlas (diffuse.png)
     string pictureStamp;             // size|mtime at scan time, so drawing never touches the disk
 };
@@ -101,6 +105,13 @@ struct Scan {
     std::array<Info,8> slot;
     int used=0,pending=0,listed=0;   // listed = folders shown to the player (not pending)
     bool valid=false;
+    int latest(int lead)const{
+        int best=-1;
+        for(const auto& s:slot)
+            if(s.complete&&!s.installing&&!s.pending&&s.ticket.valid()&&s.ticket.lead==lead&&
+               (best<0||s.built>slot[best].built))best=s.index;
+        return best;
+    }
     bool duplicate(int n)const{
         for(auto& s:slot)if(s.index!=n&&s.folder&&!s.pending&&s.name==slot[n].name)return true;
         return false;
@@ -111,6 +122,7 @@ struct Scan {
         if(s.pending)return Gone;
         if(s.installing)return "Installing";
         if(!s.complete)return "Incomplete";
+        if(s.studio)return s.ticket.valid()?"Review saved slot":"Check files";
         if(!s.played)return "Restart needed";
         return "Ready";
     }
@@ -173,6 +185,11 @@ inline Scan scan(const fs::path& plugins){
         s.complete=s.module&&file("modmee_people.txt")&&file("custom.txt")&&
             !is_link(dir/"pack")&&fs::is_regular_file(dir/"pack"/"verified.txt",ec);
         s.played=file("modmee.log");
+        s.studio=modmee::activation::tagged(dir);
+        if(s.studio&&s.complete&&!s.installing&&!s.pending){
+            s.ticket=modmee::activation::read(plugins,n);
+            s.built=fs::last_write_time(dir/modmee::activation::marker,ec);
+        }
         int old=-1;unsigned kit=0;
         if(std::ifstream link(dir/"retry-for.txt");link>>old>>kit&&old>=0&&old<8&&old!=n)s.copyOf=old;
         for(auto leaf:{"thumb.png","thumb.jpg","diffuse.png"}){

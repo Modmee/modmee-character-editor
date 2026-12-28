@@ -455,6 +455,11 @@ static void synthetic(const std::string& dir)
         CHECK(v.size() == 2 && v[0].who == 0xd058819f && v[0].rgb == 0x2060E0 && v[1].who == 0x072b3ff4 && v[1].rgb == 1, "saved_parse %zu", v.size());
         CHECK(saved_text(v) == "d058819f\t2060E0\n072b3ff4\t000001\n", "saved_text");
         CHECK(saved_parse(saved_text(v)).size() == 2, "saved round trip");
+        const std::string bom = "\xef\xbb\xbf";
+        auto marked = saved_parse(bom + "d058819f\t2060E0\r\n072b3ff4\tffd000\r\n");
+        CHECK(saved_text(marked) == "d058819f\t2060E0\n072b3ff4\tFFD000\n", "keep both colours after a UTF-8 BOM");
+        CHECK(saved_text(saved_parse(bom + "072b3ff4\t000001\n" + bom + "d058819f\t2060E0")) == "072b3ff4\t000001\n",
+              "only skip a BOM at the start of the file");
         printf("OK saved\n");
     }
 }

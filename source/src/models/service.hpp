@@ -62,7 +62,7 @@ inline gtafits::Picture renderSource(const src::Source& s){
         f.colours.push_back(pipe::part_colour(s,f.colours.size()));
     }
     preview::Image im;
-    preview::render(f,pos,{0,0,false},im,256,320);
+    preview::render(f,pos,{0,0,false},im,256,320,&s);
     auto photo=std::make_shared<gtafits::Photo>();
     photo->w=im.w;photo->h=im.h;photo->pixels=std::move(im.bgra);
     return photo;

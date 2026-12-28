@@ -6,7 +6,7 @@ namespace browser {
 using std::string;
 enum Action { Source=18400, Sort, Preset, Search, Next, Prev, Review, Load, Login, Logout,
               Local, ConfirmLocal, Character, LocalCharacter, Category, Stop, Retry, Account, Back, Exit,
-              Slot, Remove, Replace, Keep, PreviewOnly, TokenPage, TokenPaste, TokenRemove };
+              Slot, Remove, Replace, Keep, PreviewOnly, TokenPage, TokenPaste, TokenRemove, Revisions, NewCharacter, ReviewBuild };
 namespace ms=mgs::models::slots;
 namespace mi=mgs::models::inside;
 // A model of Sketchfab comes in four parts, one after the other: the listing as it is now (editor), the signed address of the
@@ -60,10 +60,16 @@ long long nowMs(){
 // second, beside the game (models_look), and shows its last list until the new one is there: a disk that wakes up or a virus
 // scanner holds nothing up. The look when the page opens and the one at a press that moves files (force) are made at once.
 modmee::LastAnswer<ms::Scan> looked;
+void setSlots(ms::Scan next){
+    for(int i=0;i<8;i++)if(b.slots.slot[i].ticket!=next.slot[i].ticket){
+        ++rev;b.armed=-1;break;
+    }
+    b.slots=std::move(next);
+}
 void refreshSlots(bool force=false){
     const auto t=nowMs();
     if(!force){
-        if(auto got=looked.take(0))b.slots=std::move(*got);
+        if(auto got=looked.take(0))setSlots(std::move(*got));
         if(b.scanned&&t<b.scanned+1000)return;
         if(b.scanned&&(looked.on_its_way()||models_look(looked,g_host.plugins()))){b.scanned=t;return;}
     }
@@ -76,8 +82,8 @@ void refreshSlots(bool force=false){
             if(const int moved=ms::sweep(plugins))
                 logf("MODEL %d removed slot folder(s) moved to modmee_characters\\removed at game start (F5 Models)",moved);
         }
-        b.slots=ms::scan(plugins);
-    }catch(...){b.slots={};}
+        setSlots(ms::scan(plugins));
+    }catch(...){setSlots({});}
 }
 // 8/8 from this PC's folders, as the converter counts them (the search reply's count can be older).
 bool full(){return b.slots.valid?b.slots.used>=8:b.page.slotsUsed==8;}
@@ -247,6 +253,8 @@ void slotView(CcView& v,auto& button,auto& help){
     }else if(b.choose&&!b.slotLoaded){
         button(armed&&b.armedAct==Replace?"Press again to replace "+title:"Replace with "+importName(),Replace,"Frees this slot, then imports",n);
     }else{
+        if(!b.choose&&s.ticket.valid())button("Review saved slot",ReviewBuild,"Fitted preview",n);
+        if(!b.choose)button("Edit from original",Revisions,"Build a private copy",n);
         if(b.slotLoaded)help("The game has this character loaded: its slot frees when you restart the game."+
             string(b.choose?" Then import "+importName()+" again.":""));
         button(armed&&b.armedAct==Remove?"Press again to remove "+title:"Remove from game",Remove,
@@ -495,8 +503,12 @@ void rows(CcView& v){
             if(b.configured&&(signedIn()||c.block.empty()))accountAction();
             button("Back to results",Back);
         }else{
+            button("Create model",NewCharacter,"Original or saved character");
+            if(const int n=b.slots.latest(g_host.lead());n>=0)
+                button("Resume saved character",ReviewBuild,"#"+std::to_string(n)+"  "+b.slots.title(n),n);
             button("Import local file",Local,"Character or clothing");
             v.rows.back().pic=99;
+            button("Private model revisions",Revisions,"Edit and rebuild",-1);
             // Every imported character, under the search so the catalog keeps its place (8 tiles are three rows).
             auto imported=[&]{
                 if(b.slots.listed+b.slots.pending<=0)return;
@@ -568,7 +580,7 @@ bool press(const CcRow& r,int chip){
         }
         return true;
     }
-    if(!b.open)return r.act>=Source&&r.act<=TokenRemove;
+    if(!b.open)return r.act>=Source&&r.act<=ReviewBuild;
     if(r.act==A_SEARCH)return false;
     if(r.transaction!=rev||g_host.identity()!=b.actor||!g_host.lead())return true;
     if(b.busy){if(r.act==Stop)stopJob();return true;}
@@ -580,6 +592,23 @@ bool press(const CcRow& r,int chip){
         for(size_t i=0;i<view.rows.size();++i)if(view.rows[i].act==action){jump(int(i));break;}
     };
     switch(r.act){
+    case ReviewBuild:{
+        const int n=r.arg;
+        if(b.choose||n<0||n>=8||g_studio.run!=mgs::ui::Run::None||g_studio.page!=mgs::ui::Page::Home||
+           (b.slot>=0?b.slot!=n:b.slots.latest(g_host.lead())!=n)||ms::busy(n))break;
+        const auto t=b.slots.slot[n].ticket;
+        if(!t.valid())break;
+        const auto title=b.slots.title(n);
+        reset();g_open=true;g_studio.review_slot(t,title);jump();return true;
+    }
+    case NewCharacter:
+        if(b.choose||b.slot>=0||g_studio.run!=mgs::ui::Run::None)break;
+        reset();g_open=true;g_studio.create_menu(true);jump();return true;
+    case Revisions:{
+        if(b.choose||r.arg!=b.slot||r.arg< -1||r.arg>7)break;
+        if(r.arg>=0&&(b.slots.slot[r.arg].pending||b.slots.slot[r.arg].installing||ms::busy(r.arg)))break;
+        reset();g_open=true;g_studio.projects(r.arg);jump();return true;
+    }
     case Source:{
         bool hub=chip<0?!b.hub:chip==1;
         if(hub!=b.hub){bool direct=b.direct;reset();b.open=true;b.direct=direct;b.hub=hub;b.configured=g_host.app_configured(hub);b.actor=g_host.identity();}

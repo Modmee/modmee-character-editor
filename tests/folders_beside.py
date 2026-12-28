@@ -62,9 +62,11 @@ inline path real(const path& p) {
 }
 inline void look(const path& p) { touch(p.string()); }
 inline bool is_directory(const path& p, error_code& ec) { look(p); return filesystem::is_directory(real(p), ec); }
+inline bool is_regular_file(const path& p) { look(p); return filesystem::is_regular_file(real(p)); }
 inline bool is_regular_file(const path& p, error_code& ec) { look(p); return filesystem::is_regular_file(real(p), ec); }
 inline file_status symlink_status(const path& p, error_code& ec) { touch(p.string(), true); return filesystem::symlink_status(real(p), ec); }
 struct directory_iterator : filesystem::directory_iterator {
+    explicit directory_iterator(const path& p) : filesystem::directory_iterator((look(p), real(p))) {}
     directory_iterator() = default;
     directory_iterator(const path& p, error_code& ec) : filesystem::directory_iterator((look(p), real(p)), ec) {}
     directory_iterator(const path& p, directory_options o, error_code& ec) : filesystem::directory_iterator((look(p), real(p)), o, ec) {}
@@ -409,7 +411,7 @@ inline bool has_carrier_files(const fs::path& d) { return ui::has_carrier_files(
     (t / "slow_ui.hpp").write_text(page)
     main = code.replace("gamefiles::is_game_dir(d)", "ui::is_game_dir(d)")
     (t / "folders.cpp").write_text(main)
-    subprocess.run(["clang++", "-std=c++20", "-O1", "-DMGS_TEST_PINS", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-pthread", "-I", str(src), "-I", str(t), "-I", str(Path(__file__).resolve().parent),
+    subprocess.run(["clang++", "-std=c++20", "-O1", "-DMGS_TEST_PINS", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-pthread", "-I", str(src), "-I", str(src / "garment_studio"), "-I", str(t), "-I", str(Path(__file__).resolve().parent),
                     str(t / "folders.cpp"), "-o", str(t / "folders")], check=True)
     _in_time.run(t / "folders", t, limit=60)
 if new:

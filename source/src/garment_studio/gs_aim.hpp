@@ -19,6 +19,11 @@ template <class R> Aim aim(const Studio& s, const std::vector<R>& rows, int firs
             if (rows[i].kind == 6 && rows[i].act == Item && rows[i].arg >= 0)
                 return {std::max(first, i - 2), i, true};
         a.there = !s.looking();
+    } else if(s.page==Page::Construct){
+        for(int i=first;i<n;++i){
+            if(rows[i].kind==4&&rows[i].pic==PREVIEW_PIC)a.top=i;
+            if(rows[i].act==Slider){a.pick=i;return a;}
+        }
     } else if (s.page == Page::Adjust) {  // the numbers, and above them the picture that shows what they do
         for (int i = first; i < n; ++i) {
             if (rows[i].kind == 4 && rows[i].pic == PREVIEW_PIC)

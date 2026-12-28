@@ -183,6 +183,28 @@ void support(int lead){
         lead?"Jason":"Lucia",noPhantom,returned,remap,independent,reset);
     failures+=!(noPhantom&&returned&&remap&&independent&&reset);
 }
+void rangeReset(int lead) {
+    int checks=0,lost=0;
+    float error=0;
+    for(int x=75;x<=135;++x)for(int fit:{0,35,100}){
+        cf_fault();setup(lead,0,1,0);
+        g_finish_allowed=true;
+        g_finish.v[finish::Fit]=fit;
+        g_finish.v[finish::CalfL]=x;
+        g_finish.v[finish::ThighR]=210-x;
+        edit(0,0);
+        assert(fabs(local(25)[9]-x*.01f)<1e-6 && fabs(local(28)[10]-(210-x)*.01f)<1e-6);
+        assert(fabs(local(26)[5]-(.16f+(x-100)*fit*.000003f))<1e-6);
+        local(26)[4]=.003f; // new axial animation while radial output is held
+        g_finish={};edit(0,0);
+        assert(local(26)[4]==.003f && local(25)[9]==1 && local(28)[10]==1);
+        float mm=1000.f*std::abs(local(26)[5]-.16f);
+        error=std::max(mm,error);
+        ++checks;lost+=mm>.001f;
+    }
+    printf("%s fit reset residue %d/%d, max %.6f mm\n",lead?"Jason":"Lucia",lost,checks,error);
+    failures+=lost;
+}
 void reject(int lead){
     for(int bad=0;bad<7;bad++){
         cf_fault();setup(lead,0,1,.1f);
@@ -236,7 +258,7 @@ void reject(int lead){
     puts("PASS parked, missing, ambiguous, invalid, reparented, aliased, held slot swap and unsupported recovery");
 }
 int main(){
-    for(int i:{0,1}){test(i);support(i);}
+    for(int i:{0,1}){test(i);support(i);rangeReset(i);}
     if(failures)return 1;
     for(int i:{0,1}){
         reject(i);

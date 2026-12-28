@@ -12,7 +12,7 @@ import package_universal as u
 
 from _pe_fixture import image
 
-version = "0.43.6"
+version = "0.43.7"
 from xml.etree import ElementTree
 manifest = ElementTree.parse(root / 'installer/Install Modmee.exe.manifest')
 identity = manifest.find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity')
@@ -23,7 +23,7 @@ assert '/win32manifest:"%~dp0Install Modmee.exe.manifest"' in (root / 'installer
 for path in ("installer/START.txt", "installer/Window.cs", "installer/Pictures.cs", "source/src/plugin.cpp",
              "EDITOR-GUIDE.md", "README.md", "REBUILD.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md"):
     assert version in (root/path).read_text(encoding="utf-8"), path
-assert 'AssemblyVersion("0.43.6.0")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
+assert 'AssemblyVersion("0.43.7.0")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
 for path in ("EDITOR-GUIDE.md", "README.md", "installer/START.txt", "source/src/creator.inc"):
     assert b"worldsmith by worldsmithh" in (root/path).read_bytes(), path
 
@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     (build/"modmee.asi").write_bytes(image("modmee.asi"))
     # The finished package: the source and the tests lie beside it as a ZIP of their own, not inside
-    guides = ("EDITOR-GUIDE.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md", "REBUILD.md", "GARMENT-STUDIO.md")
+    guides = ("EDITOR-GUIDE.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md", "REBUILD.md", "GARMENT-STUDIO.md", "F5-STUDIO.md", "BODY-SHAPES.md")
     tree = {n: (root/n).read_bytes() for n in (*u.preview_files(), "installer/START.txt", "installer/" + u.CONFIG, "LICENSE", "NOTICE.md", *guides)}
     tree |= {p.relative_to(root).as_posix(): p.read_bytes() for d in ("tools/characters", "tools/clothing") for p in (root/d).rglob("*")
              if p.is_file() and "__pycache__" not in p.parts}
@@ -86,6 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert {p.name for p in out.iterdir()} == {"Modmee.zip", "Modmee-source.zip"}
         with ZipFile(out/"Modmee.zip") as z:
             names = z.namelist()
+            assert all(z.read(n) == tree[n] for n in guides)
             sums = dict(line.split("  ")[::-1] for line in z.read("SHA256SUMS.txt").decode().splitlines())
             assert sums == {n: hashlib.sha256(z.read(n)).hexdigest() for n in names if n != "SHA256SUMS.txt"}
             assert ("Modmee-source.zip" in names) == inside

@@ -60,6 +60,7 @@ inline GlbChunks glb_chunks(const uint8_t* p, size_t n)
 
 struct Part {
     std::string name, material;
+    int node_index=-1, primitive_index=-1;
     std::vector<V3> pos, nrm;
     std::vector<V2> uv;                          // empty: none
     std::vector<uint32_t> idx;
@@ -733,6 +734,7 @@ private:
                 if (pa.n != 3 || pa.comp == 5125 || !pa.count)  // (packed positions: the node or the bones bring them to size)
                     continue;
                 Part part;
+                part.node_index=int(ni);part.primitive_index=int(pi);
                 part.name = node["name"].str().empty() ? mesh["name"].str() : node["name"].str();
                 if (prims.size() > 1)
                     part.name += part.name.empty() ? "part " + std::to_string(pi) : " " + std::to_string(pi);

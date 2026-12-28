@@ -40,6 +40,38 @@ gtafits::Picture wait(ms::Pictures& pics,const fs::path& file,const string& stam
 int main(int argc,char** argv){
     assert(argc==2);
     const fs::path pictures=fs::absolute(argv[1]);
+    // Receipt presence is enough to locate a preview. A live check still
+    // needs the exact slot, three matched assets and a current module.
+    P=fs::absolute("studio");
+    namespace ac=modmee::activation;
+    for(int n=0;n<8;n++){
+        slot(n,"Variant",-1,"Original / Modmee F5",n%2==0);
+        fs::create_directories(dir(n)/"kits/additem-arm3-f");
+        auto mark=dir(n)/ac::marker;
+        ac::Ticket t{n,1+n%2,string(64,'a'),string(64,'b'),string(64,'c')};
+        assert(ac::parse(t.text())==t&&!ac::parse(t.text()+" ").valid());
+        write_text_atomic(mark,t.text());
+        auto scan=ms::scan(P);
+        assert(scan.slot[n].ticket==t&&scan.status(n)=="Review saved slot");
+        assert(!ac::Seal::verify(P,t).ticket.valid());  // incomplete assets
+        auto lock=lib()/(".install-"+std::to_string(n));
+        assert(fs::create_directory(lock)&&!ac::read(P,n).valid()&&ac::read(P,n,true)==t);
+        fs::remove(lock);
+        write_text_atomic(mark,"wrong slot");
+        assert(ms::scan(P).status(n)=="Check files"&&!ac::read(P,n).valid());
+        write_text_atomic(dir(n)/"CREDIT.json","{\"studioLead\":1}");
+        fs::remove(mark);
+        assert(ms::scan(P).status(n)=="Check files");
+        write_text_atomic(mark,t.text());
+        fs::last_write_time(mark,fs::file_time_type::clock::now()+std::chrono::seconds(10*n));
+    }
+    assert(ms::scan(P).latest(1)==6&&ms::scan(P).latest(2)==7);
+    write_text_atomic(dir(7)/ms::Marker,"pending");
+    assert(ms::scan(P).latest(2)==5);
+    for(auto state:{ac::Blocked,ac::Missing,ac::Busy,ac::Unsupported,ac::Legacy,ac::Changed,ac::Waiting0,ac::Waiting1,ac::Waiting2})
+        assert(!ac::playable(state));
+    assert(ac::playable(ac::Cold)&&ac::playable(ac::Resident));
+    puts("PASS Studio slot receipts, per-lead resume, torn or incomplete files, install and removal, stale logs and playable states");
     P=fs::absolute("plugins");
     assert(fs::create_directories(P));
     ms::loadedHook=[](int n){return n>=0&&n<8&&held[n];};

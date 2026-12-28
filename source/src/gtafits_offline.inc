@@ -142,6 +142,7 @@ struct Edit {
     Review review;
     int who=0;
     std::vector<uint32_t> pinned;
+    bool noMatches=false;
 };
 void run(Session& s,JobResult& job,Edit& edit){
     constexpr auto damaged="Could not read offline outfits. The file was left untouched.";
@@ -162,6 +163,8 @@ void run(Session& s,JobResult& job,Edit& edit){
     auto it=std::find_if(rows.begin(),rows.end(),[&](const Review& x){return x.outfit.id==r.outfit.id;});
     if(edit.op==Op::Visit){
         if(it!=rows.end()){
+            // The first read or another visit may have supplied a copy since the page checked.
+            if(edit.noMatches){job.result=s.last;return;}
             if(same(it->outfit,r.outfit)){
                 for(int j=0;j<2;++j)if(!it->picks[j].empty())r.picks[j]=it->picks[j];
             }
@@ -260,7 +263,7 @@ void openCopy(const offline::Review& r){
 bool canReview(){
     return ui.lead&&ui.lead==lead()&&(ui.outfit.lead&ui.lead)&&indexed()&&ui.picks.size()==ui.outfit.tags.size();
 }
-void remember(offline::Op op){
+void remember(offline::Op op,bool noMatches=false){
     if(!offline::state.session)return;
     if(!offline::valid(ui.outfit)){
         offline::state.error="No complete item list for offline use.";return;
@@ -270,6 +273,7 @@ void remember(offline::Op op){
     auto& r=edit.review;
     r.outfit=ui.outfit;
     if(op==offline::Op::Visit){
+        edit.noMatches=noMatches;
         r.day=uint32_t(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()).time_since_epoch().count());
         // The first read can still be queued. Let the file worker pick a victim.
         edit.pinned.reserve(stars.entries.size());

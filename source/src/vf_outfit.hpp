@@ -25,13 +25,25 @@ struct Request {
 struct Edit { Id side, slot, drop, oldFit, add, newFit; };
 struct Plan { Id abi, count; Edit edits[7]; };
 static_assert(sizeof(Profile)==32 && sizeof(Row)==32 && sizeof(Request)==2068 && sizeof(Plan)==176);
+// The v1 status is a mode, not a version or a registration receipt.
+enum class Mode { Unavailable, Idle, Planner, Active, Delegated, Paused, Unknown };
 struct Api {
     Id (*status)() = nullptr;
     Id (*lookup)(Id, Profile*) = nullptr;
     Id (*plan)(const Request*, Plan*) = nullptr;
+    Mode mode(bool disabled) const {
+        if(!status || !lookup || !plan) return Mode::Unavailable;
+        switch(status()){
+        case 0: return disabled ? Mode::Planner : Mode::Idle;
+        case 1: return Mode::Active;
+        case 2: return Mode::Delegated;
+        case 3: return Mode::Paused;
+        default:return Mode::Unknown;
+        }
+    }
     bool available() const { return status && lookup && plan && status() <= 2; }
     // Idle alone can mean starting up. Also require VF's documented opt-out.
-    bool writer(bool disabled) const { return disabled && available() && status()==0; }
+    bool writer(bool disabled) const { return mode(disabled)==Mode::Planner; }
     bool get(Id id, Id actor, Profile& p) const {
         p={};
         return id && (actor==1 || actor==2) && lookup && lookup(id,&p)==1 &&

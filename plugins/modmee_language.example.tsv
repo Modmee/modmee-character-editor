@@ -227,30 +227,48 @@ Wet skin	Wet skin
 What the people of the game wear (	What the people of the game wear (
 choose with Next or Previous first	choose with Next or Previous first
 All categories	All categories
+All preview layers confirmed.	All preview layers confirmed.
+Back to outfits	Back to outfits
 Cancel this visit	Cancel this visit
 Cannot load these clothes.	Cannot load these clothes.
 Checking the new outfit.	Checking the new outfit.
+Checking the preview. Wait for confirmation.	Checking the preview. Wait for confirmation.
+Compare layers	Compare layers
+Comparison changed another layer or did not settle. Restoring.	Comparison changed another layer or did not settle. Restoring.
 Could not save the private look.	Could not save the private look.
 Could not verify this body.	Could not verify this body.
 Current NPC	Current NPC
+Enter / A compare   Esc / B restore or return   F5 close	Enter / A compare   Esc / B restore or return   F5 close
+Hidden on preview. All other items and variants match.	Hidden on preview. All other items and variants match.
+Hide one upper layer or pair of gloves on the preview copy. Your selections stay unchanged.	Hide one upper layer or pair of gloves on the preview copy. Your selections stay unchanged.
 Keep on this player and close	Keep on this player and close
+Keep the outfit and wait for the preview to settle first.	Keep the outfit and wait for the preview to settle first.
+Layer comparison unavailable. Check the outfit and try again.	Layer comparison unavailable. Check the outfit and try again.
 Live preview on this player only.	Live preview on this player only.
 Load private look	Load private look
 Missing or incompatible private look. Check the wardrobe and rig.	Missing or incompatible private look. Check the wardrobe and rig.
 No compatible pieces in this category.	No compatible pieces in this category.
+No identified upper layers or gloves on this preview.	No identified upper layers or gloves on this preview.
 No named body controls on this rig.	No named body controls on this rig.
 No story saves, face swaps, skin tone or world edits here.	No story saves, face swaps, skin tone or world edits here.
 Only this player changes. Loading a look is manual.	Only this player changes. Loading a look is manual.
+Outfit changed. Reopen Compare layers.	Outfit changed. Reopen Compare layers.
 Outfit refused. Nothing else applied.	Outfit refused. Nothing else applied.
 Outfit request expired.	Outfit request expired.
+Outfit unavailable. Kept the current preview.	Outfit unavailable. Kept the current preview.
 PLAYABLE NPC	PLAYABLE NPC
 PgUp/PgDn tabs   F5 keep on player   Esc cancel	PgUp/PgDn tabs   F5 keep on player   Esc cancel
 Preview on this player only.	Preview on this player only.
+Preview one layer off	Preview one layer off
 Private	Private
 Private look saved.	Private look saved.
 Reading the wardrobe...	Reading the wardrobe...
 Reset to original	Reset to original
+Restore all layers	Restore all layers
+Restore not confirmed. Retry or close F5 to leave the preview.	Restore not confirmed. Retry or close F5 to leave the preview.
 Restore original category	Restore original category
+Restore unconfirmed. Your saved selections are unchanged.	Restore unconfirmed. Your saved selections are unchanged.
+Return from Compare layers before editing.	Return from Compare layers before editing.
 Return to story editor	Return to story editor
 SAVE PRIVATE	SAVE PRIVATE
 Save private look	Save private look
@@ -260,3 +278,376 @@ Wait for the outfit check.	Wait for the outfit check.
 Waiting for clothes. Esc cancels.	Waiting for clothes. Esc cancels.
 Wardrobe unavailable.	Wardrobe unavailable.
 Wet skin was refused.	Wet skin was refused.
+Private model revisions	Private model revisions
+Edit and rebuild	Edit and rebuild
+Edit from original	Edit from original
+Build a private copy	Build a private copy
+Stock pieces use wardrobe fit and variants. Edit imported geometry below. VF purchases stay in Outfits.	Stock pieces use wardrobe fit and variants. Edit imported geometry below. VF purchases stay in Outfits.
+Edit worn colours	Edit worn colours
+Edit worn garment	Edit worn garment
+Edit garment parts	Edit garment parts
+Edit character parts	Edit character parts
+Fit, colour and maps	Fit, colour and maps
+Save as private copy	Save as private copy
+Keep the original	Keep the original
+Save updates this garment. A changed fit while worn creates a copy.	Save updates this garment. A changed fit while worn creates a copy.
+Create VF wardrobe item	Create VF wardrobe item
+Choose a saved garment	Choose a saved garment
+Create or edit VF draft	Create or edit VF draft
+Private shop item	Private shop item
+VF wardrobe draft	VF wardrobe draft
+No verified VF shop preset for this item and actor.	No verified VF shop preset for this item and actor.
+Item number	Item number
+Layer	Layer
+Shop and rack	Shop and rack
+Stock template	Stock template
+Appearance	Appearance
+Picture	Picture
+Plain	Plain
+Shop price	Shop price
+Save VF draft	Save VF draft
+Save creates a private revision. Reopen this garment to edit the latest draft.	Save creates a private revision. Reopen this garment to edit the latest draft.
+Apply adds one new pack for the next start. No grant or purchase. Load its matching kit and check VF.	Apply adds one new pack for the next start. No grant or purchase. Load its matching kit and check VF.
+Confirm new VF pack	Confirm new VF pack
+Apply on next start	Apply on next start
+No overwrite	No overwrite
+Latest VF draft opened.	Latest VF draft opened.
+Load the VF VISE adapter in Modmee wardrobe mode first.	Load the VF VISE adapter in Modmee wardrobe mode first.
+Press again within four seconds to add a pack.	Press again within four seconds to add a pack.
+Draft saved. Apply separately for the next start.	Draft saved. Apply separately for the next start.
+Pack staged. Restart normally, then check VF and kit residency.	Pack staged. Restart normally, then check VF and kit residency.
+Character parts and materials	Character parts and materials
+Garment parts and materials	Garment parts and materials
+Selected mesh	Selected mesh
+Included	Included
+Hidden	Hidden
+Mesh width	Mesh width
+Mesh height	Mesh height
+Mesh depth	Mesh depth
+Mesh X	Mesh X
+Mesh Y (up)	Mesh Y (up)
+Mesh Z	Mesh Z
+Colour strength	Colour strength
+Private diffuse material	Private diffuse material
+White mask areas take the edit. Black keeps the file. Use maps you may adapt.	White mask areas take the edit. Black keeps the file. Use maps you may adapt.
+Replace texture	Replace texture
+Region mask	Region mask
+Clear replacement	Clear replacement
+Clear mask	Clear mask
+Material colour	Material colour
+From file	From file
+Red	Red
+Blue	Blue
+Green	Green
+Undo part change	Undo part change
+Reset this mesh	Reset this mesh
+Preview edited model	Preview edited model
+Fit and preview edits	Fit and preview edits
+Save private revision	Save private revision
+Review character build	Review character build
+Include at least one mesh.	Include at least one mesh.
+Cancel part edits	Cancel part edits
+Choose a replacement PNG	Choose a replacement PNG
+Choose a mask PNG	Choose a mask PNG
+Map selected. Preview to see the change.	Map selected. Preview to see the change.
+Rebuilds from the original and selected PNGs. Keep those files in place.	Rebuilds from the original and selected PNGs. Keep those files in place.
+No matching revisions for this lead.	No matching revisions for this lead.
+Locate original model	Locate original model
+Checks the slot fingerprint	Checks the slot fingerprint
+Private merged model	Private merged model
+I may edit this slot / Make copy	I may edit this slot / Make copy
+A slot has one merged mesh and atlas. Use the original for separate parts or avatar conditions.	A slot has one merged mesh and atlas. Use the original for separate parts or avatar conditions.
+Source pose preview. Fit uses the character rig. Each build needs a new slot and restart.	Source pose preview. Fit uses the character rig. Each build needs a new slot and restart.
+Adjust each selected mesh after automatic fitting. The garment preview uses approximate colours.	Adjust each selected mesh after automatic fitting. The garment preview uses approximate colours.
+Private revision saved. Reopen from Models.	Private revision saved. Reopen from Models.
+Preview updated. Source pose and approximate colours.	Preview updated. Source pose and approximate colours.
+Add character builds this edited selection in a free slot. Original stays intact.	Add character builds this edited selection in a free slot. Original stays intact.
+PNG mode	PNG mode
+Overlay by alpha	Overlay by alpha
+Replace	Replace
+Limit paint to a rectangle on the texture. Select a colour or PNG first.	Limit paint to a rectangle on the texture. Select a colour or PNG first.
+UV left	UV left
+UV top	UV top
+UV right	UV right
+UV bottom	UV bottom
+One extra model layer	One extra model layer
+I may adapt this GLB / Choose layer	I may adapt this GLB / Choose layer
+Layer fitting or joint	Layer fitting or joint
+Preview shows the base. The build fits clothing or binds a static part at its origin. No finished rigs.	Preview shows the base. The build fits clothing or binds a static part at its origin. No finished rigs.
+Remove extra layer	Remove extra layer
+Choose a permitted garment or accessory GLB	Choose a permitted garment or accessory GLB
+Fit clothing	Fit clothing
+Aligned clothing	Aligned clothing
+Checking GLB...	Checking GLB...
+Choose how to fit this layer. Checked again on preview.	Choose how to fit this layer. Checked again on preview.
+Extra layer changed. Choose it again.	Extra layer changed. Choose it again.
+Choose a separate, permitted GLB.	Choose a separate, permitted GLB.
+Temporary character. Use the original GLB for part edits or edit its credited slot later.	Temporary character. Use the original GLB for part edits or edit its credited slot later.
+Edit body	Edit body
+Back to clothes	Back to clothes
+Try body shapes	Try body shapes
+Framing	Framing
+Follow	Follow
+Manual	Manual
+Starter shapes	Starter shapes
+Imported presets	Imported presets
+Blend	Blend
+Compare shape	Compare shape
+Before	Before
+After	After
+Keep shape	Keep shape
+Left / Right cycles shapes. Each blend starts from your current body.	Left / Right cycles shapes. Each blend starts from your current body.
+Left / Right adjust   Enter / A select   Esc / B cancel	Left / Right adjust   Enter / A select   Esc / B cancel
+Some controls are unavailable on this body.	Some controls are unavailable on this body.
+Preview ended. Your body was kept.	Preview ended. Your body was kept.
+Choose a different preview first.	Choose a different preview first.
+Shape kept. Undo goes back.	Shape kept. Undo goes back.
+Wait for the character preview to settle.	Wait for the character preview to settle.
+Relay	Relay
+Harbour	Harbour
+Climber	Climber
+Ballet	Ballet
+Distance	Distance
+Rowing	Rowing
+Power	Power
+Keep and save new look	Keep and save new look
+Create garment	Create garment
+Create model	Create model
+Edit worn item	Edit worn item
+Your creations	Your creations
+No creations for this lead yet.	No creations for this lead yet.
+Start from parts or edit a cut. No file needed.	Start from parts or edit a cut. No file needed.
+Assemble a rigged character or start with a complete design.	Assemble a rigged character or start with a complete design.
+Blank top	Blank top
+Blank trousers	Blank trousers
+Blank rig	Blank rig
+Tee	Tee
+Jacket	Jacket
+Vest	Vest
+Trousers	Trousers
+Shorts	Shorts
+Courier	Courier
+Pilot	Pilot
+Sentinel	Sentinel
+Section	Section
+Shape	Shape
+Position	Position
+Fabric	Fabric
+Name	Name
+Add section	Add section
+Remove section	Remove section
+Add next required section	Add next required section
+Mirror to other side	Mirror to other side
+Reset section	Reset section
+Reset creation	Reset creation
+Cancel changes	Cancel changes
+Save as new creation	Save as new creation
+Save and review character	Save and review character
+Save and fit garment	Save and fit garment
+Each save or build makes a new revision. Reopen it from Your creations.	Each save or build makes a new revision. Reopen it from Your creations.
+New creation saved.	New creation saved.
+Edit original shape	Edit original shape
+New copy before fit and part edits	New copy before fit and part edits
+Edit linked garment	Edit linked garment
+Edit VF layers	Edit VF layers
+Remove worn VF layer	Remove worn VF layer
+Restore VF layer	Restore VF layer
+Refresh worn items	Refresh worn items
+Design a separate replacement	Design a separate replacement
+Game presets only. The stock mesh stays unchanged.	Game presets only. The stock mesh stays unchanged.
+No verified local source. This product has layer controls only.	No verified local source. This product has layer controls only.
+Starts a new shape. Remove the old piece separately if needed.	Starts a new shape. Remove the old piece separately if needed.
+Worn edits save a private copy. The original stays intact.	Worn edits save a private copy. The original stays intact.
+Name a private copy	Name a private copy
+Letter	Letter
+Append letter	Append letter
+Backspace	Backspace
+Clear name	Clear name
+Use name	Use name
+Redo	Redo
+Redo fit	Redo fit
+Redo part change	Redo part change
+Fine tune in preview	Fine tune in preview
+Control	Control
+All controls	All controls
+Orbit	Orbit
+Camera tilt	Camera tilt
+Flare	Flare
+Midsection	Midsection
+Open front	Open front
+Move up	Move up
+Move forward	Move forward
+Twist	Twist
+Local ease	Local ease
+Lining	Lining
+Pattern	Pattern
+Repeats	Repeats
+Accent red	Accent red
+Accent green	Accent green
+Accent blue	Accent blue
+Torso	Torso
+Left sleeve	Left sleeve
+Right sleeve	Right sleeve
+Collar	Collar
+Hip panel	Hip panel
+Left leg	Left leg
+Right leg	Right leg
+Visor	Visor
+Left glove	Left glove
+Right glove	Right glove
+Left boot	Left boot
+Right boot	Right boot
+Backpack	Backpack
+Left earpiece	Left earpiece
+Right earpiece	Right earpiece
+Badge	Badge
+Hood	Hood
+Solid	Solid
+Stripes	Stripes
+Diagonal	Diagonal
+Checks	Checks
+Dots	Dots
+Diamonds	Diamonds
+Piping	Piping
+Finish or cancel pending wardrobe changes before comparing.	Finish or cancel pending wardrobe changes before comparing.
+Open Clothes on the played character and wait for the preview.	Open Clothes on the played character and wait for the preview.
+After / private shape	After / private shape
+Another wardrobe host has control. F5 VF list only.	Another wardrobe host has control. F5 VF list only.
+Awaiting readback	Awaiting readback
+Before / saved fit	Before / saved fit
+Body preset gate active.	Body preset gate active.
+Body preset gate off in settings.	Body preset gate off in settings.
+Body preset gate requested but inactive.	Body preset gate requested but inactive.
+Change the fit and colours below, then press "Save as" at the bottom of this page. Wear it from the next page.	Change the fit and colours below, then press "Save as" at the bottom of this page. Wear it from the next page.
+Checking fit preset...	Checking fit preset...
+Checking local drafts...	Checking local drafts...
+Compare with original	Compare with original
+Discard preview	Discard preview
+Draft kept. Check VF adapter mode in Outfits and wait for the player to settle.	Draft kept. Check VF adapter mode in Outfits and wait for the player to settle.
+Edits the saved vertices after fitting. Check for clipping. Skin weights and other layers stay unchanged.	Edits the saved vertices after fitting. Check for clipping. Skin weights and other layers stay unchanged.
+Empty fitted garment.	Empty fitted garment.
+Entry outfit changed during streaming. Reopen F5.	Entry outfit changed during streaming. Reopen F5.
+Finish stock edits, close F5 and reopen on the settled player.	Finish stock edits, close F5 and reopen on the settled player.
+Fit kept while equipped. Save a preset to reuse later.	Fit kept while equipped. Save a preset to reuse later.
+Fit paused. A control is unavailable or out of range.	Fit paused. A control is unavailable or out of range.
+Game wardrobe or Studio change pending. VF writes locked.	Game wardrobe or Studio change pending. VF writes locked.
+Garment changed or taken off. Reopen the saved entry.	Garment changed or taken off. Reopen the saved entry.
+Invalid fitted position.	Invalid fitted position.
+Invalid layer fit.	Invalid layer fit.
+Keep this fit	Keep this fit
+Layer changed. Select again.	Layer changed. Select again.
+Layer unavailable. Refresh worn items.	Layer unavailable. Refresh worn items.
+Left ease	Left ease
+Length from top	Length from top
+Linked fit folder refused.	Linked fit folder refused.
+Live copy	Live copy
+Lower depth	Lower depth
+Lower front shift	Lower front shift
+Lower width	Lower width
+Middle depth	Middle depth
+Middle front shift	Middle front shift
+Middle width	Middle width
+Modmee plans outfits. VF live wardrobe and fitting are off.	Modmee plans outfits. VF live wardrobe and fitting are off.
+Native styles keep this item. Use wardrobe Undo to go back.	Native styles keep this item. Use wardrobe Undo to go back.
+New private garment	New private garment
+No private stock mesh. Fit controls need a confirmed single-item Layered copy.	No private stock mesh. Fit controls need a confirmed single-item Layered copy.
+No saved fit for this item and style.	No saved fit for this item and style.
+Original style	Original style
+Outside this copy's current control range.	Outside this copy's current control range.
+Pack staged. Restart, check vise.log and load its kit. Obtain the item in game.	Pack staged. Restart, check vise.log and load its kit. Obtain the item in game.
+Preset preview. Use Keep this fit or Back.	Preset preview. Use Keep this fit or Back.
+Preset saved. Keep this fit to wear it.	Preset saved. Keep this fit to wear it.
+Preview on this layer only. Steps are 0.01 above or below the wearer. Some fabrics ignore controls.	Preview on this layer only. Steps are 0.01 above or below the wearer. Some fabrics ignore controls.
+Preview saved preset	Preview saved preset
+Private layer fit	Private layer fit
+Redo layer change	Redo layer change
+Redo shape	Redo shape
+Replace this style's preset	Replace this style's preset
+Reset all contours	Reset all contours
+Reset to wearer	Reset to wearer
+Reset unsupported controls first.	Reset unsupported controls first.
+Restart for VF discovery. Check the rack and matching kit. Staging gives no ownership.	Restart for VF discovery. Check the rack and matching kit. Staging gives no ownership.
+Right ease	Right ease
+Save fit preset	Save fit preset
+Save shaped copy	Save shaped copy
+Shape fitted copy	Shape fitted copy
+Shape outside the fitted range.	Shape outside the fitted range.
+Shape preview changed. Reopen the fit.	Shape preview changed. Reopen the fit.
+Shared kit identity. Open the intended saved entry from Custom clothing.	Shared kit identity. Open the intended saved entry from Custom clothing.
+Show edited shape	Show edited shape
+Style no longer available. Refresh worn items.	Style no longer available. Refresh worn items.
+Style requested. Refresh after the wardrobe confirms it.	Style requested. Refresh after the wardrobe confirms it.
+The copy changed or stopped reporting. Go back and select it again.	The copy changed or stopped reporting. Go back and select it again.
+The original file was moved or is unavailable. Shape fitted copy and colours still work. Refitting needs the source.	The original file was moved or is unavailable. Shape fitted copy and colours still work. Refitting needs the source.
+The original garment changed. Reopen it.	The original garment changed. Reopen it.
+The saved controls are unavailable on this copy.	The saved controls are unavailable on this copy.
+This control did not move any vertices.	This control did not move any vertices.
+Turn the preview	Turn the preview
+Twist at bottom	Twist at bottom
+Undo layer change	Undo layer change
+Undo shape	Undo shape
+Unsupported garment.	Unsupported garment.
+Upper depth	Upper depth
+Upper front shift	Upper front shift
+Upper width	Upper width
+Use Shape fitted copy below Length to edit saved vertices. Other edits can be saved as a private copy.	Use Shape fitted copy below Length to edit saved vertices. Other edits can be saved as a private copy.
+Uses saved vertices	Uses saved vertices
+VF changed. Browse again.	VF changed. Browse again.
+VF idle without a verified opt-out. F5 VF list only.	VF idle without a verified opt-out. F5 VF list only.
+VF live wardrobe. Dress at home or the trunk. F5 VF list only.	VF live wardrobe. Dress at home or the trunk. F5 VF list only.
+VF mode changed. Browse again.	VF mode changed. Browse again.
+VF paused. Check vise.log before trying again.	VF paused. Check vise.log before trying again.
+VF source changed. Refresh worn items.	VF source changed. Refresh worn items.
+VF unavailable. Check for one compatible VISE adapter.	VF unavailable. Check for one compatible VISE adapter.
+Wait for the played character and converter to be ready.	Wait for the played character and converter to be ready.
+Waiting for this copy to confirm the controls.	Waiting for this copy to confirm the controls.
+Wardrobe busy. Browse again.	Wardrobe busy. Browse again.
+Wardrobe changed. Cancelled.	Wardrobe changed. Cancelled.
+While equipped	While equipped
+Worn garment changed. Select again.	Worn garment changed. Select again.
+Wrong actor for this fit.	Wrong actor for this fit.
+Wrong or damaged layer fit.	Wrong or damaged layer fit.
+Sculpt current body	Sculpt current body
+Fine-tune shape	Fine-tune shape
+Hide targets	Hide targets
+Only the targets you edit will change.	Only the targets you edit will change.
+Set targets before blending. Enter / A restores one target. Y compares.	Set targets before blending. Enter / A restores one target. Y compares.
+At limit	At limit
+Skipped	Skipped
+Character unavailable. Wait for a safe return to free roam.	Character unavailable. Wait for a safe return to free roam.
+Check VISE and the installed character module with the game closed.	Check VISE and the installed character module with the game closed.
+Check files	Check files
+Check slot	Check slot
+Check slot again	Check slot again
+Check the saved slot before playing.	Check the saved slot before playing.
+Could not confirm the fitted preview.	Could not confirm the fitted preview.
+Fitted preview	Fitted preview
+Fitted preview only. Lighting and motion may differ.	Fitted preview only. Lighting and motion may differ.
+Fitted preview unavailable.	Fitted preview unavailable.
+Keep inventory	Keep inventory
+Module verified. Play as will load and check all three meshes.	Module verified. Play as will load and check all three meshes.
+New slot saved. Check Imported characters. Restart normally if the module is missing.	New slot saved. Check Imported characters. Restart normally if the module is missing.
+New slot saved. Reopen the fitted preview in Models.	New slot saved. Reopen the fitted preview in Models.
+Play as	Play as
+Preparing the character preview...	Preparing the character preview...
+Ready. All three meshes and the texture match.	Ready. All three meshes and the texture match.
+Resume saved character	Resume saved character
+Review saved slot	Review saved slot
+Saved character	Saved character
+Slot changed or incomplete. Reopen the matching build in Models.	Slot changed or incomplete. Reopen the matching build in Models.
+Source pose preview. Fit uses the character rig. Each build uses a new slot.	Source pose preview. Fit uses the character rig. Each build uses a new slot.
+Studio characters need their model rig.	Studio characters need their model rig.
+Use model rig	Use model rig
+Waiting for meshes (0/3). Check again shortly.	Waiting for meshes (0/3). Check again shortly.
+Waiting for meshes (1/3). Check again shortly.	Waiting for meshes (1/3). Check again shortly.
+Waiting for meshes (2/3). Check again shortly.	Waiting for meshes (2/3). Check again shortly.
+Waiting for the slot module. Check again or restart normally and reopen Models.	Waiting for the slot module. Check again or restart normally and reopen Models.
+Your player stays active. Review the saved slot before playing.	Your player stays active. Review the saved slot before playing.
+Slot blocked for this session. Check Imported characters for details before restarting.	Slot blocked for this session. Check Imported characters for details before restarting.
+1 removed. Restart the game to free its slot.	1 removed. Restart the game to free its slot.
+2 removed. Restart the game to free their slots.	2 removed. Restart the game to free their slots.
+3 removed. Restart the game to free their slots.	3 removed. Restart the game to free their slots.
+4 removed. Restart the game to free their slots.	4 removed. Restart the game to free their slots.
+5 removed. Restart the game to free their slots.	5 removed. Restart the game to free their slots.
+6 removed. Restart the game to free their slots.	6 removed. Restart the game to free their slots.
+7 removed. Restart the game to free their slots.	7 removed. Restart the game to free their slots.

@@ -1,0 +1,27 @@
+# Trying body shapes in F5
+
+Use these controls on Lucia or Jason while their regular editor copy is ready.
+
+1. Open **F5 → Body → Try body shapes**. From **F5 → Clothes**, use **Edit body** just below the clothing filter. Let the preview finish loading before editing.
+2. On the named shape row, press Left or Right on the keyboard or D-pad. Enter or A advances. You can also drag the row. Both leads have Relay, Harbour, Climber, Rowing and Power. Lucia also has Ballet and Jason has Distance. The recipes adjust ten areas of muscle and fat and choose a stock skin definition.
+3. Move to **Blend**. Left and Right change it by five points. Drag for individual percentages. Each adjustment starts from the body you had when you opened the list. At zero the original values are intact. Skin definition switches halfway through because it uses a discrete set of textures.
+4. Use **Compare shape → Before / After** to switch back and forth. Your previous customizations remain in Before. Changing shape or blend switches back to After.
+5. **Keep shape** adds one undo step. **Keep and save new look** also requests a new full character save in the existing slots. A full disk or full list can prevent that save. The edit still remains in F5. Check the save message. **Cancel**, Escape or B discards the preview. Closing F5 or changing the character ends the audition.
+6. From Body, **Back to clothes** returns to your category, search and shortcut row if you entered there. An unconfirmed clothing try-on is cancelled when you leave Clothes. Confirm an outfit first to edit it.
+7. To restore just a saved body, open **F5 → Saved characters → Load from saved character**, choose **Body**, then select the desired look and press Enter or A. Save files use the existing per-character format. Undo and Redo affect the current edit. They do not remove a new save.
+
+## Manual adjustments and imports
+
+- **Body → Proportions and skin** opens the existing left/right scales, clothes follow, definition and detail controls. Body group tabs edit the individual sliders. **Fit, naked and motion** includes the existing garment offsets and shoulder and arm controls. **Face** edits facial regions.
+- Wheel, drag, right stick and camera buttons take manual control. R3 steps through views. **Body → Framing → Follow** resumes automatic aiming when automatic framing is enabled. Camera easing pauses during portraits and thumbnail work.
+- To include already imported shapes, use **Body → Load shape library** or **Refresh shape library**, then reopen **Try body shapes**. The original direct-apply rows and the separate **Body presets** donor picker remain available. The file stores all compatible fields. Applying it checks the current character’s control list and the preview copy. An absent direction leaves the other half alone. An unavailable edit by itself creates no history step. A partial import keeps the supported edits together for Undo. Showing hidden controls for diagnosis does not enable them in imports.
+- Direct import blends the current signed slider value toward its target and selects a supplied skin tier immediately. Try body shapes blends each input independently from the original body and changes the tier at 50%. The two methods can differ when an edit crosses zero or both sides of a slider were already customized.
+- The supplied Lucia list lacks both cleavage and biceps directions and the negative roundness direction. Jason’s list lacks both hip-width directions. A measured list for that lead takes precedence. Keep the paired direction names and IDs intact.
+- These controls live in F5. The game's wardrobe has no new menu entry. The actual shape, garment clearance, texture refresh and camera composition still require in-game review.
+
+## Sculpt with a reversible preview
+
+- For a blank edit, open **Body → Sculpt current body**. For a starter or loaded preset, choose **Try body shapes → Fine-tune shape**. You can change a single target without changing the others. Adjust the signed target with Left/Right, the D-pad or a drag. A target of zero is the stock-relative neutral position. **Enter / A** or a right-click restores the target as it was when this preview opened. Restoring an added target brings back both original inputs, including independently customized pairs.
+- Targets are set at full strength. **Blend** controls how far the preview goes from Before toward those targets. Use **Y** on the controller or **Compare shape** to check Before and After. Editing switches to After. Edits stay with each shape for this visit. **Keep** commits only the selected shape. **Cancel** discards the whole visit. The shape library files stay intact.
+- **(+)** or **(-)** means one direction from neutral is available. You can still move toward zero. A skipped sign leaves the original values alone. Change that target explicitly to try an available sign. A star marks a target capped by the slider range. **Hide targets** returns to the short view with any skipped requests and limits listed below the controls. Counts describe edits to settings. Check the actual shape on the preview copy.
+- With **Body dots** on outside the preview, use Shift only for a listed secondary axis. Drag along the advertised axis. A missing direction, a changed copy or a pending wardrobe read can block a gesture. Right-click resets the available controls on that dot. A temporary wardrobe read during a shape preview keeps the draft and pauses editing. A new outfit revision ends that draft. Confirm clothing choices before opening the body editor.

@@ -91,7 +91,8 @@ void cc_row(CcView& v, int kind, std::string text, int act = 0, int arg = 0, std
 }
 void vw_rows(CcView&) {}
 void furrvi_finished() {}
-void furrvi_export_tick() {}
+int export_ticks=0, export_at_browser=-1;
+void furrvi_export_tick() { ++export_ticks; }
 namespace gstudio {
 Host g_host;
 ui::Studio g_studio(g_host);
@@ -109,7 +110,7 @@ int64_t tk_qpc() { return 0; }
 double tk_ms(int64_t d) { return double(d); }
 void logf(const char*, ...) {}
 """ + own + r"""
-namespace browser { struct { bool open = false, direct = false; } b; void rows(CcView&) {} void tick() {} bool press(const CcRow&, int) { return false; } }
+namespace browser { struct { bool open = false, direct = false; } b; void rows(CcView&) {} void tick() { export_at_browser=export_ticks; } bool press(const CcRow&, int) { return false; } }
 }
 """ + tick + rows + aim + press + r"""
 // ---- the panel
@@ -178,6 +179,14 @@ void edit(const char* label) {
     click(ui::Edit);
 }
 int main(int, char** v) {
+    gstudio::browser::b.open=true;
+    gs_tick();
+    check(export_ticks==1 && export_at_browser==1, "export is serviced once before the browser returns");
+    gstudio::browser::b.open=false;
+    g_cc.open=false;
+    gs_tick();
+    check(export_ticks==2 && export_at_browser==1, "export is serviced once with F5 closed");
+    g_cc.open=true;
     const fs::path base = v[1], plugins = base / "plugins";
     for (const char* d : {"Downloads", "Downloads/Sets", "Desktop", "Documents", "Downloads/Many", "Empty"}) fs::create_directories(plugins / d);
     for (int i = 0; i < 40; ++i) std::ofstream(plugins / "Downloads" / ("shirt" + std::to_string(100 + i) + ".glb")) << "x", std::ofstream(plugins / "Downloads/Sets" / ("coat" + std::to_string(100 + i) + ".glb")) << "x";

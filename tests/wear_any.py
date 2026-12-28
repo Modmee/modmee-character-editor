@@ -60,7 +60,7 @@ must(fn(wear_ui, 'int wd_ui_sex()'), 'return g_wd_wear_any ? 0 : wd_clothing_bod
 must(wear_ui, 'return !g_pe.on && body && (g_wd_wear_any || wd_fits_sex(x.sex, body));', 'stock pieces listed for anyone')
 must(wear_ui, '(g_wd_wear_any || wd_fits_sex(x.sex, body)) && x.h == s.item', 'stock pieces go on anyone')
 must(wear_ui, 'else if (page != 3 && !wheel)', 'old browse control cannot override the clothes filter')
-must(wear_ui, 'if (page == 3)\n        wd_clothes_filter_row(v);', 'clothes filter remains accessible in both modes')
+must(wear_ui, 'if (page == 3){\n        wd_clothes_filter_row(v);\n        body_lab::entry(v);\n    }', 'clothes filter and body shortcut remain accessible together in both modes')
 must(creator, 'case A_WD_CLOTHES_FILTER:\n        wd_clothes_filter_press(chip);', 'clothes choice reaches handler')
 must(creator, 'if (!g_wd_wear_any && !wd_fits_sex(x.sex, sex))', "people's outfits: their whole outfit")
 must(creator, "if ((!g_wd_wear_any && !wd_fits_sex(o.sex, body))", "people's outfits listed for anyone")
@@ -210,7 +210,7 @@ bool un_manual_on(){return false;}
 int g_bs_rt=-1;
 ''' + next(l for l in (src / 'bodyswap.inc').read_text().splitlines() if l.startswith('bool bs_enabled() {')) + r'''
 struct Language {struct Pack{std::string name,code;};std::vector<Pack> packs;std::string code;
- int index_of(const std::string&)const{return 0;}void scan(){}void load(std::string){}bool known(std::string){return true;}}g_ui_language;
+ int index_of(const std::string&)const{return 0;}void scan(){}bool load(std::string){return true;}bool known(std::string){return true;}}g_ui_language;
 std::string ui_lang_safe_code(std::string s){return s;}
 std::atomic<int> g_lk_want[2],g_lk_naked;
 ''' + creator[creator.index('namespace cpad {\nconstexpr uint32_t START'):creator.index('struct CcPadPage {')] + fn(creator,'uint32_t cc_pad_combo(') + '\n' + creator[creator.index('constexpr int SU_CLOTHES_FILTER'):creator.index('void su_settings_rows(')].replace('#include "clock_still.inc"\n', CLOCK_ROW) + '\n' + fn(creator,'void su_setting_press(') + '\n' + fn(creator,'void wd_layer_mode(int mode)\n{') + '\n' + '\n'.join(fn(wear_ui,head) for head in ('int wd_clothing_body()', 'int wd_ui_sex()', 'void wd_clothes_filter_row(', 'void wd_clothes_filter_press(')) + r'''

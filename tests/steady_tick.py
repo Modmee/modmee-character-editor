@@ -59,6 +59,7 @@ namespace rigcheck{void tick(){step("rigcheck");}}
 int rig_stops=0,hit_cleared=0;
 namespace rig{void tick(){step("rig");}void stop(){++rig_stops;}}
 namespace clock_still{struct{bool on=false;}g;void rests(){}}  // tests/clock_still.py
+namespace body_lab{template<class F> void render(F fn){fn();}}
 namespace surface{void tick(){step("surface");}}
 namespace npc_fx{void pause(){}}
 namespace bed_body{void tick(){step("bed_body");}}

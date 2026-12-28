@@ -19,10 +19,14 @@
 // plainly named files beside it), the plugins folder's modmee_garments, and the reference sources it is pointed at. The avatar
 // command creates a fresh numbered character slot and module.
 #include "gs_pipeline.hpp"
+#include "gs_create.hpp"
+#include "../characters/activation.hpp"
 #include "gs_furrvi.hpp"
 #include "gs_export.hpp"
 #include "gs_gamefiles.hpp"
 #include "gs_tools.hpp"
+#include "gs_design.hpp"
+#include "gs_wardrobe_export.hpp"
 #include "../models/service.hpp"
 #include "../models/wire.hpp"
 #include <chrono>
@@ -411,6 +415,7 @@ struct Args {
 };
 
 #include "helper_furrvi.inc"  // characters already on the game's skeleton (FurrVI Studio, VicePeds)
+#include "helper_design.inc"
 
 // modmee.ini as it stands ("" without one)
 std::string mod_ini(const fs::path& plugins)
@@ -457,6 +462,23 @@ pipe::FitOut fit_it(const Plan& plan, const fs::path& plugins, const Job& job)
     }
 }
 
+namespace activation=modmee::activation;
+// Render the packed high LOD with its actual diffuse image. No source conversion,
+// on-disk export, second publication or game registration is needed here.
+void show_slot(const fs::path& plugins,const activation::Ticket& ticket,const Job& job){
+    auto seal=activation::Seal::verify(plugins,ticket);
+    require(seal.ticket.valid(),"Slot changed or incomplete. Reopen the matching build in Models.");
+    auto shape=exporting::character(plugins,ticket.index);
+    auto data=exporting::glb(shape);
+    models::Card card;
+    card.photo=models::renderSource(src::Gltf({},job).decode(data));
+    require(card.photo&&seal.unchanged(plugins),"Could not confirm the fitted preview.");
+    models::Page page;
+    page.cards.push_back(std::move(card));
+    models::sendPage(page,[](const std::string& line){puts(line.c_str());});
+    say("OK",ticket.text());
+}
+
 int run(const Args& a)
 {
     Job job;
@@ -466,11 +488,52 @@ int run(const Args& a)
         open_log(jobdir);
     log_line("modmee_garment " + a.cmd);
     try {
-        if (const int rc = furrvi_first(a, plugins, jobdir, job); rc >= 0) return rc;
+        if (a.cmd!="avatar"||a.get("--edited")!="yes") {
+            if (const int rc = furrvi_first(a, plugins, jobdir, job); rc >= 0) return rc;
+        }
+        if(a.cmd=="studio-preview"){
+            const auto n=piece::integer(a.get("--slot"),0,7);
+            const auto t=activation::read(plugins,n);
+            require(t.valid()&&t.id==a.get("--id"),"Slot changed or incomplete. Reopen the matching build in Models.");
+            show_slot(plugins,t,job);
+            return 0;
+        }
+        if(a.cmd=="slot-source"){
+            const int index=piece::integer(a.get("--slot"),0,7);
+            const int sex=piece::integer(a.get("--sex"),1,2);
+            auto slot=plugins/"modmee_characters"/std::to_string(index);
+            wardrobe_export::folders(slot/"kits");
+            auto raw=read_text(slot/"CREDIT.json",1<<20);
+            auto meta=json::parse(raw.data(),raw.size());
+            require(lib::hex64s(a.get("--sha"))&&meta["sha256"].str()==a.get("--sha")&&
+                    !meta["meta"].size()&&!fs::exists(slot.parent_path()/(".install-"+std::to_string(index))),
+                    "Use the original model to preserve its avatar conditions.");
+            job.step(20,"Reading the imported character");
+            auto shape=exporting::character(plugins,index);
+            require(!shape.credit.empty(),"Open the original with its credits.");
+            auto blob=exporting::glb(shape);
+            auto digest=sha256_hex(blob);
+            auto dir=design::folder(plugins,"slot-sources",sex)/digest.substr(0,24);
+            require(!is_link(dir),"Linked source refused.");
+            auto path=dir/"model.glb";
+            if(!fs::exists(dir)){
+                design::fresh(dir);
+                write_file_atomic(path,blob);
+            }
+            uint64_t length=0;
+            require(pipe::file_sha256(path,length)==digest,"The private source has changed.");
+            say("OK",digest);return 0;
+        }
+        if(a.cmd=="draft"||a.cmd=="stage"){vf_revision(a,plugins,job);return 0;}
+        if(a.cmd=="preview-model"||a.cmd=="save-model"){
+            make_revision(jobdir,plugins,job,false,a.cmd=="save-model");
+            say("OK",a.cmd);return 0;
+        }
         if (a.cmd=="avatar") {
             // Only the explicit character confirmation can submit this job. Hub previews never have a file.
             // Each of the three settings is looked at by itself, so that the answer names the one to mend (gs_tools.hpp).
-            const tools::Found set=tools::find(plugins,tool_path("MODMEE_MODEL_PYTHON"),tool_path("MODMEE_CHARACTER_PACK"),tool_path("MODMEE_FR1_RIG"));
+            const bool edited=a.get("--edited")=="yes";
+            const tools::Found set=studio_tools(plugins,edited||a.get("--created")=="yes");
             const auto &python=set.python,&pack=set.pack,&rig=set.rig;
             if(!set.wrong.empty()) {
                 log_line("avatar: "+set.wrong);
@@ -488,6 +551,18 @@ int run(const Args& a)
             std::string output;
             std::vector<std::string> args{"-IB",u8(pack),u8(src),"--rig",u8(rig),"--plugins",u8(plugins),
                 "--browser-sha",info.sha256,"--browser-job",u8(jobdir)};
+            const bool studio=a.get("--created")=="yes"&&pack_takes(pack,"--studio-lead");
+            int origin=0;
+            if(studio){
+                origin=create::local(plugins,1,src)?1:create::local(plugins,2,src)?2:0;
+                require(origin&&a.get("--rig-mode")=="skin","Studio characters need their model rig.");
+                const auto project=create::load(plugins,origin,u8(src.parent_path().filename()));
+                require(project.digest==info.sha256&&project.project.rig(),"Reopen the saved character creation.");
+                args.insert(args.end(),{"--studio-lead",std::to_string(origin)});
+            }
+            if(edited)args.insert(args.end(),{"--studio-recipe",make_revision(jobdir,plugins,job,true,false)});
+            if(edited&&a.get("--rig-mode")=="skin"&&ext==".glb"&&studio::on_game_skeleton(studio::read_glb(src).doc))
+                args.push_back("--finished");
             if(a.get("--rig-mode")=="static")args.push_back("--static");
             // Already on the game's skeleton with its bone names: no bone matching and no second fit.
             if(a.get("--rig-mode")=="finished")args.push_back("--finished");
@@ -508,6 +583,19 @@ int run(const Args& a)
                     if(readable&&msg.find_first_of("/\\")==std::string::npos)fail(tools::reason(msg));
                 }
                 fail("Character import stopped. Check Imported characters and run pack.py --check for details.");
+            }
+            if(studio){
+                // The slot is already committed. Failure to render is never a reason to publish again.
+                try{
+                    for(auto line:split(output,'\n'))if(line.starts_with("STUDIO_BUILT ")){
+                        const auto t=activation::parse(trim(line.substr(13)));
+                        if(t.valid()&&t.source==info.sha256&&t.lead==origin){
+                            show_slot(plugins,t,job);
+                            return 0;
+                        }
+                    }
+                }catch(const std::exception&){log_line("Saved slot preview unavailable");}
+                say("OK","saved-no-preview");return 0;
             }
             job.step(100,"Character slot ready");
             say("OK","avatar");
@@ -537,6 +625,8 @@ int run(const Args& a)
             if(review){
                 // Snapshot only. The converter checks and reserves its slot again before writing.
                 if(plugins.is_absolute()){
+                    auto found=studio_tools(plugins,true);
+                    text.insert(text.rfind("end\n"),"note Studio: "+(found.wrong.empty()?std::string("tools found. Python packages checked on build."):found.wrong)+"\n");
                     int used=models::occupiedSlots(plugins);
                     const std::string status=used<0?"Character slots unavailable. Check the plugin directory.":
                         "Character slots "+std::to_string(used)+"/8 in use or reserved.";
@@ -621,6 +711,19 @@ int run(const Args& a)
                 say("OK", "fit " + sha);
                 return 0;
             }
+            const bool copy=a.get("--copy")=="yes";
+            const bool guarded=copy||a.get("--fresh")=="yes";
+            if(copy){
+                require(a.get("--replace").empty(),"A copy cannot replace another entry.");
+                plan.label=sha256_hex(lib::stamp()).substr(0,8)+" "+label_text(plan.label,30);
+            }
+            if(guarded&&!a.get("--replace").empty()){
+                const auto id=a.get("--replace");
+                require(lib::valid_id(id),"Invalid edited entry.");
+                const auto prior=lib::check(lib::lead_dir(plugins,plan.sex)/id);
+                require(prior.ok&&prior.sex==plan.sex&&prior.plan_sha256==a.get("--prior")&&
+                        prior.fit_sha256==a.get("--prior-fit"),"The saved piece changed. Reopen it or save a copy.");
+            }
             // save: the existing fit (made from this very plan) and, with the game files set up, its kit
             const std::string fit_txt = read_text(jobdir / "fit.txt", 1 << 20);
             const auto fit_bytes = read_file(jobdir / "fit.mgf", 64 << 20, "fitted garment");
@@ -647,8 +750,8 @@ int run(const Args& a)
             else if (!kit->picture)
                 log_line("the garment goes on in one plain colour: " + plain);
             job.step(96, "saving");
-            const auto e = kit ? lib::save(plugins, plan, jobdir, kit->plain, a.get("--replace"), kit->picture)
-                               : lib::save(plugins, plan, jobdir, std::nullopt, a.get("--replace"));
+            const auto e = kit ? lib::save(plugins, plan, jobdir, kit->plain, a.get("--replace"), kit->picture,guarded)
+                               : lib::save(plugins, plan, jobdir, std::nullopt, a.get("--replace"),std::nullopt,guarded);
             job.step(100, "done");
             say("OK", "save " + e.id + " " + (kit ? "kit" : "nokit") + (kit ? std::string() : " " + why));
             return 0;
@@ -765,7 +868,7 @@ int main(int argc, char** argv)
     std::vector<std::string> v(argv + 1, argv + argc);
 #endif
     if (v.size() == 1 && v[0] == "--version") {
-        puts("Modmee Garment Studio 1 (0.42.7)");
+        puts("Modmee Garment Studio 1 (0.43.7)");
         return 0;
     }
 #ifdef MGS_TEST_PINS

@@ -158,6 +158,7 @@ static void core_shutdown()
     g_host = vise::Host(nullptr);
 }
 
+#include "activation_module.inc"
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info){
     vise::Host api(host);
     if(!modmee::compat::models(host)||!api.has_natives()||!api.has_capability("script_tick"))return VISE_ERR_NOT_SUPPORTED;
@@ -181,6 +182,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info){
     if(!std::filesystem::is_regular_file(dir/L"custom.txt",ec) ||
        !modmee::MeshManifest::verify(dir/L"kits"/L"additem-arm3-f",std::string(v.stem)+"_whole",modmee::mesh_matches))
         return VISE_ERR_NOT_FOUND;
+    // A watcher can load the ASI after its rename and before the publisher
+    // drops its lock. Snapshot the immutable folder now. Never play under that lock.
+    try{if(!slot_build::init(plugins,int(i)))return VISE_ERR_NOT_FOUND;}
+    catch(...){return VISE_ERR_NOT_FOUND;}
     m32::path32=dir;
     auto& arm=m32::batch[0];arm.stem=v.stem;arm.kit=v.kit;arm.mesh=v.mesh[0];arm.stock=v.combined;
     m32::pool::pathStorage32=iris_live::utf8(dir/L"pack"/L"variants.ttpf"); // (for the log; string() throws on letters outside Windows' code page)
@@ -208,7 +213,7 @@ extern "C" __declspec(dllexport) int modmee_character_prepare_v1(uint64_t magic,
        !ai::g_items.empty()||ai::stagedRaw.owner)return 0;
     try{
         std::string why;
-        if(!find_image()||!imp::build_ok(why)||!photo::saveClear())return 0;
+        if(!slot_build::current()||!find_image()||!imp::build_ok(why)||!photo::saveClear())return 0;
         const auto dir=m::path32/L"kits/additem-arm3-f";
         const auto& profile=m::profiles32[m::index32];
         std::vector<ai::PItem> plan;
@@ -256,6 +261,7 @@ extern "C" __declspec(dllexport) int modmee_character_step(uint64_t magic,double
     *actor=0;
     if(mode==0){*actor=ai::mage::current11().kit;return 0;}
     if(mode==1){
+        if(!slot_build::current())return -2;
         retryNotice=0;
         g_cfg.import_kit=ai::mage::path32/L"kits";
         if(delivered){

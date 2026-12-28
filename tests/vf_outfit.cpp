@@ -83,8 +83,8 @@ std::map<std::string,std::string> disk;
 using HANDLE=std::string*;
 constexpr HANDLE INVALID_HANDLE_VALUE=nullptr;
 struct BY_HANDLE_FILE_INFORMATION{U dwFileAttributes,nFileSizeHigh,nFileSizeLow;};
-bool marker=true;
-U GetFileAttributesW(const char* path){return strstr(path,"disable-wardrobe")?(marker?0:INVALID_FILE_ATTRIBUTES):FILE_ATTRIBUTE_DIRECTORY;}
+bool marker=true,linkDir=false;
+U GetFileAttributesW(const char* path){return strstr(path,"disable-wardrobe")?(marker?0:INVALID_FILE_ATTRIBUTES):(FILE_ATTRIBUTE_DIRECTORY|(linkDir?FILE_ATTRIBUTE_REPARSE_POINT:0));}
 bool CreateDirectoryW(const char*,void*){return true;}
 U GetLastError(){return 0;}
 HANDLE CreateFileW(const char* path,U,int,void*,U create,U,void*){
@@ -100,7 +100,8 @@ constexpr U PERSCHAR_LUCIA=10,PERSCHAR_JASON=11;
 U g_cc_who=10,g_who_played=10,g_load_over_gen=0,g_wd_gen=1;
 uintptr_t ptr=1;
 uintptr_t real_player_ptr(){return ptr;}
-struct {uintptr_t ptr;} g_doll{2};
+struct Ped{bool valid() const{return true;}};
+struct {uintptr_t ptr=2;Ped h{};int mir=0;bool veiled=false;} g_doll;
 namespace vise {
 struct NativeCall{
     struct {U return_count=1;}ctx;
@@ -139,7 +140,6 @@ std::string wd_label(Stock){return "Stock";}
 struct Item{U h,v;bool operator==(const Item&)const=default;};
 using Outfit=std::vector<Item>;
 Outfit live{{1,1},{2,1},{3,1},{4,1},{5,1},{6,1},{7,1},{top,WD_BASE},{99,WD_BASE}},asked;
-struct Ped{bool valid() const{return true;}};
 Ped real_player_ped(){return {};}
 bool exists(Ped){return true;}
 U played_character(){return g_who_played;}
@@ -161,8 +161,13 @@ struct WdPut{
 bool stream_current(int,int){return true;}
 bool request_loaded(int){return true;}
 Outfit coll_items(int,bool* ok){*ok=!incomplete;return asked;}
-struct {bool open=true;}g_cc;
-struct {bool on=false;}g_subj,g_pe;
+constexpr int P_OUTFITS=42,P_WD=50;
+bool g_wd_changed_in_subj=false;
+struct {bool open=true,cmp=false;int page=P_OUTFITS;}g_cc;
+struct {bool on=false,cross=false;}g_subj,g_pe;
+bool wardrobeBusy=false,bodyReady=true;
+bool vw_on(){return wardrobeBusy;}
+bool subj_body_ready(){return bodyReady;}
 struct {bool busy(){return false;}}importSwitch;
 struct {bool current(U){return false;}int puts,again,verify_at;}g_wd_exact{};
 bool g_game_cut=false,g_bs_on=false,g_load_screen=false,g_load_now=false,g_wear_cross=false,
@@ -182,7 +187,8 @@ std::string g_cc_note;
 void logf(const char*,const char*){}
 struct CcView {int count=0;};
 void cc_row(CcView& v,int,std::string,int=0,int=0,std::string={},bool=false){++v.count;}
-namespace gtaward {bool editorOwner(){return g_cc.open && !g_pe.on;}bool safeContext(){return editorOwner();}}
+namespace gtaward {bool editorOwner(){return g_cc.open && g_cc.page==P_OUTFITS && !g_pe.on;}bool safeContext(){return editorOwner();}}
+namespace gstudio {std::vector<int> g_pending;}
 namespace vfhost {enum:int {Browse=18810,Cancel,Pick,Page,Apply,Slot,Save,Load};}
 #include "vf_host.inc"
 int main(){
@@ -197,12 +203,19 @@ int main(){
     auto pick=[](){press(Pick,int(product));};
     auto close=[](){press(Apply,0);assert(visit.armed);g_cc.open=false;tick();g_now+=1;tick();};
     const auto original=live;
-    present=false;CcView v;rows(v);assert(!v.count);start();assert(!visit.count);
+    present=false;assert(!can_stage());CcView v;rows(v);assert(!v.count);start();assert(!visit.count);
     present=true;partial=true;start();assert(!visit.count);partial=false;
     for(auto m:{3u,4u}){mode=m;start();assert(!visit.count);}
     for(auto m:{1u,2u}){mode=m;start();assert(!visit.ready && visit.list.size()==1);}
-    mode=0;marker=false;start();assert(!visit.ready);marker=true;
+    mode=0;marker=false;assert(!can_stage());start();assert(!visit.ready);marker=true;
     hot=true;start();assert(visit.ready && visit.list.size()==1 && visit.initial.size()==2);
+    assert(can_stage());
+    linkDir=true;assert(!can_stage());linkDir=false;
+    for(auto* guard:{&g_cc.cmp,&g_subj.cross,&g_load_now,&g_game_cut,&g_wear_cross,&wardrobeBusy,&importedBody}){
+        *guard=true;assert(!can_stage());*guard=false;
+    }
+    bodyReady=false;assert(!can_stage());bodyReady=true;
+    assert(can_stage());
     g_now+=2;rows(v);assert(v.count>=8);
     assert(!safeId(77)&&!safeId(88));
     bought=false;pick();assert(visit.draft==visit.initial);bought=true;
@@ -224,7 +237,9 @@ int main(){
     disk.begin()->second=bytes;registered=false;press(Load,0);assert(visit.draft==hold);
     registered=true;press(Load,0);assert(visit.draft==mixed);
     ++g_load_over_gen;tick();assert(!visit.count);
-    for(int i=0;i<8;++i){
+    gstudio::g_pending.push_back(1);
+    start();assert(!visit.ready&&!can_stage());gstudio::g_pending.clear();
+    for(int i=0;i<14;++i){
         start();pick();close();assert(transfer.st==1);
         if(i==0) ++ptr;
         if(i==1) bought=false;
@@ -234,11 +249,45 @@ int main(){
         if(i==5) mode=1;
         if(i==6) live[0].v=7;
         if(i==7) g_who_played=g_cc_who=PERSCHAR_JASON;
+        if(i==8) wardrobeBusy=true;
+        if(i==9) marker=false;
+        if(i==10) mode=2;
+        if(i==11) mode=3;
+        if(i==12) g_wd_changed_in_subj=true;
+        if(i==13) gstudio::g_pending.push_back(1);
         tick();assert(!transfer.st && !applied);
+        gstudio::g_pending.clear();wardrobeBusy=g_wd_changed_in_subj=false;marker=true;
         bought=present=true;mode=0;incomplete=false;live=original;g_cc_who=g_who_played=10;
     }
     start();press(Load,0);close();tick();assert(applied==1 && live.back().h==product && live.size()==9);
-    start();pick();close();tick();assert(applied==2 && live.size()==8 && live.back().h==99);
+    g_cc.open=true;
+    live.back().v=0x10010;
+    g_cc.page=P_WD-3;
+    auto worn=worn_products();assert(worn.size()==1&&worn[0].product.item==product);
+    bought=false;assert(worn_products().empty());bought=true;
+    live.push_back({product,0});assert(worn_products().empty());live.pop_back();
+    assert(!focus_worn(product,0x10010,top,top,2));g_cc.page=P_OUTFITS;
+    assert(!focus_worn(product,0,top,top,2)&&!visit.count);
+    assert(!focus_worn(product,111,top,top,2)&&!visit.count);
+    assert(focus_worn(product,0x10010,top,top,2));tick();assert(visit.ready&&visit.focus==product);
+    CcView equipped;render(equipped);assert(equipped.count>=10);
+    bought=false;assert(!focus_worn(product,0x10010,top,top,2));bought=true;
+    assert(focus_worn(product,0x10010,top,top,2));pick();
+    auto parked=visit.draft;g_cc.page=P_WD-3;tick();assert(visit.ready && visit.draft==parked);
+    wardrobeBusy=true;tick();assert(visit.ready && visit.draft==parked && worn_products().empty());
+    wardrobeBusy=false;
+    g_cc.page=P_OUTFITS;
+    assert(!focus_worn(product,0x10010,top,top,3)&&visit.draft==parked);
+    assert(focus_worn(product,0x10010,top,top,2)&&visit.draft==parked);pick();
+    assert(find(visit.draft,product)->row.fit==0x10010);
+    pick();close();tick();assert(applied==2 && live.size()==8 && live.back().h==99);
+    // Removing the only garment leaves eight non-clothing rows. A refused save must leave the slot free.
+    live.back()={8,1};live.push_back({product,WD_BASE});
+    start();press(Slot,0);pick();assert(visit.ready && visit.draft.empty());
+    press(Save,0);assert(disk.size()==1 && g_cc_note=="Keep clothing in the outfit.");
+    pick();press(Save,0);assert(disk.size()==2 && g_cc_note=="Mixed outfit saved.");
+    pick();assert(visit.draft.empty());
+    press(Load,0);assert(visit.draft==visit.initial && find(visit.draft,product));
     assert(refs>0);
     std::cout<<"PASS VF registration, ownership, modes, layer plan, private round trip and guarded delivery\n";
 }

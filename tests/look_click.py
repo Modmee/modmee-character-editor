@@ -62,6 +62,18 @@ if new:  # else the stand-ins of the older tests stay: that tree asks nobody
     swap("void street_keep(CcSnap&){} bool street_step(const CcSnap&){return false;} bool street_on(const CcSnap&){return false;}\n", "")
     swap(line(head, "bool street_undo(const CcSnap&){return false;}"), "")
 
+# The saved-look event loop also receives generic Undo and Compare gestures.
+# Keep the production phase transitions and edit guard, without game handles.
+if "layer_compare::cancel_for_edit()" in editor:
+    layers = (src / "layer_compare.inc").read_text()
+    head += ("\nnamespace layer_compare {\n" +
+             part(layers, "enum class Phase {", "    wardrobe::Target") +
+             "    double due = 0; bool leaving = false;\n" +
+             part(layers, "    bool active() const", "    bool matches(") +
+             part(layers, "    void back() {", "bool usable(") +
+             fn(layers, "bool cancel_for_edit()") + "}\n")
+    head += "#define CHECK_SAVED_LAYER_GUARD 1\n"
+
 page = r"""
 constexpr int P_BODY=-1,P_SAVED=-5,P_WHO=-30;
 int DeleteFileW(const char* p){return std::remove(p)==0;}
@@ -574,6 +586,16 @@ void edges(){
     }
 }
 int main(){
+#ifdef CHECK_SAVED_LAYER_GUARD
+    {
+        namespace lc_guard = layer_compare;
+        auto& c = lc_guard::state;
+        if(lc_guard::cancel_for_edit()) return 1;
+        c.phase = lc_guard::Phase::Hidden;
+        if(!lc_guard::cancel_for_edit() || !c.leaving || c.phase!=lc_guard::Phase::Restore) return 1;
+        c={};g_cc_note.clear();
+    }
+#endif
     ids={11,12,13};g_people={{"a","Ava"},{"b","Bea"},{"c","Cleo"}};
     for(int i=0;i<3;++i)read(ids[i],i+1);
     every_look();another_look();no_way();on_its_way();around();visits();of_the_street();edges();

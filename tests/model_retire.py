@@ -12,7 +12,7 @@ src = Path(__file__).resolve().parents[1] / 'source/src'
 s = (src / 'imported.inc').read_text()
 types = '\n'.join(re.search(r'^' + re.escape(k) + r'.*$', s, re.M).group(0)
                   for k in ('using Transfer=', 'using Step=', 'constexpr uint64_t magic='))
-find = s[s.index('template<class Accept> bool findModule('):s.index('bool attach(){')]
+find = s[s.index('template<class Accept> bool findModule('):s.index('bool attach(')]
 start = s.index('using Retire=int(*)(uint64_t,int);')
 end = s.index('\n', s.index('[[maybe_unused]] const bool retireHook'))
 retire = s[start:end + 1]
@@ -129,6 +129,13 @@ int main(){
     assert(retireSlot(6,true)&&mods.back().retired);
     // Slot 7: nothing mapped at all: nothing holds it.
     assert(retireSlot(7,false)&&retireSlot(7,true)&&found(7).empty());
+    // A new module after many changes. Skip the retired copy and detect a wrong live kit.
+    add(0,L".52.4242.asi").retired=true;
+    add(0,L".177.4242.asi");
+    assert(found(0)==L"modmee_character_0.177.4242.asi");
+    mods.back().kit++;
+    bool wrong=false;
+    assert(!findModule(0,[](auto...){assert(false);},&wrong)&&wrong);
     for(auto& m:mods)assert(m.refs==0);  // every reference taken is given back
     puts("PASS retire path: retired and shut-down copies skipped by findModule, newest live copy found, all copies asked first, "
          "old live module/in-use copy/switch off/slot played/unreadable list refused, references balanced");

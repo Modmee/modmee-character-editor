@@ -126,7 +126,7 @@ struct CvWhy {int skel=0,pelvis=0;}g_cvw;
 struct CvTicks {}g_cvt; struct CvFrames {}g_cvf;
 ''' + part("struct CcKey {","// During an unresolved story switch") + block("struct CcPadHit {","\n};") + \
     block("struct CvShared {","} g_cv;") + block("struct CvLamps {","} g_cvl;") + block("struct CvRack {","} g_cvr;") + \
-    block("void cv_frame_cb(uintptr_t F)\n") + part("struct CcCam {","uintptr_t cc_show_ptr()") + \
+    block("void cv_frame_cb(uintptr_t F)\n") + part('#include "core/body_camera.hpp"',"uintptr_t cc_show_ptr()") + \
     block("bool same_h(vise::NativeHandle a, vise::NativeHandle b) {","; }") + block("uintptr_t cc_doll_ptr()\n{") + \
     block("bool cc_doll_unseen()\n{") + block("uintptr_t cc_pose_target()\n") + block("const char* cc_cam_whom(")
 

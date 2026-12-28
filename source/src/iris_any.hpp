@@ -954,7 +954,7 @@ struct Saved {
 inline std::vector<Saved> saved_parse(const std::string& text)
 {
     std::vector<Saved> out;
-    size_t at = 0;
+    size_t at = text.starts_with("\xef\xbb\xbf") ? 3 : 0;  // optional UTF-8 BOM before the first character ID
     while (at < text.size() && out.size() < 16) {
         size_t end = text.find('\n', at);
         if (end == std::string::npos)
