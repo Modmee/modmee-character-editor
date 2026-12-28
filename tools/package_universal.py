@@ -143,6 +143,10 @@ def finish(build, folder, output, inside=False):
             files[name] = raw
     for name in ("EDITOR-GUIDE.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md", "REBUILD.md", "GARMENT-STUDIO.md"):
         files[name] = source[name]
+    # Keep the optional creator tool outside both the installer and its payload.
+    tool = "garment_wardrobe.exe"
+    files["tools/" + tool] = (build / tool).read_bytes()
+    release_pe.verify(tool, files["tools/" + tool])
     packed = archive({**source, "REVISION.txt": files["REVISION.txt"], "SOURCE-SHA256.txt": manifest(source)})
     if inside:
         files[SOURCE] = packed

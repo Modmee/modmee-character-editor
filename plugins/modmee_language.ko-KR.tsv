@@ -7,9 +7,9 @@
 0/8 SLOTS USED	슬롯 0/8 사용 중
 0/8 imported character slots used	가져온 캐릭터 슬롯 0/8 사용 중
 1 piece	1개
-1 removed. Restart the game to free their slots, then import.	1개를 제거했습니다. 게임을 다시 시작해 슬롯을 비운 뒤 가져오십시오.
+1 removed. Restart the game to free its slot, then import.	1개를 제거했습니다. 게임을 다시 시작해 슬롯을 비운 뒤 가져오십시오.
 1 s after the close he is still frozen	닫은 지 1초가 지나도 캐릭터가 멈춰 있습니다
-1 slots free after a restart. Restart the game, then import your file.	게임을 다시 시작하면 슬롯 1개가 비워집니다. 재시작 후 파일을 가져오십시오.
+1 slot frees after a restart. Restart the game, then import your file.	게임을 다시 시작하면 슬롯 1개가 비워집니다. 재시작 후 파일을 가져오십시오.
 1/8 SLOTS USED	슬롯 1/8 사용 중
 1/8 USED  ·  1 FREE AFTER RESTART	1/8 · 재시작 후 1칸 비움
 1/8 imported character slots used	가져온 캐릭터 슬롯 1/8 사용 중
@@ -184,6 +184,7 @@ A body is copied onto the played character on their own rig only (not a swapped 
 A cache folder is a link.	캐시 폴더가 링크입니다.
 A card switches who is in the editor. A saved character is tried on first: Enter or KEEP keeps it, Esc goes back.	카드를 선택하면 편집 대상이 바뀝니다. 저장한 캐릭터는 먼저 미리 봅니다. Enter 또는 유지로 확정하고 Esc로 돌아갑니다.
 A click on a piece or Esc pauses. Your outfit stays exactly as it is.	아이템을 클릭하거나 Esc를 누르면 일시 정지합니다. 복장은 그대로 유지됩니다.
+A diamond marks each changed section. Select a section to change its source.	바뀐 부분은 마름모로 표시됩니다. 다른 외모에서 가져오려면 해당 부분을 선택하세요.
 A person	인물
 A person of the world - what you change stays on them in the world	게임 속 인물 - 변경 사항은 게임에서도 해당 인물에게 유지됩니다
 A person's look	다른 인물의 외모
@@ -285,6 +286,7 @@ All vests off	조끼 모두 해제
 All watches off	시계 모두 해제
 Already in the GTA wardrobe.	이미 GTA 옷장에 있습니다.
 Already selected.	이미 선택했습니다.
+Already worn.	이미 입고 있습니다.
 An import is still on its way: one at a time.	가져오기가 진행 중입니다. 한 번에 하나만 가져올 수 있습니다.
 An outfit is what the Clothes and the Jewellery and accessories pages show: save it once, put it on again any time, on anyone with the same body (a woman's or a man's).	복장은 의상과 장신구 및 액세서리 페이지에 표시되는 항목의 조합입니다. 한 번 저장하면 같은 체형(여성형 또는 남성형)의 인물에게 언제든 다시 입힐 수 있습니다.
 Anatomy	신체 구조
@@ -321,6 +323,7 @@ Auburn	적갈색
 Auto	자동
 Auto-fit layers up to 4 extra pieces. More layers can lower FPS.	추가 아이템을 최대 4개까지 겹쳐 입도록 자동으로 맞춥니다. 레이어가 많으면 FPS가 낮아질 수 있습니다.
 Auto-rig unskinned	스키닝되지 않은 부위 자동 리깅
+Available offline	오프라인 사용 가능
 Avatar	아바타
 Avatar exceeds the 96 MiB limit.	아바타가 96 MiB 한도를 초과했습니다.
 Avatar or violent use not explicitly permitted.	아바타 사용 또는 폭력적 표현이 명시적으로 허용되지 않았습니다.
@@ -451,6 +454,8 @@ Bone proportions	뼈대 비율
 Both leads	두 주인공 모두
 Both sexes	남녀 모두
 Bounce off first (it keeps the body moving); about 8 min, stand still	먼저 흔들림을 끄십시오(몸이 계속 움직입니다). 약 8분간 가만히 서 계십시오.
+Bounce settling	흔들림 지속 시간
+Bounce softness	흔들림 부드러움
 Bra	브래지어
 Bracelet	팔찌
 Bracelets	팔찌
@@ -481,7 +486,11 @@ Breasts: lower	가슴 내리기
 Breasts: round and high-set	가슴: 둥글고 높은 위치
 Breasts: smaller	가슴: 작게
 Browse Models	모델 둘러보기
+Browse VF garments	VF 의상 보기
 Browse files	파일 찾아보기
+Browse online	온라인 둘러보기
+Browse only. Check VF mode and the played character.	목록만 볼 수 있습니다. VF 모드와 플레이 중인 캐릭터를 확인하세요.
+Browse only. Use a supported stock outfit and disable VF live wardrobe before launch.	목록만 볼 수 있습니다. 지원되는 기본 의상을 입고 실행 전에 VF 실시간 옷장을 끄세요.
 Browse outfits	복장 둘러보기
 Browse, capture or import	둘러보기, 캡처 또는 가져오기
 Build (the body and the clothes together)	체격(몸과 옷을 함께 조절)
@@ -489,6 +498,7 @@ Build its kit now	지금 키트 만들기
 Builds its kit first	먼저 구성품을 준비합니다.
 Bust of the clothes	의상 가슴둘레
 Butt	엉덩이
+Butt bounce	엉덩이 흔들림
 Butt fat	엉덩이 지방
 Butt fat: less	엉덩이 살 줄이기
 Butt fat: more	엉덩이 살 늘리기
@@ -620,6 +630,7 @@ CHOOSE YOUR VICERPF.EXE	VICERPF.EXE 선택
 CLASSIC	클래식
 CLEAR	지우기
 CLICK	클릭
+CLEAN VIEW	메뉴 숨기기
 CLOSE	닫기
 CLOSE MORE	더 보기 닫기
 CLOTHES	의상
@@ -659,6 +670,8 @@ Can be put back this session	이번 세션에서 복원 가능
 Cancel	취소
 Cancel   Esc	취소   Esc
 Cancel character switch	캐릭터 전환 취소
+Cancel mix	조합 취소
+Cancel pending change	대기 중인 변경 취소
 Cancel preview	미리보기 취소
 Cancel sign-in	로그인 취소
 Cancelled the face preview.	얼굴 미리보기를 취소했습니다.
@@ -682,16 +695,20 @@ Cannot verify this person's outfit. Nothing changed.	이 인물의 복장을 확
 Cards	카드
 Cards on screen first, then the ones around them. Scrolling is fine.	화면에 보이는 카드부터 처리한 뒤 주변 카드도 처리합니다. 스크롤해도 됩니다.
 Casual	캐주얼
+Catalogue changed. Refresh.	목록이 바뀌었습니다. 새로 고치세요.
 Category	카테고리
 Centre	중앙
 Change	변경
+Change cancelled.	변경을 취소했습니다.
 Character	캐릭터
 Character module unavailable. Check your installation.	캐릭터 모듈을 사용할 수 없습니다. 설치 상태를 확인하십시오.
 Character or clothing	캐릭터 또는 의상
 Character or preview changed. Review again.	캐릭터 또는 미리보기가 바뀌었습니다. 다시 확인하십시오.
+Character or wardrobe changed. Browse again.	캐릭터나 의상이 바뀌었습니다. 목록을 다시 여세요.
 Character save failed. Retrying in five seconds.	캐릭터를 저장할 수 없습니다. 5초 후 다시 시도합니다.
 Character unavailable. Check the import module and log.	캐릭터를 사용할 수 없습니다. 가져오기 모듈과 로그를 확인하십시오.
 Characters	캐릭터
+Check purchase, actor, stock template and layer conflicts.	구매 여부, 캐릭터, 기본 의상 및 레이어 충돌을 확인하세요.
 Check the Sketchfab cache (64 entries max).	Sketchfab 캐시를 확인하십시오 (최대 64개).
 Check the live and stored body. Backs up damaged appearance before repair.	현재 체형과 저장된 체형을 검사합니다. 손상된 외모는 복구 전에 백업합니다.
 Check your GTA wardrobe. Another save is blocked after an unverified write.	GTA 옷장을 확인하십시오. 이전 저장 결과를 확인할 수 없어 추가 저장이 차단되었습니다.
@@ -699,6 +716,7 @@ Checking	확인 중
 Checking appearance ...	외모 확인 중 ...
 Checking compatible adults...	호환되는 성인 인물 확인 중...
 Checking layers before applying. Close again to skip the wait.	적용 전에 레이어를 확인 중입니다. 기다리지 않으려면 다시 닫으십시오.
+Checking offline outfits...	오프라인 복장 확인 중...
 Checking the colour layers on this item...	이 아이템의 색상 레이어를 확인하는 중...
 Checking the selected person.	선택한 인물을 확인하고 있습니다.
 Checking the wrist preview again.	손목 미리보기를 다시 확인하고 있습니다.
@@ -740,10 +758,14 @@ Choose a person first.	먼저 인물을 선택하십시오.
 Choose a ready face, fit or body slider.	미리 준비된 얼굴, 핏 또는 체형 슬라이더를 선택하십시오.
 Choose a route to accept these terms. Keep credit with the adaptation. Standalone GLB only.	가져오기 방식을 선택하면 이 조건에 동의하게 됩니다. 수정본에도 제작자 표기를 유지하십시오. 독립형 GLB만 지원합니다.
 Choose a saved character. Open world characters in Any person.	저장한 캐릭터를 선택하십시오. 게임 속 인물은 '모든 인물'에서 열 수 있습니다.
+Choose a saved section first.	먼저 저장한 외모에서 가져올 부분을 선택하세요.
 Choose a search or enter a keyword.	검색 항목을 선택하거나 키워드를 입력하십시오.
+Choose a shot to hide the editor. Arrows or right stick to orbit and zoom. Esc or B to return.	구도를 선택하면 편집기가 숨겨집니다. 방향키나 오른쪽 스틱으로 회전 및 확대·축소하고 Esc 또는 B로 돌아오세요.
 Choose a slot to free	비울 슬롯 선택
 Choose all but bodies	체형을 제외하고 모두 선택
 Choose an available character.	사용할 수 있는 캐릭터를 선택하십시오.
+Choose an empty, writable VF slot.	저장할 수 있는 빈 VF 슬롯을 선택하세요.
+Choose an outfit to review   Enter select	검토할 복장 선택   Enter 선택
 Choose at least one mesh.	메시를 하나 이상 선택하십시오.
 Choose from 0 people of the world	인물 목록을 불러오는 중
 Choose from 2198 people of the world	거리의 인물 2,198명 중 선택
@@ -755,7 +777,10 @@ Choose the game folder	게임 폴더 선택
 Choose who to edit	편집할 인물 선택
 Choppy Mullet fitted for this session.	이번 세션에 초피 멀릿을 적용했습니다.
 Chosen for bed. It goes on the next time you go to sleep, without shoes, hats and bags.	잘 때 입을 복장으로 선택했습니다. 다음에 잠자리에 들 때 신발, 모자, 가방을 빼고 입습니다.
+Chosen sections replace your edits there. Your body, base look and saved files stay as they are.	선택한 부분의 편집 내용만 바뀝니다. 체형, 기본 외모, 저장 파일은 그대로 유지됩니다.
 Classic	클래식
+Clean view	메뉴 숨기기
+Clear choices	선택 초기화
 Clear hair pick	헤어 선택 해제
 Cleavage	가슴골
 Cleavage: less	가슴골 줄이기
@@ -783,6 +808,7 @@ Click to try on. Click again or press Enter to keep. Close F5 to apply.	클릭�
 Close	닫기
 Close   Esc	닫기   Esc
 Close F5 and stay still through both views. F5 returns to Lucia.	F5 메뉴를 닫고 두 시점의 확인이 끝날 때까지 움직이지 마십시오. F5를 누르면 루시아로 돌아갑니다.
+Close F5 now to wear this plan. Further edits cancel it.	지금 F5를 닫으면 이 조합을 입습니다. 더 수정하면 취소됩니다.
 Close F5 to put it on	F5 메뉴를 닫으면 착용합니다
 Close F5 to see the walk	걷는 모습은 F5를 닫고 확인하십시오
 Close colour estimate	예상 색상이 비슷함
@@ -810,6 +836,7 @@ Colours sent. Check the export tool for the output file.	색상을 전송했습�
 Compact	간략히
 Confirm	확인
 Confirm GTA wardrobe save	GTA 옷장 저장 확인
+Confirm removal	삭제 확인
 Confirm within 6 seconds. Changing the outfit cancels. Custom dyes and body edits stay in Modmee.	6초 안에 확인하십시오. 복장을 바꾸면 취소됩니다. 사용자 지정 염색과 체형 변경은 Modmee에만 유지됩니다.
 Confirm you may adapt this whole model for gameplay. Existing slots stay intact.	이 모델 전체를 게임용으로 수정할 권한이 있는지 확인하십시오. 기존 슬롯은 그대로 유지됩니다.
 Confirmation expired or changed. Check the slot again.	확인 시간이 지났거나 내용이 변경되었습니다. 슬롯을 다시 확인하십시오.
@@ -856,6 +883,7 @@ Could not export. Check the GLB session.	내보내지 못했습니다. GLB 세�
 Could not make a backup folder. Nothing changed.	백업 폴더를 만들 수 없습니다. 변경된 사항은 없습니다.
 Could not put the module back. Nothing changed.	모듈을 복원할 수 없습니다. 변경된 사항은 없습니다.
 Could not reach Sketchfab. Check your network, and that no firewall blocks the game.	Sketchfab에 연결할 수 없습니다. 네트워크를 확인하고 방화벽이 게임을 차단하지 않는지 확인하십시오.
+Could not read offline outfits. The file was left untouched.	오프라인 복장을 읽지 못했습니다. 파일은 그대로 유지됩니다.
 Could not read the complete character. Nothing changed.	캐릭터 정보를 전부 읽을 수 없어 변경하지 않았습니다.
 Could not read your starred outfits. modmee_gtafits_stars.txt stays as it is.	즐겨찾기한 의상을 읽을 수 없습니다. modmee_gtafits_stars.txt 파일은 그대로 유지됩니다.
 Could not rename. The original file is unchanged.	이름을 변경하지 못했습니다. 원본 파일은 그대로입니다.
@@ -863,6 +891,7 @@ Could not save	저장 실패
 Could not save diagnostics.	진단 정보를 저장할 수 없습니다.
 Could not save favorites. Your list is unchanged.	즐겨찾기를 저장할 수 없어 기존 목록을 유지했습니다.
 Could not save modmee_iris.tsv.	modmee_iris.tsv를 저장할 수 없습니다.
+Could not save offline outfits. The last copy is unchanged.	오프라인 복장을 저장하지 못했습니다. 이전 사본은 그대로 유지됩니다.
 Could not save picture settings.	화면 설정을 저장할 수 없습니다.
 Could not save the body swap setting.	체형 바꾸기 설정을 저장할 수 없습니다.
 Could not save the clothing filter.	의상 필터를 저장할 수 없습니다.
@@ -874,6 +903,8 @@ Could not save the time setting.	시간 설정을 저장할 수 없습니다.
 Could not save this character.	이 캐릭터를 저장하지 못했습니다.
 Could not save your starred outfits. The list is unchanged.	즐겨찾기한 의상을 저장할 수 없습니다. 목록은 변경되지 않았습니다.
 Could not start the request. Try again.	요청을 시작할 수 없습니다. 다시 시도하십시오.
+Could not update offline outfits.	오프라인 복장을 업데이트하지 못했습니다.
+Could not verify the complete outfit. Kept the plan.	전체 의상을 확인할 수 없어 기존 조합을 유지했습니다.
 Couple outfit. Pieces tagged for this character are selected. Choose shared pieces.	커플 복장입니다. 이 캐릭터 전용 항목은 이미 선택되어 있습니다. 공용 항목을 선택하십시오.
 Coverall	일체형 작업복
 Coveralls	작업복
@@ -925,6 +956,10 @@ EAST ASIAN	동아시아계
 EDITABLE	편집 가능
 EDITING	편집 중
 ENGLISH	영어
+Edit mix	조합 수정
+Empty, damaged or unavailable mixed outfit. Kept the plan.	혼합 의상이 비어 있거나 손상되었거나 사용할 수 없습니다. 기존 조합을 유지했습니다.
+Estimate from another variant.	다른 변형의 측정값으로 추정했습니다.
+Estimate from the original torso.	원래 상체의 측정값으로 추정했습니다.
 EVERYONE	전체
 EVERYTHING	전체
 EYEBROWS	눈썹
@@ -1065,6 +1100,7 @@ Front	정면
 Front of the thigh	허벅지 앞쪽
 Full VRM avatar. Choose a character slot or select only separate clothing meshes you may modify.	전체 VRM 아바타입니다. 캐릭터 슬롯을 선택하거나 수정 권한이 있는 개별 의상 메시만 선택하십시오.
 Full VRM, GLB or glTF	전체 VRM, GLB 또는 glTF
+Full body	전신 사진
 Full length	전체 길이
 Full look	전체 외모
 Full look applied. Undo restores your previous look and edits.	외모 전체를 적용했습니다. 실행 취소로 이전 외모와 수정 사항을 복원할 수 있습니다.
@@ -1088,16 +1124,22 @@ GTA slot changed. Nothing written.	GTA 슬롯이 변경되어 저장하지 않�
 GTA wardrobe write not verified. Check the slot. No automatic retry.	GTA 옷장에 저장되었는지 확인할 수 없습니다. 슬롯을 확인하십시오. 자동으로 다시 시도하지 않습니다.
 GTAFITS	GTAFITS
 GTAFITS   /   BROWSE OUTFITS	GTAFITS   /   복장 둘러보기
+GTAFITS   /   OFFLINE	GTAFITS   /   오프라인
 GTAFITS   /   REVIEW	GTAFITS   /   검토
 GTAFits	GTAFits
 GTAFits   /   Browse outfits	GTAFits   /   복장 둘러보기
+GTAFits   /   Offline	GTAFits   /   오프라인
 GTAFits   /   Review	GTAFits   /   검토
+GTAFits offline	GTAFits 오프라인
 GTAFits outfit	GTAFits 복장
+GTAFits unavailable. Check the connection or retry.	현재 GTAFits를 이용할 수 없습니다. 연결을 확인하거나 다시 시도하세요.
+Game declined the outfit.	게임에서 의상 적용을 거부했습니다.
 Game files	게임 파일
 Game files not set up: garments can be fitted, previewed and saved. Wearing them needs the game files.	게임 파일이 설정되지 않았습니다. 의상을 맞추고 미리 보고 저장할 수 있습니다. 착용하려면 게임 파일이 필요합니다.
 Game files ready: saved garments can be worn.	게임 파일 준비 완료: 저장한 의상을 착용할 수 있습니다.
 Game folder: not found yet (needed for vicerpf).	게임 폴더: 아직 찾지 못했습니다 (vicerpf에 필요).
 Game presets	게임 프리셋
+Game refused the outfit.	게임에서 의상을 거부했습니다.
 Game texture folder not found. Check the launcher game directory and retry Preview.	게임 텍스처 폴더를 찾을 수 없습니다. 런처에서 게임 경로를 확인하고 미리보기를 다시 시도하십시오.
 Garment	의상 한 벌
 Garment RGB unavailable on this build.	이 버전에서는 의상 RGB를 사용할 수 없습니다.
@@ -1173,6 +1215,7 @@ Hairstyle: Jason's own	제이슨 기본 헤어스타일
 Hairstyle: Lucia's original	루시아 기본 헤어스타일
 Hairstyle: Lucia's own	루시아 기본 헤어스타일
 Hairstyle: the game's own colour	헤어스타일 기본 색상
+Half body	반신 사진
 Hand	손
 Hand, left	왼손
 Hand, right	오른손
@@ -1202,6 +1245,7 @@ Headphones: Jason's own	제이슨 기본 헤드폰
 Headphones: Lucia's original	루시아 기본 헤드폰
 Headphones: Lucia's own	루시아 기본 헤드폰
 Headphones: the game's own colour	헤드폰 기본 색상
+Headshot	얼굴 사진
 Heel	뒤꿈치
 Height and build	키와 체격
 Held until you close F5 or switch characters	F5 메뉴를 닫거나 캐릭터를 바꿀 때까지 유지됩니다
@@ -1298,12 +1342,14 @@ Including your AutoFit converter's data	AutoFit 변환기 데이터 포함
 Incomplete	미완료
 Incomplete GLB.	GLB 파일이 불완전합니다.
 Incomplete browser response.	브라우저의 응답이 완전하지 않습니다.
+Incomplete fit. Cancelled.	의상이 완전하지 않아 취소했습니다.
 Incomplete glTF archive.	glTF 압축 파일이 불완전합니다.
 Incomplete outfit. Previous outfit restored.	복장이 불완전해 이전 복장으로 복원했습니다.
 Incomplete saved character. Current character unchanged.	저장한 캐릭터 정보가 불완전해 현재 캐릭터를 유지했습니다.
 Installing	설치 중
 Invalid GLB chunks.	GLB 데이터 블록이 잘못되었습니다.
 Invalid NPC snapshot. Import stopped to preserve variant identity.	NPC 스냅샷이 잘못되었습니다. 변형 버전을 구분할 수 있도록 가져오기를 중단했습니다.
+Invalid wet skin or motion settings. Nothing changed.	젖은 피부 또는 흔들림 설정이 잘못되었습니다. 변경 사항이 없습니다.
 Invalid VRoid cursor.	VRoid 페이지 위치 정보가 잘못되었습니다.
 Invalid VRoid pagination link.	VRoid 페이지 링크가 잘못되었습니다.
 Invalid avatar coordinates.	아바타 좌표가 잘못되었습니다.
@@ -1408,10 +1454,16 @@ Jaw width	턱 너비
 Jewellery and accessories	장신구와 액세서리
 KEEP	유지
 Keep	유지
+Keep clothing in the outfit.	의상을 한 벌 이상 남겨 두세요.
+Keep current	현재 상태 유지
 Keep it	유지
+Keep mix	조합 적용
 Keep my head and outfit	내 머리와 복장 유지
 Keep people tags sorted and unique	인물 태그를 정렬하고 중복 제거
 Keep shop haircuts and tattoos	미용실 머리와 문신 유지
+Keep this body	현재 체형 유지
+Keep this framing	현재 구도 유지
+Keeps stars and Modmee outfits	즐겨찾기와 Modmee 복장 유지
 Keeps your head, hair, makeup, edits and outfit.	머리, 헤어스타일, 메이크업, 수정 사항과 복장을 유지합니다.
 Kept	유지됨
 Kind	종류
@@ -1467,6 +1519,7 @@ Layer fitted.	레이어를 맞췄습니다.
 Layered	겹쳐 입기
 Layered clothing	겹쳐 입기
 Layering off. Classic uses the game's clothing slots.	레이어 겹쳐 입기를 껐습니다. 클래식은 게임의 의상 슬롯을 사용합니다.
+Leave VF and discard plan	VF 나가기 및 조합 취소
 Leave out the parts that are not the garment, such as a mannequin.	마네킹처럼 의상에 속하지 않는 부분은 제외하십시오.
 Leaving preview ...	미리보기 종료 중 ...
 Left	왼쪽
@@ -1499,6 +1552,7 @@ Live colour	실시간 색상
 Live colour   Drag the wheel or RGB sliders   Done returns to the wardrobe	실시간 색상   색상환 또는 RGB 슬라이더 드래그   완료를 누르면 옷장으로 복귀
 Load a section on the character's regular body.	캐릭터의 기본 체형에 한 항목을 불러옵니다.
 Load from saved character	저장한 캐릭터에서 불러오기
+Load mixed outfit into plan	혼합 의상을 조합으로 불러오기
 Load only a part	일부만 불러오기
 Load paused. Cannot back up current appearance. Finish previews and check modmee_saved.	현재 외모를 백업할 수 없어 불러오기를 일시 중지했습니다. 미리보기를 종료하고 modmee_saved를 확인하십시오.
 Load shape library	체형 라이브러리 불러오기
@@ -1620,12 +1674,18 @@ MAKEUP & TATTOOS	꾸밈
 MAKEUP AND NAILS	메이크업과 네일
 MAKEUP AND NAILS - JASON	메이크업과 네일 · 제이슨
 MAKEUP AND NAILS - LUCIA	메이크업과 네일 · 루시아
+MAKEUP AND TATTOOS	메이크업 및 문신
 MASKS	마스크
+MIX PREVIEW	조합 미리 보기
+MIX SAVED LOOKS	저장한 외모 조합
+Makeup and tattoos	메이크업 및 문신
+Match strength is zero. Choose As measured to resume.	맞춤 강도가 0입니다. 측정값대로를 선택해 다시 적용하세요.
 MEN	남성
 MENU	메뉴
 MESHES	메시
 MIDDLE EASTERN	중동계
 MIDDLE-AGED	중년
+Missing skin measurement. Re-select the match direction once the look loads.	피부색 측정값이 없습니다. 외형을 불러온 뒤 맞춤 방향을 다시 선택하세요.
 MODEL DATA CONDITIONS OF USE	모델 데이터 이용 조건
 MODELS	모델
 MODMEE   /   CHARACTER	모드미   /   캐릭터
@@ -1679,6 +1739,13 @@ Middle of the back	등 중앙
 Middle-aged	중년
 Missing attribution.	제작자 출처가 누락되었습니다.
 Missing or incomplete saved character. Nothing changed.	저장한 캐릭터가 없거나 정보가 불완전해 변경하지 않았습니다.
+Mix kept. Use Undo to go back or Save current character to make a new copy.	조합을 적용했습니다. ‘실행 취소’로 되돌리거나 ‘현재 캐릭터 저장’으로 새 사본을 만드세요.
+Mix looks on Lucia or Jason once their regular body is ready.	루시아나 제이슨의 기본 몸이 준비되면 외모를 조합할 수 있습니다.
+Mix preview	조합 미리 보기
+Mix saved looks	저장한 외모 조합
+Mixed look	조합한 외모
+Mixed outfit saved.	혼합 의상을 저장했습니다.
+Mixed outfit slot	혼합 의상 슬롯
 Model Data Conditions of Use	모델 데이터 이용 조건
 Models	모델
 Models provided by Sketchfab. Choose a preset or type a search. No account needed to browse.	Sketchfab에서 제공하는 모델입니다. 프리셋을 선택하거나 검색어를 입력하십시오. 계정 없이도 둘러볼 수 있습니다.
@@ -1697,6 +1764,7 @@ More masks and head wraps (	마스크와 머리 두건 더 보기 (
 More saved outfits	저장한 복장 더 보기
 More sliders	추가 조절 항목
 Motion	동작
+Motion (Jiggle)	동작(흔들림)
 Mouth width	입 너비
 Move linked entries out of the Sketchfab cache.	링크된 항목을 Sketchfab 캐시 밖으로 옮기십시오.
 Move within 4 m of a person first.	먼저 대상과의 거리를 4 m 이내로 좁히십시오.
@@ -1706,11 +1774,20 @@ Moves nothing visible	눈에 띄는 변화 없음
 Much more	매우 강하게
 Mullet fit	멀릿 헤어 맞춤
 Muscle (all parts together)	전신 근육량
+My Modmee outfits	내 Modmee 복장
 NAILS	네일
 NECK	목
 NECKLACES	목걸이
 NEWEST	최신순
 NO COMPATIBLE ITEMS	호환되는 항목 없음
+Next products	다음 상품
+No complete item list for offline use.	오프라인에서 사용할 전체 항목 목록이 없습니다.
+No face sliders or copied face here. A base look needs All.	얼굴 조절값이나 복사한 얼굴이 없습니다. 기본 외모를 불러오려면 ‘전체’를 선택하세요.
+No matching pieces. Showing the last copy.	일치하는 항목이 없습니다. 이전 사본을 표시합니다.
+No offline outfits yet. Try My Modmee outfits, or retry and open an outfit online.	아직 오프라인 복장이 없습니다. 내 Modmee 복장을 확인하거나 다시 시도하여 온라인에서 복장을 여십시오.
+No registered VF products for this character.	이 캐릭터에 등록된 VF 상품이 없습니다.
+No saved pieces in this section. Choose another look.	이 항목에 저장된 아이템이 없습니다. 다른 외모를 선택하세요.
+No shift. Try More for a small gap.	변경 없음. 약간의 차이가 있다면 강도를 높여 보세요.
 NOD	끄덕이기
 NOSE	코
 NOT AVAILABLE	사용 불가
@@ -1810,6 +1887,7 @@ No stable, eligible adult within 4 m. No other person substituted.	4m 안에 안
 No story inventory	스토리 소지품 없음
 No story slots for this character yet. Save current character or import a copied file.	이 캐릭터의 스토리 슬롯이 아직 없습니다. 현재 캐릭터를 저장하거나 복사한 파일을 가져오십시오.
 No supported Hub download licence.	지원하는 Hub 다운로드 라이선스가 없습니다.
+No supported motion bone pair available.	흔들림을 지원하는 뼈 쌍이 없습니다.
 No top or bottom for this body was found, so the clothes were left as they are.	이 체형에 맞는 상의나 하의를 찾지 못해 기존 의상을 유지했습니다.
 No upload	업로드 없음
 No usable bones: it is fitted by its size and place.	사용 가능한 뼈가 없어 크기와 위치를 기준으로 맞춥니다.
@@ -1965,6 +2043,11 @@ Off in modmee.ini (walk_style=0): the game's own walk.	modmee.ini에서 꺼짐(w
 Off keeps saved pictures and blocks new captures. On lets the editor take pictures from the game window.	끄면 저장된 사진은 유지되며 새 사진은 촬영할 수 없습니다. 켜면 편집기가 게임 창에서 사진을 촬영할 수 있습니다.
 Off uses the game's clothing slots and keeps saved picks. Experimental layers may clip during movement and lower FPS.	끄면 게임의 의상 슬롯을 사용하며 저장한 선택은 유지됩니다. 실험 기능인 레이어는 움직일 때 서로 뚫고 보일 수 있고 FPS가 낮아질 수 있습니다.
 Off: a person's look goes on without its freckles, moles and age spots there. Lucia's and Jason's own are not touched.	끄면 해당 부위의 주근깨, 점, 검버섯을 제외하고 인물의 외모를 적용합니다. 루시아와 제이슨의 고유한 피부 특징은 그대로 유지됩니다.
+Offline copy. The online outfit may have changed or been removed.	오프라인 사본입니다. 온라인 복장이 변경되었거나 삭제되었을 수 있습니다.
+Offline outfits	오프라인 복장
+Offline outfits are full. Remove a copy first.	오프라인 복장 목록이 가득 찼습니다. 사본을 먼저 삭제하십시오.
+Offline outfits changed on disk. Reopen GTAFits to reload.	디스크의 오프라인 복장이 변경되었습니다. GTAFits를 다시 열어 불러오십시오.
+Offline storage is busy. Try again later.	오프라인 저장소가 사용 중입니다. 잠시 후 다시 시도하십시오.
 Older	노년
 On	켜기
 On Jason now - head: his own, body: his own, hair: his own, makeup: his own, clothes: his own.	현재 제이슨의 두상, 체형, 헤어, 메이크업, 의상은 모두 기본 상태입니다.
@@ -1976,6 +2059,8 @@ On: the time of day and its light stand still while the editor is open. Not in m
 One click or Enter switches. What you changed on the one in the editor stays on them.	한 번 클릭하거나 Enter를 누르면 편집 대상이 바뀝니다. 지금까지 변경한 내용은 해당 인물에게 유지됩니다.
 One moment: the game is still loading its colours.	색상을 불러오는 중입니다. 잠시만 기다려 주십시오.
 One per category. An extra layer may lower FPS.	카테고리마다 하나씩 선택합니다. 레이어를 추가하면 FPS가 낮아질 수 있습니다.
+One undo step	한 번에 실행 취소
+Online only	온라인 전용
 Only adults' faces can be copied.	성인의 얼굴만 복사할 수 있습니다.
 Only for the character you play now.	현재 플레이 중인 캐릭터에만 적용됩니다.
 Only matching cuts are shown. Changing the filter keeps your current outfit.	조건에 맞는 의상 디자인만 표시합니다. 필터를 바꿔도 현재 복장은 유지됩니다.
@@ -1983,10 +2068,12 @@ Only use a separately acquired file you own or have permission to modify and use
 Open Any person and choose the NPC first. Import previews the file on their copy.	먼저 ‘모든 인물’을 열고 NPC를 선택하십시오. 가져오기를 누르면 해당 NPC의 사본에 파일을 적용해 미리 볼 수 있습니다.
 Open Any person and choose the NPC, then preview the file from the shared folder.	‘모든 인물’에서 NPC를 선택한 뒤 공유 폴더의 파일을 미리 보십시오.
 Open Models on the regular Lucia or Jason in free roam.	자유 모드에서 기본 루시아 또는 제이슨으로 모델 메뉴를 여십시오.
+Open an outfit online first. A star alone saves only the title and picture name.	먼저 온라인에서 복장을 여십시오. 즐겨찾기만 하면 제목과 사진 파일 이름만 저장됩니다.
 Open shared folder	공유 폴더 열기
 Open sketchfab.com/settings/password in your browser and copy your API token there.	브라우저에서 sketchfab.com/settings/password를 열고 API 토큰을 복사하십시오.
 Open this on Lucia or Jason in free roam.	자유 모드에서 루시아나 제이슨으로 플레이할 때 여십시오.
 Open with a controller	컨트롤러로 열기
+Opened outfits	열어 본 복장
 Opens a sign-in window	로그인 창 열기
 Opens browser	브라우저 열기
 Original	원본
@@ -2009,12 +2096,16 @@ Outfit IDs select clothes. Save a preview to freeze readable appearance.	복장 
 Outfit changed or incomplete under the body request	체형 변경을 처리하는 동안 복장이 바뀌었거나 일부가 누락되었습니다
 Outfit changed or incomplete. Previous choice kept.	복장이 변경되었거나 완전하지 않습니다. 이전 선택을 유지했습니다.
 Outfit changed, missing or unreadable. Reselect it on Outfits.	복장이 변경되었거나 없거나 읽을 수 없습니다. 복장 페이지에서 다시 선택하십시오.
+Outfit changed.	의상이 바뀌었습니다.
 Outfit changed. Select it again.	복장이 변경되었습니다. 다시 선택하십시오.
 Outfit changed. Wait for it to settle.	복장이 바뀌었습니다. 적용이 끝날 때까지 기다리십시오.
+Outfit or VF changed. Cancelled.	의상 또는 VF가 바뀌어 취소했습니다.
 Outfit preset. Use F5 > Outfits for saved outfits. Import expects a character file.	복장 프리셋입니다. 저장한 복장은 F5 > 복장에서 사용하십시오. 가져오기에는 캐릭터 파일이 필요합니다.
 Outfit read back from GTA. Check the wardrobe before your next normal save.	GTA에서 복장을 다시 읽었습니다. 다음에 일반 저장을 하기 전에 옷장을 확인하십시오.
+Outfit submitted.	의상 적용을 요청했습니다.
 Outfit verification failed. Choose another slot.	복장 확인에 실패했습니다. 다른 슬롯을 선택하십시오.
 Outfit, character or wardrobe changed. Save cancelled.	복장, 캐릭터 또는 옷장이 변경되어 저장을 취소했습니다.
+Outfit, products or ownership changed. Browse again.	의상, 상품 또는 소유 상태가 바뀌었습니다. 목록을 다시 여세요.
 Outfits	복장
 Outfits: Jason's original	제이슨 기본 복장
 Outfits: Jason's own	제이슨 기본 복장
@@ -2093,11 +2184,14 @@ Piercings: Lucia's original	루시아 기본 피어싱
 Piercings: Lucia's own	루시아 기본 피어싱
 Piercings: the game's own colour	피어싱 기본 색상
 Places 1-60 are all taken. Nothing copied.	1~60번 자리가 모두 차 있어 복사하지 못했습니다.
+Plan updated. Choose Wear plan, then close F5.	조합을 수정했습니다. 조합 입기를 선택한 뒤 F5를 닫으세요.
+Planning from the played character. Apply explicitly, then close F5.	플레이 중인 캐릭터의 옷을 기준으로 조합합니다. 적용을 선택한 뒤 F5를 닫으세요.
 Platinum	플래티넘
 Platinum Undercut Mullet can float on this head. Fit uses Choppy Mullet for this session and keeps your saved cut.	이 머리에는 플래티넘 언더컷 멀릿이 뜰 수 있습니다. ‘맞추기’는 이번 세션에서만 초피 멀릿을 사용하며 저장한 머리 모양은 유지합니다.
 Play as needs VISE ABI 1.6 with hooks, script tick and game natives. Check the host before importing.	해당 인물로 플레이하려면 후크, 스크립트 틱, 게임 네이티브 함수를 지원하는 VISE ABI 1.6이 필요합니다. 가져오기 전에 호스트를 확인하십시오.
 Play imported character	가져온 캐릭터로 플레이
 Player or clothes changed. Check the slot again.	플레이어나 의상이 변경되었습니다. 슬롯을 다시 확인하십시오.
+Portraits and poses	인물 사진 및 포즈
 Pose	포즈
 Pose held. You can still move the camera and adjust sliders.	포즈를 고정했습니다. 카메라 이동과 슬라이더 조절은 가능합니다.
 Poses and angles	포즈와 각도
@@ -2117,6 +2211,7 @@ Preview full model	전체 모델 미리보기
 Preview garment colour	의상 색상 미리보기
 Preview interrupted or timed out. Previous choice kept.	미리보기가 중단되었거나 시간이 초과되어 이전 선택을 유지했습니다.
 Preview limit is 300,000 triangles.	미리보기는 삼각형 300,000개까지 지원합니다.
+Preview mix	조합 미리 보기
 Preview model unavailable.	미리보기 모델을 사용할 수 없습니다.
 Preview motion	움직임 미리보기
 Preview movement resumed.	미리보기에서 움직임을 재개했습니다.
@@ -2138,6 +2233,7 @@ Previous garment	이전 의상
 Previous material	이전 재질
 Previous one	이전 인물
 Previous page	이전 페이지
+Previous products	이전 상품
 Previous saved outfits	이전에 저장한 복장
 Private NPC copy	나만 보는 NPC 사본
 Private avatar preview	개인용 아바타 미리보기
@@ -2203,17 +2299,21 @@ Redo	다시 실행
 Redone.	다시 실행했습니다.
 Redone. Only the look stays: the one before is of somebody who is not on the list.	다시 실행했습니다. 외모만 그대로 남습니다. 이전 외모의 인물이 목록에 없습니다.
 Reduce the whole model to 65,535 triangles and 128 MiB or less before converting.	변환 전에 전체 모델을 삼각형 65,535개 이하, 용량 128 MiB 이하로 줄이십시오.
+Refresh VF garments	VF 의상 새로 고침
+Refresh from GTAFits	GTAFits에서 새로 고침
 Refresh outfits	복장 새로고침
 Refresh shape library	형태 라이브러리 새로 고침
 Refreshing saved outfits...	저장한 복장 목록 새로 고치는 중...
 Regional fat	부위별 체지방
 Regional muscle	부위별 근육량
+Registration list only.	등록된 목록만 볼 수 있습니다.
 Release the wheel or select Preview RGB. Apply saves the colour for when F5 closes.	색상환에서 손을 떼거나 RGB 미리보기를 선택하십시오. 적용을 누르면 F5로 닫은 후에도 색상이 유지됩니다.
 Relevant	관련순
 Remove	제거
 Remove API token	API 토큰 제거
 Remove from game	게임에서 제거
 Remove game layers	게임 레이어 제거
+Remove offline copy	오프라인 사본 삭제
 Remove one to import another character.	다른 캐릭터를 가져오려면 하나를 제거하십시오.
 Removed · frees after restart	제거됨 · 재시작 후 비워짐
 Removed. Restart the game to free this slot. Its files move to modmee_characters\removed then.	제거했습니다. 게임을 재시작하면 이 슬롯이 비워지고 파일은 modmee_characters\removed로 이동합니다.
@@ -2225,6 +2325,7 @@ Repair needs the played story character. Finish the current change and switch Na
 Replace with this look	이 외모로 교체
 Replace with what Jason wears now	제이슨의 현재 복장으로 교체
 Replace with what Lucia wears now	루시아의 현재 복장으로 교체
+Request expired.	요청이 만료되었습니다.
 Requires copy_any_sex=1	다른 성별 복사 허용 필요
 Research by KLVS and Z-ROX	연구: KLVS 및 Z-ROX
 Reset	초기화
@@ -2512,6 +2613,10 @@ SHOES	신발
 SHORTS	반바지
 SHOW	표시
 SKETCHFAB DOWNLOADS	Sketchfab 다운로드
+Save plan in empty slot	빈 슬롯에 조합 저장
+Saving...	저장 중...
+Search offline outfits	오프라인 복장 검색
+Skin match is off. Head and body keep their own tones.	피부색 맞춤이 꺼져 있어 머리와 몸이 각자의 피부색을 유지합니다.
 SKIN SURFACE	피부 표면
 SKIN TONE	피부색
 SKIN WARMTH	피부 색조
@@ -2745,7 +2850,9 @@ Socks: Lucia's own	루시아 기본 양말
 Socks: the game's own colour	양말 기본 색상
 Solo	단독
 Solo preview hides outer layers while browsing.	단독 미리보기는 둘러보는 동안 겉옷을 숨깁니다.
+Some choices no longer fit or conflict. Review them before trying on.	일부 선택 항목이 더 이상 맞지 않거나 서로 충돌합니다. 입어 보기 전에 확인하십시오.
 Some clothing could not be indexed. See Saved characters for diagnostics.	일부 의상을 목록에 추가하지 못했습니다. '저장된 캐릭터'에서 진단 정보를 확인하십시오.
+Some proportions are unavailable on this body. Try the original look.	이 몸에서는 일부 비율을 조정할 수 없습니다. 원래 외형으로 돌아가 보세요.
 Someone's look	다른 인물의 외모
 Sort existing presets by colour name. Select a preset below to wear it.	기존 프리셋을 색상 이름순으로 정렬합니다. 아래에서 프리셋을 선택하면 적용됩니다.
 Source	출처
@@ -2757,6 +2864,7 @@ Stand on solid ground first	먼저 단단한 땅에 서십시오
 Stand still for a moment	잠시 가만히 서 계십시오
 Stand within 4 m of them	4m 이내로 접근하십시오.
 Start over or repair	처음부터 다시 시작하거나 복구
+Start with clothes on the player. Select a product to add or remove it.	현재 입은 옷에서 시작합니다. 추가하거나 뺄 상품을 선택하세요.
 Starting	시작 중
 Static mesh preview in memory. Materials are approximate. No save, export, fitting or player replacement.	메모리에서 정적 메시를 미리 봅니다. 재질은 실제와 다를 수 있습니다. 저장, 내보내기, 착용, 플레이어 교체는 지원하지 않습니다.
 Still busy with the last choice: try in a moment.	이전 선택을 처리 중입니다. 잠시 후 다시 시도하십시오.
@@ -2892,6 +3000,7 @@ The download is complete, but another program has the file open, so Windows did 
 The face shape is back at the game's own (Undo brings it back).	얼굴형을 게임 기본값으로 복원했습니다('실행 취소'로 되돌릴 수 있습니다).
 The game could not draw the extra garment. The original stays on.	게임에서 추가 의상을 표시할 수 없어 원래 의상을 유지했습니다.
 The game did not give this outfit. They wear the clothes you saved.	게임이 이 복장을 제공하지 않았습니다. 저장한 의상을 입고 있습니다.
+The game did not accept wet skin. Retrying.	게임에서 젖은 피부 설정을 적용하지 못했습니다. 다시 시도합니다.
 The game did not take the outfit chosen for bed. The game's own bed clothes stay on.	게임에서 잘 때 입을 복장을 적용하지 않았습니다. 게임 기본 잠옷을 그대로 입습니다.
 The game does not give this person that outfit. Choose another one.	게임이 이 인물에게 그 복장을 제공하지 않습니다. 다른 복장을 선택하십시오.
 The game dropped a tattoo. Previous selection restored. Try another placement.	게임이 문신 하나를 제거했습니다. 이전 선택으로 복원했습니다. 다른 위치를 시도하십시오.
@@ -2957,6 +3066,7 @@ There is no sign-in window in this installation (modmee_online.exe). Search work
 There is no sign-in window in this installation. Downloads work with your own Sketchfab API token.	이 설치에는 로그인 창이 없습니다. 본인의 Sketchfab API 토큰으로 다운로드할 수 있습니다.
 These pieces cannot be combined. Nothing applied.	함께 착용할 수 없는 항목입니다. 아무것도 적용하지 않았습니다.
 These pieces cannot be combined. Nothing saved.	이 항목들은 함께 조합할 수 없습니다. 저장하지 않았습니다.
+These pieces conflict or do not fit this body.	아이템이 서로 충돌하거나 이 몸에 맞지 않습니다.
 Thigh	허벅지
 Thigh, left back	왼쪽 허벅지 뒤쪽
 Thigh, left front	왼쪽 허벅지 앞쪽
@@ -2973,13 +3083,16 @@ This build has local model import disabled.	이 버전에서는 로컬 모델 �
 This build has no verified sign-in registration. There is nothing to set up.	이 버전에는 인증된 로그인 등록 정보가 없습니다. 별도로 설정할 항목은 없습니다.
 This character	이 캐릭터
 This character is in use. Switch back to your own body first. Nothing changed.	현재 사용 중인 캐릭터입니다. 먼저 원래 체형으로 돌아가십시오. 변경된 사항은 없습니다.
+This copied face could not be verified for this body.	복사한 얼굴을 이 몸에 사용할 수 있는지 확인하지 못했습니다.
 This design has one listed preset. Choose All pieces for other designs.	이 디자인에는 등록된 프리셋이 하나뿐입니다. 다른 디자인을 보려면 전체 의상을 선택하십시오.
+This face has an unsupported slider.	이 얼굴에는 지원하지 않는 조절 항목이 있습니다.
 This haircut was made for a different head and may float.	다른 머리에 맞춰 만든 헤어스타일이라 뜰 수 있습니다.
 This item has no colour layer of its own. Custom colour for it is a test (garment_any).	이 항목에는 전용 색상 레이어가 없습니다. 사용자 지정 색상은 실험 기능입니다(garment_any).
 This item has no colour preset of its own. Custom colour for it is a test (garment_any).	이 아이템에는 전용 색상 프리셋이 없습니다. 사용자 지정 색상은 실험 기능입니다(garment_any).
 This item takes its colour from a texture other people share. Its stock colours still work.	이 항목은 다른 인물과 공유하는 텍스처에서 색상을 가져옵니다. 기본 색상은 계속 사용할 수 있습니다.
 This list picks who is in the editor. Pick anyone in the game: Save keeps a private copy. Only confirmed Apply to all changes the world.	이 목록에서 편집할 인물을 선택하십시오. 게임 속 누구든 선택할 수 있습니다. 저장하면 개인용 사본이 생성됩니다. '모두에게 적용'을 선택하고 확인해야 게임 세계에 반영됩니다.
 This list picks who is in the editor. Pick anyone in the game: what you change (body, size) stays on them in the world.	이 목록에서 편집할 인물을 선택합니다. 게임 속 인물을 선택해 체형이나 크기를 바꾸면 게임 세계에서도 해당 인물에게 변경 사항이 유지됩니다.
+This look changed or could not be read. Choose it again.	외모가 변경되었거나 읽을 수 없습니다. 다시 선택하세요.
 This look's sunglasses	이 외모의 선글라스
 This outfit could not be read. Nothing changed.	이 복장을 읽을 수 없습니다. 변경 사항이 없습니다.
 This outfit has nothing that is worn in bed. Choose one with a top, a bottom or underwear.	이 복장에는 잘 때 입는 의상이 없습니다. 상의, 하의 또는 속옷이 있는 복장을 선택하십시오.
@@ -3013,6 +3126,7 @@ To edit a person of the world instead, press 'Any person' at the top.	게임 속
 To edit someone else instead, use '1  Choose who to edit'.	다른 인물을 편집하려면 '1  편집할 인물 선택'을 선택하십시오.
 To wear it in the game, set up Game files once.	게임에서 착용하려면 ‘게임 파일’을 한 번 설정하십시오.
 Toes	발가락
+Too many VF products.	VF 상품이 너무 많습니다.
 Tools	도구
 Top	상의
 Top and bottom overlap. Current outfit kept. Try another.	상의와 하의가 겹쳐 현재 복장을 유지했습니다. 다른 복장을 시도하십시오.
@@ -3059,6 +3173,7 @@ Unavailable during a transition or save.	화면 전환 또는 저장 중에는 �
 Unavailable or incompatible adult record. No substitute applied.	성인 캐릭터 데이터가 없거나 호환되지 않습니다. 다른 데이터로 대체하지 않았습니다.
 Undo	실행 취소
 Undo (Ctrl+Z) goes back.	실행 취소(Ctrl+Z)로 이전 상태로 돌아갑니다.
+Undo Wet skin or Motion	젖은 피부 또는 흔들림 변경 취소
 Undo the removal	제거 취소
 Undone (Redo brings it back).	실행을 취소했습니다('다시 실행'으로 복원할 수 있습니다).
 Undone (Redo brings it back). Only the look stays: the one before is of somebody who is not on the list.	실행을 취소했습니다('다시 실행'으로 복원할 수 있습니다). 외모만 그대로 남습니다. 이전 외모의 인물이 목록에 없습니다.
@@ -3077,6 +3192,7 @@ Unsupported VRoid pagination.	지원하지 않는 VRoid 페이지 이동 방식�
 Unsupported model format.	지원하지 않는 모델 형식입니다.
 Up / down, Forward / back and Size move them on top of Auto.	자동 조정 결과를 기준으로 위 / 아래, 앞 / 뒤, 크기를 추가로 조정합니다.
 Up one folder	상위 폴더로 이동
+Up/Down choose   Enter / A select   Esc / B back	위/아래 이동   Enter / A 선택   Esc / B 뒤로
 Up/Down choose   Enter: put that outfit on   Type a name: find a person's outfit   Delete: remove a saved one   Ctrl+Z undo   Esc or F5 close	Up/Down 선택   Enter: 해당 복장 착용   이름 입력: 인물의 복장 검색   Delete: 저장한 복장 삭제   Ctrl+Z 실행 취소   Esc 또는 F5 닫기
 Up/Down choose   Enter: put that saved character on   PgUp/PgDn page   Esc or F5 close (discard preview)	위/아래 선택   Enter: 저장한 캐릭터 적용   PgUp/PgDn 페이지 이동   Esc 또는 F5 닫기 (미리보기 취소)
 Up/Down choose   Left/Right change   Enter: the next choice, or do it   PgUp/PgDn page   Esc or F5 close	상하 선택   좌우 변경   Enter: 다음 항목 선택 또는 실행   PgUp/PgDn 페이지 이동   Esc 또는 F5 닫기
@@ -3085,6 +3201,7 @@ Up/Down choose   Left/Right move a slider   Delete: back to their own   PgUp/PgD
 Up/Down choose. Enter highlights without activating.	위/아래로 선택합니다. Enter를 누르면 활성화하지 않고 강조 표시만 합니다.
 Up/Down or Tab: choose   Left/Right: kinds   Enter: pick   PgUp/PgDn page   Esc or F5 close	Up/Down 또는 Tab: 이동   Left/Right: 종류 변경   Enter: 선택   PgUp/PgDn 페이지 이동   Esc 또는 F5 닫기
 Up/Down select   Left/Right switch   Enter accept   Type a search or choose a preset	위/아래 선택   좌/우 전환   Enter 확인   검색어 입력 또는 프리셋 선택
+Updating offline outfits...	오프라인 복장 업데이트 중...
 Upper	상체
 Upper arm	위팔
 Upper arm, left back	왼쪽 위팔 뒤쪽
@@ -3109,18 +3226,22 @@ Use Saved characters for Ctrl+V import and Ctrl+C sharing.	'저장한 캐릭터'
 Use a folder of decoded files	디코딩된 파일이 있는 폴더 사용
 Use an API token	API 토큰 사용
 Use model rig	모델 리그 사용
+Use one compatible VF VISE adapter with wardrobe v1 status, lookup and plan.	의상 v1 상태, 조회, 조합 기능을 지원하는 VF VISE 어댑터 하나만 사용하세요.
 Use the file's colour	파일의 색상 사용
+Use the original body for proportions and skin.	신체 비율과 피부를 조정하려면 원래 몸으로 돌아가세요.
 Use the played character on their own rig with body meshes enabled.	신체 메시를 켜고 플레이 중인 캐릭터의 원래 골격을 사용하십시오.
 Use this folder	이 폴더 사용
 Using the original look. Select a person below to copy a look.	기본 외모입니다. 아래에서 외모를 복사할 인물을 선택하십시오.
 VEST	조끼
 VESTS	조끼
+VF plan discarded.	VF 조합을 취소했습니다.
 VIEW	시점
 VIEW: FACE	얼굴 보기
 VIEW: FEET	발 보기
 VIEW: LEGS	다리 보기
 VIEW: UPPER BODY	상체 보기
 VIEW: WHOLE BODY	전신 보기
+VISE item catalogue not ready.	VISE 아이템 목록이 아직 준비되지 않았습니다.
 VROID HUB   /   FULL AVATAR	VROID HUB   /   전체 아바타
 VROID HUB ACCOUNT	VRoid Hub 계정
 VRoid Hub	VRoid Hub
@@ -3138,6 +3259,7 @@ Vests: Lucia's own	루시아 기본 조끼
 Vests: the game's own colour	조끼 기본 색상
 View	보기
 Vulva	외음부
+Waiting for the worn pieces.	착용한 부위가 불러와지기를 기다리는 중입니다.
 WALK	걷기
 WALKING STYLE	걸음걸이
 WARDROBE	옷장
@@ -3164,6 +3286,7 @@ Wait for the played character's F5 copy and current outfit to finish loading.	�
 Wait for the preview.	미리보기가 준비될 때까지 기다리십시오.
 Wait for the selected character to load before editing their face.	선택한 캐릭터를 모두 불러온 후 얼굴을 편집하십시오.
 Wait for the selected look before saving.	선택한 외모가 적용된 뒤 저장하십시오.
+Wait for this adult preview to be verified again.	미리보기 캐릭터가 성인인지 다시 확인할 때까지 기다리십시오.
 Wait until Lucia is free and saving has finished.	루시아가 자유롭게 움직일 수 있고 저장이 끝날 때까지 기다리십시오.
 Waiting for a complete head and body. Pick again when ready.	머리와 몸을 모두 불러올 때까지 기다리는 중입니다. 준비되면 다시 선택하십시오.
 Waiting for all detail levels to confirm the shape.	모든 세부 묘사 수준에서 형태가 확인되기를 기다리는 중입니다.
@@ -3195,9 +3318,12 @@ Watches: Lucia's original	루시아 기본 시계
 Watches: Lucia's own	루시아 기본 시계
 Watches: the game's own colour	시계 기본 색상
 Wear	착용
+Wear cancelled.	입기를 취소했습니다.
 Wear one item per category over this model. Select again to remove.	이 모델에 카테고리별로 아이템을 하나씩 착용합니다. 다시 선택하면 벗깁니다.
+Wear plan on F5 close	F5를 닫을 때 조합 입기
 Wearing an import needs three of the game's own garment files and, for the best fit, the lead's body. Modmee ships no game data and cannot open the game's archives itself.	가져온 의상을 입으려면 게임 원본 의상 파일 3개가 필요합니다. 주인공 체형에 가장 잘 맞습니다. Modmee에는 게임 데이터가 포함되어 있지 않으며 게임 압축 파일을 직접 열 수 없습니다.
 Wet skin	젖은 피부
+Wet skin and Motion need a verified adult preview.	미리보기 캐릭터가 성인으로 확인되어야 젖은 피부와 흔들림을 조정할 수 있습니다.
 What the people of the game wear (	게임 속 인물의 의상 (
 White	흰색
 Whole back	등 전체
@@ -3325,6 +3451,7 @@ restore their appearance; a look's clothes give way to their own	다른 외모�
 save it if you like it	마음에 들면 저장하십시오
 size, skin tone, every body slider	체격, 피부색, 체형 전체
 size, skin, wet skin, every body slider	체격, 피부, 물기, 체형 전체
+size, skin, wet skin, motion, all body sliders	체격, 피부, 젖은 피부, 흔들림 및 모든 체형 슬라이더
 the face as the game made it	게임 기본 얼굴
 the game's own fit and motion	기본 착용감과 동작
 their whole look and clothes - stand within 4 m of them	4m 이내에서 외모와 의상 복사
@@ -7675,3 +7802,36 @@ Zipped Sleeveless Romper	민소매 집업 롬퍼
 Zkee Bandana	Zkee 반다나
 Zkee Cutouts Mini Dress	Zkee 컷아웃 미니드레스
 Zombie T-Shirt	좀비 티셔츠
+Cancel this visit	이번 편집 취소
+Cannot load these clothes.	이 의상을 불러올 수 없습니다.
+Checking the new outfit.	새 의상 확인 중입니다.
+Could not save the private look.	개인 외형을 저장할 수 없습니다.
+Could not verify this body.	이 체형을 확인할 수 없습니다.
+Current NPC	현재 NPC
+Keep on this player and close	이 캐릭터에 유지하고 닫기
+Live preview on this player only.	현재 조작 중인 캐릭터만 미리 봅니다.
+Load private look	개인 외형 불러오기
+Missing or incompatible private look. Check the wardrobe and rig.	개인 외형이 없거나 호환되지 않습니다. 옷장과 골격을 확인하세요.
+No compatible pieces in this category.	이 카테고리에 호환되는 아이템이 없습니다.
+No named body controls on this rig.	이 골격에는 이름이 지정된 체형 조절 항목이 없습니다.
+No story saves, face swaps, skin tone or world edits here.	스토리 저장, 얼굴 교체, 피부색 및 세계 편집은 지원하지 않습니다.
+Only this player changes. Loading a look is manual.	이 캐릭터만 변경됩니다. 외형은 직접 불러오세요.
+Outfit refused. Nothing else applied.	의상이 거부되어 다른 변경도 적용되지 않았습니다.
+Outfit request expired.	의상 요청이 만료되었습니다.
+PLAYABLE NPC	플레이 중인 NPC
+PgUp/PgDn tabs   F5 keep on player   Esc cancel	PgUp/PgDn 탭   F5 유지   Esc 취소
+Preview on this player only.	이 캐릭터만 미리 봅니다.
+Private	개인
+Private look saved.	개인 외형을 저장했습니다.
+Reading the wardrobe...	옷장을 읽는 중...
+Reset to original	원래대로 초기화
+Restore original category	이 카테고리 복원
+Return to story editor	스토리 편집기로 돌아가기
+SAVE PRIVATE	개인 저장
+Save private look	개인 외형 저장
+This look does not fit the player.	이 캐릭터에 맞지 않는 외형입니다.
+Undo last change	마지막 변경 취소
+Wait for the outfit check.	의상 확인을 기다리세요.
+Waiting for clothes. Esc cancels.	의상 대기 중. Esc로 취소하세요.
+Wardrobe unavailable.	옷장을 사용할 수 없습니다.
+Wet skin was refused.	젖은 피부 효과를 적용할 수 없습니다.

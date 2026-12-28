@@ -735,7 +735,7 @@ void ix_put_on_person(const ix::File& f, const std::wstring& name)
                 char b[40];
                 snprintf(b, sizeof b, "c %08x %.6f", id, v);
                 lines.push_back(b);
-            } else if (l.rfind("size ", 0) == 0 || l.rfind("skin ", 0) == 0 || l.rfind("wear", 0) == 0)
+            } else if (l.rfind("size ", 0) == 0 || l.rfind("skin ", 0) == 0 || NpcEffects::field(l) || l.rfind("wear", 0) == 0)
                 lines.push_back(l);
         }
         who = f.h.sex == "male" ? PERSCHAR_JASON : f.h.sex == "female" ? PERSCHAR_LUCIA : 0;

@@ -47,6 +47,10 @@ def sources(target):
     return [f.removeprefix("src/") for f in targets[target] if f.startswith("src/")]
 
 
+draft = closure(*sources("garment_wardrobe"))
+assert draft and not any(NETWORK.search(text) for text in draft.values())
+assert release_pe.IMPORTS["garment_wardrobe.exe"] == {"kernel32.dll"}
+print("PASS standalone wardrobe exporter, offline dependencies")
 converter = closure(*sources("modmee_garment"))
 found = {f"{p.name}: {m.group(0)}" for p, text in converter.items() for m in NETWORK.finditer(text)}
 assert not found, "the converter holds network, sign-in or password code: " + ", ".join(sorted(found))

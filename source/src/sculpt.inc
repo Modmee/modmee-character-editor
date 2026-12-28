@@ -415,6 +415,11 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
     static double find_wait = 10;  // between two searches for a head that is not there: 10 s, then longer each time
     static double last_find = -100;
     static F5Slider slider;
+    // A pending slider must not turn a failed attachment into a full walk
+    // every frame. This only delays another miss probe, never caches success.
+    static appearance::Owner missed{};
+    static uintptr_t missed_stream = 0;
+    static double retry_at = 0;
     static uintptr_t confirmed = 0, confirmed_ped = 0;
     static uint32_t confirmed_load = 0, confirmed_who = 0;
     static double absent_since = -1;
@@ -434,7 +439,7 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         const bool switching = g_load_now || bs_game_switching();
         if (switching || gap || g_who_played != who_seen) {
             g_fs_seen_actor = 0;
-            confirmed = slider.head = 0;
+            confirmed = slider.head = missed_stream = 0;
             for (auto& h : g_fmh)
                 if (h.display.owner.actor) h.display.pending = true;
             absent_since = -1;
@@ -473,13 +478,20 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         }
     }
     const int w = fs_mesh_who();
-    std::vector<float> want;
+    if (w < 0)
+        return;
+    // Script-thread scratch, rebuilt from live values every tick.
+    static std::vector<float> want;
+    want.clear();
     for (int c = 0; c < FS_N; ++c)
         if (FS_CTLS[c].mesh >= 0)
             want.push_back(std::clamp(g_fs_v[c], FS_CTLS[c].lo, FS_CTLS[c].hi));
+    const bool check = g_now >= next_check;
+    if (!check && g_fmh[w].at && want == g_fmh[w].applied) {
+        slider.head = missed_stream = 0;
+        return;  // unchanged between checks: no player lookup or backend
+    }
     const bool any = fs_mesh_any();
-    if (w < 0)
-        return;
     const auto release_shared = [&](uintptr_t at) {
         if (!at || !shared || !shared(at)) return false;
         static double next_report = 0;
@@ -492,13 +504,15 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         g_fs_seen_actor = 0;
         return true;
     };
-    const bool check = g_now >= next_check;
-    if (check)
+    if (check) {
         next_check = g_now + 1.0;
+        missed_stream = 0;
+    }
     if (check && !g_fm_ranges.empty()) {
         // whose head: the one the body in the editor (or the played body) wears, found from that body
-        const uintptr_t ped = player_ptr(), at = fm_ped_head(ped);
-        const FmHead& held = g_fmh[w];
+        uintptr_t model = 0;
+        const uintptr_t ped = player_ptr(), at = fm_ped_head(ped, &model);
+        FmHead& held = g_fmh[w];
         const auto listed = [](uintptr_t v) { return v && std::any_of(g_fm_blobs.begin(), g_fm_blobs.end(), [&](const FmBlob& x) { return x.at == v; }); };
         // F5CLEAN GUESS F1. 16:26:02.745 and four later misses gave the same 8983-vertex head
         // back to the game for a second at a time. This can happen across the player -> copy
@@ -519,6 +533,9 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
             }
             if (g_now - absent_since < 2.5) {
                 next_check = g_now + 0.20;
+                missed = FaceBackend1021::current();
+                missed_stream = held.at;
+                retry_at = next_check;
                 return;
             }
         }
@@ -537,6 +554,13 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         // deformation if they now share it. Per-skeleton controls remain local.
         if ((any || held.mine) && release_shared(at)) return;
         fm_head_route(w, at);
+        // A new model can share the previous CPU stream but need its own
+        // presentation. A brief gap with the same model needs no upload.
+        if (at && held.at == at) {
+            if (held.model && held.model != model && held.display.active())
+                held.display.pending = true;
+            held.model = model;
+        }
         g_fs_seen_actor = at && !g_subj.on ? ped : 0;
         g_fs_seen_at = g_now;
     }
@@ -569,6 +593,8 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
     }
     if (check) face_display::check_layout();
     const FaceBackend1021 backend(h);
+    if (missed_stream == h.at && g_now < retry_at && missed == backend.owner && !g_subj.on && !mf_editor_open())
+        return;
     if (check && (h.mine || !h.applied.empty())) {  // still what we left there?
         std::vector<uint64_t> now(h.n);
         if (backend.read(h, now)) {
@@ -613,8 +639,12 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         next_find = 0;
         return;
     }
-    if (!backend.attached(h))
-        return;  // the body does not wear this head at this moment (a look just changed): the next look at it sorts it out
+    if (!backend.attached(h)) {
+        missed = context;
+        missed_stream = h.at;
+        retry_at = g_now + 0.10;
+        return;
+    }
     if (!fm_holds(h, h.mine ? h.cur : h.orig)) {  // not exactly what was left there: never written over (looked at again)
         logf("face mesh: the head %s shows (%p) does not hold what was left in it - nothing written, taken anew", FM_WHO[w], reinterpret_cast<void*>(h.at));
         g_fm_ours.erase(h.at);

@@ -119,6 +119,11 @@ uint32_t npc_who(uint64_t m) { return static_cast<uint32_t>(m); }
 uint32_t equipped_outfit(H) { return 5; }
 std::vector<Item> capture(H g) { return peds[slot(g)].model == UNREAD ? std::vector<Item>{} : std::vector<Item>(4); }
 bool src_adult(const std::vector<Item>&, uintptr_t, uint64_t m, std::string& why) { return m != DANCER || (why = "no adult head", false); }
+bool checked_outfit(H g, uintptr_t p, uint64_t m, std::vector<Item>& w, std::string& why) {
+    w = capture(g);
+    if (model_child(m)) return why = "a child's model", false;
+    return !w.empty() && src_adult(w, p, m, why);
+}
 """ + fn(creator, "bool npc_pick()\n") + r"""
 uint64_t press() {  // The nearest person to you
     g_npc = {}, g_cc_note.clear(), told.clear();

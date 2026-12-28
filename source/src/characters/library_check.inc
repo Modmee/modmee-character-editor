@@ -54,8 +54,9 @@ bool pendingEmpty(int i){
 }
 void tick(){
     static int index=0;
-    if(index>=8 || g_now<3. || !row::quiet_world() || !g_base || !g_pool_ok ||
-       !modmee::compat::models(g_host.get()) || !allowed() || !prog_frequent())return;
+    static modmee::compat::InventoryHooks hooks;
+    if(index>=8 || g_now<3. || !prog_frequent() || !row::quiet_world() || !g_base || !g_pool_ok ||
+       !hooks.ready(g_now, [] { return modmee::compat::models(g_host.get()); }) || !allowed())return;
     const int i=index++;
     if(!present(i))return;
     int ready=1,status=0;

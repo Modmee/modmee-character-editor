@@ -101,11 +101,17 @@ std::string runner()
     const char* kind = "a program Modmee does not know by its name";
     if (it.lower.find(L"vodka") != std::wstring::npos)
         kind = "Vodka";
+    else if (it.lower == L"darner.exe")
+        kind = it.above == L"native" ? "Darner Native" : "Darner";
     else if (it.lower.find(L"larp") != std::wstring::npos) {
         // LMB has the same names for its programs; its lmb.toml lies beside them or one folder above
         const std::filesystem::path dir = std::filesystem::path(std::wstring(path, n)).parent_path();
         std::error_code ec;
-        kind = std::filesystem::exists(dir / L"lmb.toml", ec) || std::filesystem::exists(dir.parent_path() / L"lmb.toml", ec) ? "LMB" : "CNF-Larp";
+        if (it.lower == L"larp.exe" && std::filesystem::is_regular_file(dir / L"larp_runtime.dll", ec) &&
+            std::filesystem::is_regular_file(dir / L"larp_hal.dll", ec))
+            kind = "LMB Native";
+        else
+            kind = std::filesystem::exists(dir / L"lmb.toml", ec) || std::filesystem::exists(dir.parent_path() / L"lmb.toml", ec) ? "LMB" : "CNF-Larp";
     }
     return it.file + " = " + kind + ", " + words(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }
@@ -141,7 +147,8 @@ std::string game_build()  // as VISE names it (since its interface 1.2); "": it 
 #if VISE_ABI_MINOR >= 2
     vise_target_image_info_v1 image{};
     image.size = sizeof image;
-    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 && g_host.target_image(&image) == VISE_OK && image.size >= sizeof image && image.build.data)
+    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 &&
+        g_host.has_capability("target_image") && g_host.target_image(&image) == VISE_OK && image.size >= sizeof image && image.build.data)
         for (size_t i = 0; i < image.build.len && i < 40; ++i)
             to += image.build.data[i] >= 32 && image.build.data[i] < 127 ? image.build.data[i] : '?';
 #endif

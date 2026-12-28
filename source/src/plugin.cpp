@@ -85,6 +85,7 @@
 #include "core/panel_seen.hpp"
 #include "core/play_wait.hpp"
 #include "vise_compat.hpp"
+#include "vise_health.hpp"
 #include "core/model_motion.hpp"
 #include "core/model_body.hpp"
 #include "core/regional.hpp"
@@ -133,6 +134,8 @@
 #ifdef MODMEE_LOCAL_GARMENTS
 // Garment Studio (garment_studio.inc): here, outside the file's namespace below - its standard headers (<numeric>,
 // <random>, <optional>, <set>) must not be opened inside it.
+#include <bit>
+#include "vf_outfit.hpp"
 #include "garment_studio/gs_ui.hpp"
 #include "garment_studio/gs_aim.hpp"
 #include "garment_studio/gs_wear.hpp"  // (here, outside the anonymous namespace garment_studio.inc is read in)
@@ -145,7 +148,7 @@
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.1"
+#define CORE_VERSION "0.43.6"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -241,6 +244,7 @@ constexpr uint32_t SRC_NOISE_LAYER = 0xBDEE046E;  // draws as coloured noise out
 // Logging
 // ------------------------------------------------------------------------------------------------
 vise::Host g_host(nullptr);
+modmee::compat::NativeHealth g_native_health;
 std::filesystem::path g_dir;
 FILE* g_log = nullptr;
 modmee::LogLimit& g_log_limit = *new modmee::LogLimit;  // log_keep() below
@@ -739,7 +743,8 @@ uintptr_t vise_image_base()
 #if VISE_ABI_MINOR >= 2
     vise_target_image_info_v1 image{};
     image.size = sizeof image;
-    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 && g_host.target_image(&image) == VISE_OK &&
+    if (g_host && g_host.get()->abi_major == 1 && g_host.get()->abi_minor >= 2 &&
+        g_host.has_capability("target_image") && g_host.target_image(&image) == VISE_OK &&
         image.size >= sizeof image)
         return static_cast<uintptr_t>(image.base_address);
 #endif
@@ -878,7 +883,7 @@ uintptr_t find_image()
 // ------------------------------------------------------------------------------------------------
 bool call(uint64_t hash, vise::NativeCall& nc)
 {
-    return g_host.invoke_native(hash, nc) == VISE_OK;
+    return g_native_health.observe(hash, g_host.invoke_native(hash, nc)) == VISE_OK;
 }
 // True while the screen is black or the loading screen is up. Asked once per tick; changes are logged.
 std::atomic<uint32_t> g_outfit_epoch{0};  // invalidates callbacks across world loads and explicit resets
@@ -5735,14 +5740,15 @@ struct WorldDress {
     }
 };
 using PendingOutfit=modmee::OutfitChange<std::vector<Item>>;
-bool apply_outfit_change(const PendingOutfit& change,vise::NativeHandle h,uint32_t c,StreamId id)
+bool apply_outfit_change(const PendingOutfit& change,vise::NativeHandle h,uint32_t c,StreamId id,
+                         bool (*still_target)()=nullptr)
 {
     if (!change.current(h,g_load_over_gen,g_now) || !stream_current(c,id)) return false;
     bool complete=false;
     const auto built=coll_items(c,&complete);
     const auto live=capture(h);
     return change.ready(h,g_load_over_gen,g_now,live,built,complete,wd_preview_complete)
-        && stream_apply(h,c,id);
+        && (!still_target || still_target()) && stream_apply(h,c,id);
 }
 struct CopyState {
     PendingOutfit change;
@@ -6292,6 +6298,7 @@ float src_stature(uintptr_t p);  // from the model's size factor
 // its name: the head belongs to that one model. People with a kid / infant head or a child's name are on CHILD_MODELS.
 bool model_adult(uint64_t m) { return m && std::binary_search(std::begin(ADULT_MODELS), std::end(ADULT_MODELS), m); }
 bool model_child(uint64_t m) { return m && std::binary_search(std::begin(CHILD_MODELS), std::end(CHILD_MODELS), m); }
+#include "stock_heads.inc"
 bool complete_look_legs(uint64_t model, std::vector<Item>& items)
 {
     if (!g_cfg.body_meshes || !model_adult(model) || model_child(model) ||
@@ -6302,6 +6309,10 @@ bool complete_look_legs(uint64_t model, std::vector<Item>& items)
 }
 bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::string& why, float st_known = -1.f)
 {
+    if (!model) {
+        why = "the person's model could not be read";
+        return false;
+    }
     if (worn.empty()) {
         why = "what they wear could not be read";
         return false;
@@ -6310,21 +6321,19 @@ bool src_adult(const std::vector<Item>& worn, uintptr_t p, uint64_t model, std::
         why = "the game's data names this person a child";
         return false;
     }
-    bool head = model_adult(model), child = false;
-    for (const auto& it : worn) {
-        head = head || std::binary_search(std::begin(zt::HEADS), std::end(zt::HEADS), it.h);
-        child = child || std::binary_search(std::begin(zt::CHILD_ITEMS), std::end(zt::CHILD_ITEMS), it.h);
+    stock_heads::Check heads;
+    for (auto i : worn) {
+        if (!heads.read(model, i)) {
+            why = "an unreadable, child or conflicting piece in the record";
+            return false;
+        }
     }
-    if (child) {
-        why = "wears something from a child's wardrobe";
-        return false;
-    }
-    if (!head) {
-        why = "no adult head: neither a head on the game's list of adult heads nor a person with an adult head of their own";
+    if (!heads.verified && !model_adult(model)) {
+        why = "no adult head or verified adult model in the record";
         return false;
     }
     const float st = st_known >= 0 ? st_known : (p ? src_stature(p) : 0.f);
-    if (!(st >= SRC_MIN_STATURE)) {
+    if (!std::isfinite(st) || st < SRC_MIN_STATURE) {
         char b[96];
         snprintf(b, sizeof b, "body length %.3f is under the adult minimum %.2f (or not readable)", st, SRC_MIN_STATURE);
         why = b;
@@ -7114,6 +7123,7 @@ void menu_shutdown()
 #include "fit.inc"
 #include "clothmesh.inc"
 #include "snapshot_files.inc"
+#include "people_capture.inc"
 #include "spawn_outfit.inc"  // 0.42.7: a person in a certain outfit is asked for by the outfit's name
 #include "other_look.inc"
 #include "haircol.inc"
@@ -7262,10 +7272,7 @@ bool sync_story_actor()
         g_next = g_now;
     }
     waiting = !ready;
-    if (!ready) {
-        g_story_open.wait(who);
-        return false;
-    }
+    if (!ready) return false;  // the caller routes F5 before returning
     last_actor = actor;
     last_load = g_load_over_gen;
     g_subj.real_who = g_who_played = who;
@@ -7349,6 +7356,7 @@ void recover_old_garments(){
 #include "import_ui.inc"
 #include "garment_studio.inc"  // F5 -> Clothes -> Custom clothing (Garment Studio)
 #include "vise_wardrobe.inc"  // the imported clothes in the game's own wardrobe (VISE 0.9.5; game_wardrobe, off)
+#include "vf_host.inc"
 #include "ink_pair.inc"
 #include "own_eyes.inc"  // jason_eyes, off: a colour on Jason's own eyes as a piece of its own (GUESS)
 #include "furrvi_workshop.inc"  // FurrVI Studio's projects and VicePeds characters in the importer
@@ -7409,6 +7417,7 @@ std::string iris_live::surface::world_state()
 #ifdef MODMEE_CHARACTER
 #include "characters/module.inc"
 #else
+#include "playable_npc.inc"
 // An error thrown by one step (a file name Windows cannot convert, no memory left) must not end the mod: VISE stops
 // calling a plugin whose tick throws, and F5 is dead until the game is started again. The rest of that tick is skipped,
 // the next one runs. A memory fault was VISE's to catch until 0.42.2, with the same end for the player; with fault_guard it is
@@ -7511,6 +7520,8 @@ void tick_steps(double dt)
         g_now += dt;
     clock_still::part();  // before everything that ends this tick early: a loading screen, a cut, a step that fails
     STEADY("hooks", hooks_watch(););
+    if (played_npc::visible() && (g_ui_gone.load() || (panel_says::g_order.load() & panel_says::CLOSES)))
+        played_npc::leave();
     STEADY("F5 window", {
         cc_ui_watch();  // creator.inc: an error ended its thread
         panel_says::tick(g_cc.open);  // it is open and cannot be seen
@@ -7555,6 +7566,13 @@ void tick_steps(double dt)
     tk_lap("menu controls");
     STEADY("ViceNet", vn::tick(););  // vn.inc: ViceNet, when it runs in the same game
     tk_lap("ViceNet");
+    if (played_npc::tracking() && (in_load() || g_subj.on || g_cc.open || g_pe.on ||
+        importSwitch.busy() || imported::visual::live() || g_stage==Stage::Broken))
+        played_npc::leave();
+    // Retire NPC springs even on transitions that bypass the editor tick.
+    if ((npc_fx::copy.p || !npc_fx::world.empty()) &&
+        (in_load() || g_game_cut || g_bs.st!=BodySwap::Off || importSwitch.busy() ||
+         imported::visual::live() || g_stage==Stage::Broken)) npc_fx::pause();
     if (g_subj.on) {
         // (12-11, the owner's fight at 02:14 local) The copy's script stopped running the mod for 10 s and came back
         // (the same program 0000002F0D800000 showed him and deleted the copy at 02:14:23.37): it paused, it did not end.
@@ -7692,6 +7710,8 @@ void tick_steps(double dt)
         }
     }
     const bool bs_hold = bs_tick(!in_load() ? 0 : g_load_black ? 2 : 1);
+    npc_fx::swapping=bs_hold || g_bs.st!=BodySwap::Off;
+    if (played_npc::tracking() && !played_npc::same_player()) played_npc::leave();
     tk_lap("body swap");
     // While the game loads (black screen, loading screen) it takes the world and Lucia apart: touch nothing then.
     // 12-07/08: two of three loads that never ended had a body-shape write as the mod's last act.
@@ -7710,14 +7730,32 @@ void tick_steps(double dt)
     }
 
     if (!bs_hold && !g_bs_on && !g_subj.on && !sync_story_actor()) {
+        npc_fx::pause();
+        // Never feed a press on another model into the queued story open.
+        const auto p=real_player_ptr();
+        if (!p || story_model(PERSCHAR_LUCIA,p) || story_model(PERSCHAR_JASON,p)) {
+            played_npc::leave();
+            g_story_open.wait(played_character());
+        } else played_npc::tick();
         surface::pause(); rig::stop();
         hh_clear_targets();
         return;
     }
+    // An owned body is still the player. Never run the story toggle
+    // (bs_editor_wait) on it, even during the two handoff states.
+    if (bs_hold && !importedBody && !g_cc.open && !g_subj.on) {
+        npc_fx::pause();
+        if (g_bs.st==BodySwap::On) played_npc::tick();
+        else cc_key(g_cfg.editor_vk,g_story_key,false);
+        surface::pause(); rig::stop(); hs_clear(); hh_clear_targets();
+        return;
+    }
+    if (played_npc::tracking()) played_npc::leave();
     STEADY("shower", shower_tick(););
     STEADY_VITAL("dress gate", gt_tick(););  // the dress gate: the game's own outfits for the played one get the look and the set first
     tk_lap("dress gate");
     if (!bs_hold && imported::playtick(dt)) {
+        npc_fx::pause();
         surface::pause(); rig::stop();
         hh_clear_targets();
         return;
@@ -8192,7 +8230,9 @@ void tick_steps(double dt)
             if (!src_default()) {
                 // Another person's look: adults only, checked on what was just read. Fail closed.
                 std::string why;
-                if (!src_adult(items, mp, g_cfg.src_model, why)) {
+                if (!stock_heads::consistent(g_cfg.src_model, outfit, app))
+                    why = "unreadable, child or conflicting source pieces";
+                if (!why.empty() || !src_adult(items, mp, g_cfg.src_model, why)) {
                     logf("become: model %016llx is refused - %s", (unsigned long long)g_cfg.src_model, why.c_str());
                     if (g_mped_ours)
                         delete_ped(g_mped);
@@ -8769,10 +8809,12 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 extern "C" __declspec(dllexport) void core_shutdown()
 {
     clock_still::rests("Modmee is unloaded");
+    played_npc::leave();
     look_service::leave(true);  // nobody calls into a core that is gone
     iris_live::surface::shutdown();
 #ifdef MODMEE_LOCAL_GARMENTS
     eye_piece::shutdown();  // (after the line above: it may just have put his stock picture back on)
+    vfhost::reset();
     gtafits::shutdown();
     iu_shutdown();
     gs_shutdown();

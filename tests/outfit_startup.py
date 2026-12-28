@@ -69,7 +69,9 @@ struct Host {
     Api api;uintptr_t named=0;
     explicit operator bool() const {return true;}
     const Api* get() const {return &api;}
-    int target_image(vise_target_image_info_v1* i) const {if(!named)return -6;i->base_address=named;i->image_size=IMAGE_SIZE_1021;return VISE_OK;}
+    bool offered=true;
+    bool has_capability(const char* name) const {return offered && !strcmp(name,"target_image");}
+    int target_image(vise_target_image_info_v1* i) const {assert(offered);if(!named)return -6;i->base_address=named;i->image_size=IMAGE_SIZE_1021;return VISE_OK;}
 } g_host;
 #define __try try
 #define __except(x) catch(...)
@@ -127,6 +129,10 @@ int main(int,char** argv){
     arena=(arena+0xFFFF)&~uintptr_t(0xFFFF);
     const uintptr_t copy=arena+0x100000, game=arena+0x10000000, big=arena+0x20000000, runner=arena+0x1F000000;
     if(test=="header"){                       // an older VISE names no image
+        image(game,PAGE_EXECUTE_READ);
+        tick();started(game,1);
+    }else if(test=="no_capability"){
+        g_host.named=copy;g_host.offered=false;
         image(game,PAGE_EXECUTE_READ);
         tick();started(game,1);
     }else if(test=="late"){                   // ... and the game is mapped after the mod started
@@ -210,5 +216,5 @@ with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'startup'
     subprocess.run(['clang++','-std=c++20','-O1','-Wall','-Werror','-Wno-format-security','-Wno-unused-function','-Wno-unused-variable','-fsanitize=address,undefined','-x','c++','-','-o',exe],
                    input=code,text=True,check=True)
-    for case in ('header','late','code','vise','copy','copy_alone','lock','lock_hook','changed','changed_named','leave','front_off','front_on','recovers'):
+    for case in ('header','no_capability','late','code','vise','copy','copy_alone','lock','lock_hook','changed','changed_named','leave','front_off','front_on','recovers'):
         subprocess.run([exe,case],check=True)

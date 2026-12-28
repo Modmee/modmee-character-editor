@@ -565,7 +565,11 @@ bool su_init()
     // By default Direct2D draws with the graphics card and copies the picture back into our bitmap at the end of each one.
     // That waits for the card, which the game keeps busy: about 25 ms for a picture of F5 on the test PC, on the menu's own
     // thread. GUESS (panel_software): drawn with the processor there is nothing to wait for and nothing to copy back.
+#ifdef MODMEE_PANEL_CPU_ONLY
+    g_su.soft = true;
+#else
     g_su.soft = g_cfg.panel_software;
+#endif
     g_su.by_cpu = false;
     D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(g_su.soft ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT,
                                                                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 0, 0,
@@ -573,10 +577,12 @@ bool su_init()
     HRESULT made = g_su.f->CreateDCRenderTarget(&p, &g_su.rt);
     if (SUCCEEDED(made))
         g_su.by_cpu = g_su.soft;
+#ifndef MODMEE_PANEL_CPU_ONLY
     else if (g_su.soft) {  // not on this Windows: the usual way
         p.type = D2D1_RENDER_TARGET_TYPE_DEFAULT;
         made = g_su.f->CreateDCRenderTarget(&p, &g_su.rt);
     }
+#endif
     if (FAILED(made)) {
         su_free();
         return false;
@@ -2191,7 +2197,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H, int cols)
         }else su_avatar(d, ap, title.empty() ? "?" : title, acx, acy, ar, s, false, v.who_key);
         d.ring(acx, acy, ar + 4 * s, custom?SU_TEAL:SU_PINK, 2 * s);
         const float tx = acx + ar + 20 * s, tw = PW - tx - 44 * s;
-        d.text(SF_EYEBROW, custom?"CUSTOM CHARACTER":"MODMEE  \xC2\xB7  CHARACTER", tx, cy0 + 12 * s, tw, 18 * s, custom?SU_TEAL:SU_PINK);
+        d.text(SF_EYEBROW, custom?(v.who==3?"PLAYABLE NPC":"CUSTOM CHARACTER"):"MODMEE  \xC2\xB7  CHARACTER", tx, cy0 + 12 * s, tw, 18 * s, custom?SU_TEAL:SU_PINK);
         d.text(SF_TITLE, su_upper(title.empty() ? "Character" : title), tx - 2 * s, cy0 + 26 * s, tw, 46 * s, SU_WHITE);
         d.text(SF_SUB, sub, tx, cy0 + 68 * s, tw, 22 * s, SU_DIM);
     }
@@ -3265,7 +3271,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H, int cols)
             std::string label, key;
             bool can, hero;
         };
-        const std::string saveLabel = v.model_edit ? "SAVE FIT" : v.npc_session ? "APPLY TO ALL" : "SAVE LOOK";
+        const std::string saveLabel = v.model_edit ? (v.who==3?"SAVE PRIVATE":"SAVE FIT") : v.npc_session ? "APPLY TO ALL" : "SAVE LOOK";
         std::vector<Bb> bbs;
         if (v.ui3) {
             // ui3 (overhaul 12-19): right to left - the one primary action (SAVE LOOK: a new slot, never over a saved one), KEEP
@@ -3384,7 +3390,7 @@ bool su_paint_into(const CcView& v, CcWin& w, int W, int H, int cols)
         const float hy = by + bh + 14 * s, hh = 38 * s;
         float wx = W - 30 * s;
         const char* names[3] = {"LUCIA", "JASON", nullptr};
-        const std::string any = v.model_edit ? "CUSTOM MODEL" : v.who == 3 && !v.npc.empty() ? su_upper(v.npc) : "ANY PERSON";
+        const std::string any = v.model_edit && v.who!=3 ? "CUSTOM MODEL" : v.who == 3 && !v.npc.empty() ? su_upper(v.npc) : "ANY PERSON";
         float ww[3];
         const int ld = v.load > 0 && v.load < 4 ? v.load_slot - 1 : -1;
         for (int i = 0; i < 3; ++i)

@@ -12,20 +12,20 @@ bool allowed(uint64_t m)
     return m && !model_child(m) && !not_offered(m) && m!=CC_DOLL_JASON &&
         std::find(g_copy_models.begin(),g_copy_models.end(),m)==g_copy_models.end();
 }
+// A head can belong only to the separate appearance. Use the evidence
+// for validation but preserve the exact equipped items for replay and undo.
+bool verified(const Look& x, uintptr_t p, std::string& why)
+{
+    auto proof = x.outfit;
+    return person_capture::check(proof, x.appearance, x.model, why) &&
+        src_adult(proof, 0, x.model, why, x.frame*1.435f) &&
+        src_adult(x.pieces(), 0, x.model, why, x.frame*1.435f) &&
+        (!p || src_adult(proof, p, x.model, why));
+}
 bool acceptable(const Look& x)
 {
     std::string why;
-    return x.valid() && allowed(x.model) &&
-        src_adult(x.outfit,0,x.model,why,x.frame*1.435f) &&
-        src_adult(x.pieces(),0,x.model,why,x.frame*1.435f);
-}
-// Why the check for adults says no to somebody who was read ("": it does not, something else was in the way). For the words only.
-std::string doubt(const Look& x,uintptr_t p)
-{
-    std::string why;
-    if (!x.valid() || (src_adult(x.outfit,0,x.model,why,x.frame*1.435f) && src_adult(x.pieces(),0,x.model,why,x.frame*1.435f) &&
-        src_adult(x.outfit,p,x.model,why))) return {};
-    return why.empty() ? "their pieces" : why;
+    return x.valid() && allowed(x.model) && verified(x, 0, why);
 }
 std::string refused;  // ... to the one read last
 auto supported_controls(const Look& x) -> std::vector<std::pair<uint32_t,float>>
@@ -48,11 +48,7 @@ Kits catalogue(uint64_t m)
 }
 bool read(vise::NativeHandle h,uintptr_t p,uint64_t m,Look& out)
 {
-    auto current=[&]{
-        if (!p || !h.valid() || !exists(h) || entity_model(h)!=m) return false;
-        auto actual=entity_guid(p);
-        return actual.valid() && actual.lo==h.lo && actual.hi==h.hi;
-    };
+    auto current=[&]{return person_capture::current(h,p,m);};
     refused.clear();
     if (g_load_now || g_load_screen || !g_pool_ok || !g_shape_ok || !allowed(m) || !current()) return false;
     auto collection=[&](bool app) {
@@ -70,7 +66,9 @@ bool read(vise::NativeHandle h,uintptr_t p,uint64_t m,Look& out)
     x.model=m;
     x.kit=equipped_outfit(h);
     x.outfit=collection(false);
-    x.appearance=collection(true);
+    bool complete=false;
+    x.appearance=person_capture::appearance(h,complete);
+    if (!complete) return false;
     x.frame=frame_of(p);
     x.controls=read_body(p);
     x.hairRead=hc_variant_ids(p,x.hair);
@@ -80,11 +78,14 @@ bool read(vise::NativeHandle h,uintptr_t p,uint64_t m,Look& out)
     if (safe_read(p+0x40,mat,sizeof mat) && std::isfinite(mat[7]) &&
         std::fabs(mat[7]-mat[11])<1e-5f && std::fabs(mat[7])<0.3f) x.size=1.f+mat[7];
     std::string why;
-    if (!current() || !acceptable(x) || !src_adult(x.outfit,p,m,why) ||
-        x.kit!=equipped_outfit(h) || !Look::same_items(x.outfit,collection(false)) || !current()) {
-        refused=doubt(x,p);
+    if (!current() || !x.valid() || !Look::same_items(x.outfit,collection(false))) return false;
+    if (!x.appearance.empty() && !Look::same_items(x.appearance,collection(true))) return false;
+    if (!current() || x.kit!=equipped_outfit(h) || !allowed(m)) return false;
+    if (!verified(x,p,why)) {
+        refused=why.empty() ? "their pieces" : why;
         return false;
     }
+    if (!current() || x.kit!=equipped_outfit(h)) return false;
     out=std::move(x);
     return true;
 }
@@ -374,6 +375,8 @@ void attach()
     s.saved=s.dirty=false;
     s.wear={};
     s.over.clear();
+    s.effects={};
+    s.fx_undo={};
     s.skin=x.skin;
     s.size=0;
     s.look=x.model;

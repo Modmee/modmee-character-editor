@@ -26,7 +26,8 @@ IMPORTS = {
     "character.bin": COMMON | {"bcrypt.dll", "api-ms-win-core-sysinfo-l1-1-0.dll",
                                 "api-ms-win-core-rtlsupport-l1-1-0.dll"},
 }
-PROGRAMS = {"modmee_garment.exe", "modmee_online.exe"}
+PROGRAMS = {"modmee_garment.exe", "modmee_online.exe", "garment_wardrobe.exe"}
+IMPORTS["garment_wardrobe.exe"] = {"kernel32.dll"}
 for program in PROGRAMS:
     EXPORTS[program] = set()
 # Garment Studio's converter reads files and writes files: no network, no sign-in, no window. Nothing but Kernel32.

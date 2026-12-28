@@ -8,6 +8,7 @@ struct LivePick {
     bool editor=false, preview=false;
     double since=0, at=0, next=0;
     std::vector<Item> worn;
+    Item appearance_head{};
 } g_live_pick;
 void live_cancel() { g_live_pick = {}; }
 bool live_picking() { return g_live_pick.donor.valid(); }
@@ -52,12 +53,11 @@ void live_begin(bool jason, bool editor)
     g_near_skip_model=0;
     if (!found) return live_retry("nobody within 4 m","Move within 4 m of a person first.");
     if (!r.ptr || !r.donor.valid() || ped_ptr_of(r.donor,r.model)!=r.ptr) return live_retry("they were gone at once");
-    r.worn=capture(r.donor);
     std::string why;
-    if (!src_adult(r.worn,r.ptr,r.model,why)) {
+    if (!checked_outfit(r.donor,r.ptr,r.model,r.worn,why,&r.appearance_head)) {
         char m[64];
         snprintf(m,sizeof m,"model %016llx, %.1f m away: ",static_cast<unsigned long long>(r.model),distance);
-        return live_retry(m+why,"This person could not be checked as an adult. Nothing changed.");
+        return live_retry(m+(why.empty() ? "unreadable outfit" : why),"This person could not be checked as an adult. Nothing changed.");
     }
     r.kit=equipped_outfit(r.donor);
     r.at=g_now;
@@ -77,16 +77,25 @@ void live_tick()
         (r.editor && (!g_cc.open || g_cc_who!=r.who))) return live_retry("F5, the character or a look changed meanwhile");
     if (g_now<r.next) return;
     r.next=g_now+0.12;
-    const auto same=[&]{return exists(r.donor) && ped_ptr_of(r.donor,r.model)==r.ptr &&
-                               equipped_outfit(r.donor)==r.kit && capture(r.donor)==r.worn;};
+    const auto same=[&]{
+        bool complete=false;
+        return exists(r.donor) && ped_ptr_of(r.donor,r.model)==r.ptr && equipped_outfit(r.donor)==r.kit &&
+               capture(r.donor,&complete)==r.worn && complete && person_capture::current(r.donor,r.ptr,r.model);
+    };
     if (!same()) return live_retry("they left or changed their clothes");
     auto dofs=read_body(r.ptr);
     if (dofs.empty()) return;  // never reuse this model's earlier body controls
     uint32_t hold=coll_new();
     const auto stop=[&](const std::string& why){ol_drop(hold);live_retry(why);};
     if (!coll_valid(hold) || !coll_capture_appearance(hold,r.donor)) return stop("the game did not give their appearance");
-    auto all=coll_items(hold);
-    if (all.empty()) return stop("their appearance is empty");
+    bool complete=false;
+    auto all=coll_items(hold,&complete);
+    if (!complete || all.empty()) return stop("their appearance is empty or incomplete");
+    if (r.appearance_head.h && std::find(all.begin(),all.end(),r.appearance_head)==all.end())
+        return stop("their verified head is no longer in the appearance");
+    std::string why;
+    auto checked=r.worn;
+    if (!person_capture::check(checked,all,r.model,why)) return stop(why);
     for (const auto& i:r.worn) {
         if (contains(all,i.h)) {
             if (std::find(all.begin(),all.end(),i)==all.end()) return stop("one of their pieces is worn in another variation");
@@ -95,7 +104,6 @@ void live_tick()
             all.push_back(i);
         }
     }
-    std::string why;
     const bool jason=r.who==OL_JASON;
     if (all.size()<3 || !src_adult(all,r.ptr,r.model,why)) return stop("the check for adults, with all their pieces: "+why);
     auto pieces=jason ? ol_pieces(all,r.model) : all;
@@ -103,12 +111,12 @@ void live_tick()
     if (!jason) complete_look_legs(r.model,pieces);
     PersonRead read{r.model,src_stature(r.ptr),frame_of(r.ptr),all,dofs,true,r.kit};
     if (!same() || !internal_request(hold)) return stop("they left, or the game did not take the request for their pieces");
-    // No more donor or model-only reads from this point. A new pick or
-    // editor transition before this line has changed no persisted state.
+    // A new pick or editor transition before this line has changed no persisted state.
     const auto kit=r.kit;
     const bool editor=r.editor;
+    const auto donor=r.donor;
     live_cancel();
-    if (editor) lc_arm(-2);
+    if (editor) lc_arm_nearest(donor);
     if (jason) {
         ol_ask(1,read.model,"");
         auto& o=g_ol;

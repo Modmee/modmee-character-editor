@@ -261,6 +261,7 @@ std::vector<Item> capture(vise::NativeHandle ped) {
     }
     return items;
 }
+std::vector<Item> person_outfit(vise::NativeHandle h, uintptr_t, uint64_t, std::string&) { return capture(h); }
 bool src_adult(const std::vector<Item>& w, uintptr_t, uint64_t m, std::string& why, float = -1.f)
 {
     for (const Item& i : w) if (in(zt::CHILD_ITEMS, i.h)) return why = "a child's piece", false;

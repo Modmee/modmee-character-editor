@@ -46,6 +46,7 @@ code = r"""
 #include <string>
 #include <vector>
 #include "core/document.hpp"
+#include "npc_effects.hpp"
 using DWORD=unsigned long;
 constexpr DWORD ERROR_FILE_NOT_FOUND=2,ERROR_PATH_NOT_FOUND=3,ERROR_ACCESS_DENIED=5,ERROR_SHARING_VIOLATION=32,ERROR_LOCK_VIOLATION=33,
     ERROR_FILE_EXISTS=80,ERROR_ALREADY_EXISTS=183;
@@ -89,6 +90,7 @@ bool room=true;  // modmee_saved takes a new file
 void lc_cancel(){} void fc_cancel(const char*){} void su_prev_back(const char*){} void cc_ctl_load(){} void wd_sex_sync(){}
 struct CcSnap{int skin;};
 CcSnap g_cc_cmp_keep;
+namespace look_mix { bool preview=false; void restored(){assert(false);} }  // mixer preview runs in look_mix.py
 CcSnap cc_snap_take(){return {g_cc_skin};}
 CcSnap cc_snap_base(){return {0};}
 void cc_snap_put(const CcSnap& s,bool){g_cc_skin=s.skin;}
@@ -123,7 +125,7 @@ void fresh(const std::string& lucia){
     g_cc_who=g_who_played=PERSCHAR_LUCIA;g_cc_dirty=false;g_cc.cmp=false;held=0;g_cc_skin=0;g_now=100;room=true;g_cc_undo.steps=0;g_cc_note.clear();
 }
 struct Wear{bool on=false;bool empty()const{return !on;}};
-struct NpcEdit{std::vector<int> ctl;float size=0;int skin=0;uint64_t look=0;Wear wear;};
+struct NpcEdit{std::vector<int> ctl;float size=0;int skin=0;uint64_t look=0;Wear wear;NpcEffects effects;};
 int failed=0;
 void check(bool ok,const char* what){printf("  %s: %s\n",ok?"ok":"FAILED",what);failed+=!ok;}
 int main(int,char** v){
@@ -182,11 +184,12 @@ int main(int,char** v){
     fresh(file(40));cc_load();edit(41);cc_cmp(true);cc_save();
     check(text(g_dir/"lucia.txt")==file(41) && g_cc_skin==41,"any other save while Compare is held: the same");
 
-    for(int i=0;i<6;++i){
+    for(int i=0;i<8;++i){
         NpcEdit e;
         if(i==1)e.ctl={1};if(i==2)e.size=1.1f;if(i==3)e.skin=-20;if(i==4)e.look=1;if(i==5)e.wear.on=true;
+        if(i==6)e.effects.wet=50;if(i==7)e.effects.motion[0]=1;
         const bool kept=""" + kept + r""",clear=""" + clear + r""";
-        check(kept!=clear,i==3?"a person with only a new skin tone is still changed after a restart":"a person's saved change is read back");
+        check(kept!=clear && kept==(i!=0),i==3?"a person with only a new skin tone is still changed after a restart":"a person's saved change is read back");
     }
     printf("%d failed\n",failed);
     return failed!=0;

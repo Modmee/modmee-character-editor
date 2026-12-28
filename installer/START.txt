@@ -1,7 +1,31 @@
-Modmee Character Editor 0.43.1
+Modmee Character Editor 0.43.6
 Windows x64   |   Universal installer   |   GPL-3.0
 
+Playable NPC Editor
+* While controlling a supported adult NPC, stand on foot in free roam
+  for a second. Press F5 and check the name before editing. Play continues.
+* F5 keeps live changes. Esc cancels this visit. Private > Save private look
+  replaces one slot per model. Load it manually after a swap or restart.
+  See EDITOR-GUIDE.md for supported controls and limits. Offline tests only.
+
+Optional wardrobe exporter
+* In PowerShell from this extracted folder, run
+  .\tools\garment_wardrobe.exe --help
+  for help drafting a wardrobe.json link for an existing Lucia or Jason garment.
+  Setup leaves the tool here. No additional software is needed for F5.
+  See GARMENT-STUDIO.md for examples and separate runtime requirements.
+  No NPC support. No live purchase testing.
+
+Community PR Update (0.43.4)
+* Face sliders recognize an additional renderer layout. Simplified Chinese
+  covers more menus. See README.md for optional modmee_masks.tsv names.
+* Nearby adult verification checks both outfit and appearance. Missing
+  or conflicting evidence still stops the copy. Check plugins/modmee.log.
+* See the native LMB and Darner instructions below. Offline tests only.
+
 New in F5 > Clothes
+* The online GTAFits list failed in testing. Use GTAFits offline for
+  previously opened reviews, or Outfits for saved clothes.
 * GTAFits searches titles across the selected public feed. Type blue,
   review an outfit and choose Try on selected. Undo before closing F5.
 * Custom clothing fits your own garment. Wear requires Layered fit and
@@ -58,7 +82,7 @@ Defender also deleted their character.bin, on 1 of 24 fresh Windows
 machines, where we handed it over alone. "Import as character" in F5 needs
 the optional Python setup and this second download, everything else in F5
 works without it. This page says where the tools are:
-https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.1
+https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.6
 Characters that you already imported stay as they are.
 
 If setup does not start or stops
@@ -95,11 +119,33 @@ items" in its protection history.
 * character.bin in plugins\modmee_core: an older version put it there, and
   this version neither brings nor needs it. Setup leaves it for the character
   tools of that older version. If a scanner names it, let the scanner remove
-  it and take the character tools of 0.43.1. Each imported character has a
+  it and take the character tools of 0.43.6. Each imported character has a
   copy of it, plugins\modmee_character_N.asi. Without that copy the
   character does not load.
 
-LMB before launch
+LMB 0.9.0 / 0.9.1 and Darner Native
+
+Use VISE 1.1.0 for Windows with game build 1.0.2.1.
+https://github.com/letilav0/VISE/releases/tag/v1.1.0
+Check which folder gets a fresh vise.log, then close the game and launcher.
+Setup must show that folder. It leaves native launcher settings alone.
+
+* LMB. Finish Native Setup. Select the folder with the root larp.exe.
+  VISE and plugins belong there. Old copies in bin or bin\vise stay put.
+  Start normally with mods enabled.
+* Darner. Select the folder of the outer darner.exe. If native\xinput1_4.dll
+  is enabled, VISE uses native\plugins even when both proxies exist.
+  Otherwise it uses the outer plugins with the outer proxy enabled.
+  Enable or repair VISE first if needed. Start from the outer darner.exe.
+  For a standalone runtime, select the folder with darner.exe and
+  darner_native.dll. A generated child still needs its outer darner.exe.
+
+If F5 does nothing, check the new vise.log for modmee.asi and [modmee]
+loader started. Report the runner version, chosen folder layout, VISE version,
+host ABI and any NOT STARTED lines in plugins\modmee.log. Remove personal
+paths first. These layouts have been tested offline only.
+
+Older hosted LMB before launch
 
 Select the folder with larp-launcher.exe. Use the active VISE location
 shown in vise.log. Install VISE first if needed. Supported Windows layouts
@@ -304,7 +350,7 @@ operation to Modmee-backups-old. It deletes nothing, and Install Modmee works
 again after that.
 
 Two files do not come back. Setup keeps no copy of modmee_garment.exe and
-modmee_online.exe from the versions up to 0.43.0, because some virus
+modmee_online.exe from the versions up to 0.43.1, because some virus
 scanners block older ones, and deletes the copies that older setups left in
 Modmee-backups. It says both. After Undo, F5 of the older version says that
 a file is missing. To go back to an older version, install it from its own
@@ -327,7 +373,7 @@ Source
 
 The editor, installer, importer, build scripts and tests of this version
 are on its release page and here:
-https://github.com/Modmee/modmee-character-editor/tree/v0.43.1
+https://github.com/Modmee/modmee-character-editor/tree/v0.43.6
 REBUILD.md says how to build them, REVISION.txt names the source this
 package was made from. License texts are under Licenses.
 The editor is built with the SDK of VISE 0.8.0 by letilav0 (MIT):

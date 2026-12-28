@@ -91,7 +91,10 @@ int fs_mesh_who(){return g_who_played==0xd058819f?0:1;}
 bool bs_game_switching(){return false;}
 bool mf_editor_open(){return g_subj.on;}
 uintptr_t player_ptr(){return g_subj.ptr;}
-uintptr_t fm_ped_head(uintptr_t){return ready?stream:0;}
+uintptr_t fm_ped_head(uintptr_t,uintptr_t* model=nullptr){
+    if(model)*model=ready?123:0;
+    return ready?stream:0;
+}
 uint64_t fm_ped_unknown(uintptr_t){return 0;}  // tests/face_cost.py runs the real one
 void fm_tick(){} void fm_find_start(bool){}
 void fm_head_route(int,uintptr_t){}
@@ -175,7 +178,7 @@ int main(int argc,char** argv){
     assert(argc==2);
     std::ifstream file(argv[1]);
     for(std::string k,s;file>>k>>s;)layouts[k]=s;
-    for(auto name:{"update081","update077","updateWithR15","updateWithRbx","update","updatePieces"}){
+    for(auto name:{"updateContinued111","update081","update077","updateWithR15","updateWithRbx","update","updatePieces"}){
         for(bool relay:{false,true}){
             setup(name,relay);
             for(uint32_t who:{0xd058819fu,0x072b3ff4u}){
@@ -218,6 +221,6 @@ int main(int argc,char** argv){
     assert(sent==4);
     setup("update077",true);badCall=true;assert(!fm_present(h,cpu));
     badCall=false;assert(!fm_present(h,cpu) && !sent && face_display::fault);
-    puts("PASS all 17 mesh sliders, both leads, reset and separate render copy on six layouts, direct and relay");
+    puts("PASS all 17 mesh sliders, both leads, reset and separate render copy on seven layouts, direct and relay");
     puts("PASS unknown layout, short reads, foreign module, fault latch, declined API, retry, stale head, visit and load");
 }

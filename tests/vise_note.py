@@ -6,7 +6,9 @@ start, when the game's window has been in front for a while, never over another 
 and goes by itself. The thread that shows it holds the loader's file, since VISE may let go of a plugin that did not start. With
 vise_note=0 in modmee.ini, and with a VISE that is fine, nothing is shown. How it looks over the game is not tested here.
 Run python3 tests/vise_note.py [another tree].
+Set VISE_SDK to the Windows SDK include directory to use its public headers with the simulated host.
 """
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
@@ -124,7 +126,11 @@ struct Host{
     vise_status_t register_tick(vise_tick_fn f,void* u,vise_handle_t* h)const{return api->register_tick(api->ctx,f,u,h);}
     vise_status_t unregister_tick(vise_handle_t h)const{return api->unregister_tick(api->ctx,h);}
 };
-inline vise_status_t fill_info(vise_plugin_info_v1* i,std::string_view,std::string_view,std::string_view){return i?VISE_OK:VISE_ERR_INVALID_ARG;}
+inline vise_status_t fill_info(vise_plugin_info_v1* i,std::string_view,std::string_view,std::string_view){
+    if(!i)return VISE_ERR_INVALID_ARG;
+    i->abi_major=VISE_ABI_MAJOR;i->abi_minor=VISE_ABI_MINOR;
+    return VISE_OK;
+}
 }
 '''
 main = r'''
@@ -150,7 +156,8 @@ int main(int argc,char** argv){
     const std::string test=argv[1];
     place=std::filesystem::path(argv[2]);
     std::filesystem::create_directories(place/L"plugins");
-    if(test!="unknown")std::ofstream(static_cast<const std::filesystem::path&>(place)/"vise-bundle.json")<<"{\"schema\":\"x\",\"version\":\""<<(test=="old"?"0.2.1":"0.9.9")<<"\"}";
+    const bool native=test=="lmb"||test=="darner";
+    if(test!="unknown")std::ofstream(static_cast<const std::filesystem::path&>(place)/"vise-bundle.json")<<"{\"schema\":\"x\",\"version\":\""<<(test=="old"?"0.2.1":native?"1.1.0":"0.9.9")<<"\"}";
     const bool wide=test=="off16",off=wide||test=="off";   // wide: the settings saved as "Unicode", two bytes a letter
     if(off){
         std::string t="# vise_note=1\nenabled=0\n  vise_note = 0\n",two="\xFF\xFE";
@@ -159,6 +166,7 @@ int main(int argc,char** argv){
     }
     if(test=="on")std::ofstream(static_cast<const std::filesystem::path&>(place)/"plugins/modmee.ini")<<"# vise_note=0\nenabled=0\nvise_note=1\n";
     auto api=host(test=="newer"?2:1,test=="old"||off||test=="on"||test=="unknown"||test=="twice"?0:10);
+    if(native)api.size=sizeof api;
     if(test=="natives")natives=false;
     if(test=="tick")script=false;
     if(test=="both")natives=script=false;
@@ -168,8 +176,14 @@ int main(int argc,char** argv){
     vise_plugin_info_v1 info{};
     const auto got=vise_plugin_init(test=="null"?nullptr:&api,&info);
     const std::string log=log_text();
-    if(test=="fine"){
+    if(test=="fine"||native){
         check(got==VISE_OK&&log.find("NOT STARTED")==std::string::npos,"a VISE that is fine: Modmee starts");
+        if(native){
+            check(info.abi_major==1&&info.abi_minor==1,"the editor still asks for ABI 1.1");
+            check(log.find("VISE version 1.1.0, host ABI 1.10")!=std::string::npos,"the active VISE version and ABI");
+            check(g_core_src.wstring()==(static_cast<const std::filesystem::path&>(place)/"plugins/modmee_core/modmee_core.dll").wstring(),
+                  "core beside the selected VISE plugins");
+        }
         vise_plugin_shutdown(&api);
         if(started)started(handed);   // (the thread of start_note.inc, 0.42.7: it ends with the loader, tests/start_note.py)
         check(windows.empty()&&!held,"and nothing is shown");
@@ -220,13 +234,16 @@ bad = 0
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
     (work / 'windows.h').write_text('#pragma once\n' + windows)
-    (work / 'vise.hpp').write_text(vise)
+    sdk = Path(os.environ.get('VISE_SDK', tmp))
+    if sdk == work:
+        (work / 'vise.hpp').write_text(vise)
     (work / 'loader.cpp').write_text((src / 'loader.cpp').read_text().replace('std::filesystem::path', 'Path'))
     (work / 'main.cpp').write_text(main)
     subprocess.run(['clang++', '-std=c++20', '-O1', '-Wall', '-Werror', '-Wno-unused', '-Wno-macro-redefined', '-Wno-format', '-Wno-cast-function-type',
-                    '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-I', work, '-I', src, work / 'main.cpp', '-o', work / 'note'], check=True)
-    for case in ('old', 'unknown', 'newer', 'natives', 'tick', 'both', 'short', 'slots', 'null', 'refused', 'on', 'twice', 'off', 'off16', 'fine'):
-        (work / case).mkdir()
-        bad += subprocess.run([work / 'note', case, work / case], env={'ASAN_OPTIONS': 'detect_leaks=0'}).returncode != 0
+                    '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-I', work, '-I', sdk, '-I', src, work / 'main.cpp', '-o', work / 'note'], check=True)
+    for case in ('old', 'unknown', 'newer', 'natives', 'tick', 'both', 'short', 'slots', 'null', 'refused', 'on', 'twice', 'off', 'off16', 'fine', 'lmb', 'darner'):
+        folder = work / case / 'native' if case == 'darner' else work / case
+        folder.mkdir(parents=True)
+        bad += subprocess.run([work / 'note', case, folder], env={'ASAN_OPTIONS': 'detect_leaks=0'}).returncode != 0
 print('PASS a VISE that keeps Modmee off: the player sees why' if not bad else f'FAIL {bad} cases')
 sys.exit(bad != 0)

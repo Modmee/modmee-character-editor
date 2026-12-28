@@ -951,7 +951,7 @@ void rows(CcView& v)
         cc_row(v, 4, "Nobody fits. Clear the search box or choose 'Everyone', 'Any age' and 'Any skin' on the People page.");
 }
 // a person's walk (a row of the list or the nearest one): what goes on, or why not ("" = ok)
-std::string pick_of(int act, int arg, Pick& out)
+std::string pick_of(int act, int arg, Pick& out, vise::NativeHandle expected = {})
 {
     if (act == A_NEAREST) {
         const auto me = real_player_ped();
@@ -968,6 +968,8 @@ std::string pick_of(int act, int arg, Pick& out)
         g_near_skip_model = skip_model;
         if (!found || !p)
             return "Move within 4 m of a person first.";
+        if (expected.valid() && (person.lo != expected.lo || person.hi != expected.hi))
+            return "The nearest person changed.";
         if (model_child(model))
             return "This person cannot be copied (adults only). Nothing changed.";
         const Read r = read_ped(p);

@@ -94,6 +94,7 @@ struct vise_str_view_t{const char* data;size_t len;};
 struct vise_target_image_info_v1{uint32_t size,coff_timestamp;uint64_t base_address,image_size;vise_str_view_t build;};
 struct Table{uint16_t abi_major=1,abi_minor=10;};
 struct{Table t;const char* build="1.0.2.1";uint64_t base=0;explicit operator bool()const{return true;}const Table* get()const{return &t;}
+    bool has_capability(const char* name) const {return !strcmp(name,"target_image");}
     int target_image(vise_target_image_info_v1* i)const{if(!base)return VISE_ERR_UNAVAILABLE;i->base_address=base;i->build={build,build?strlen(build):0};return VISE_OK;}}g_host;
 uintptr_t vise_image_base(){vise_target_image_info_v1 i{};i.size=sizeof i;return g_host.get()->abi_minor>=2&&g_host.target_image(&i)==VISE_OK?i.base_address:0;}
 struct{bool log_versions=true;}g_cfg;
@@ -168,6 +169,12 @@ int main(int,char** argv){
     check(runner((here/"cnf/bin/larp.exe").wstring()).find("runs in: larp.exe = CNF-Larp, ")==0,"CNF-Larp");
     check(runner((here/"lmb/bin/larp-znver5.exe").wstring()).find("runs in: larp-znver5.exe = LMB, ")==0,"LMB has the same names, and its own file one folder above");
     check(runner((here/"lmb/Larp.exe").wstring()).find("runs in: Larp.exe = LMB, ")==0,"or beside it");
+    fclose(fopen((here/"lmb/larp_runtime.dll").c_str(),"w"));
+    fclose(fopen((here/"lmb/larp_hal.dll").c_str(),"w"));
+    check(runner((here/"lmb/larp.exe").wstring()).find("runs in: larp.exe = LMB Native, ")==0,"converted root runtime");
+    check(runner((here/"lmb/bin/larp.exe").wstring()).find("runs in: larp.exe = LMB, ")==0,"hosted copy on the same disk");
+    check(runner(L"E:\\Private\\NATIVE\\Darner.exe").find("runs in: Darner.exe = Darner Native, ")==0,"Darner generated child");
+    check(runner(L"E:\\Private\\darner.exe").find("runs in: darner.exe = Darner, ")==0,"Darner outer program");
     check(runner(L"E:\\x\\vodka-ab.exe").find("runs in: vodka-ab.exe = Vodka, ")==0,"another build of Vodka");
     check(runner(L"E:\\x\\GameLauncher.exe").find("runs in: GameLauncher.exe = a program Modmee does not know by its name, ")==0,"one we do not know");
     check(runner(L"spiel\x00e4\x4e2d.exe").find("runs in: spiel??.exe = ")==0,"letters the log cannot take");

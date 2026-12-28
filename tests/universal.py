@@ -12,11 +12,18 @@ import package_universal as u
 
 from _pe_fixture import image
 
-version = "0.43.1"
+version = "0.43.6"
+from xml.etree import ElementTree
+manifest = ElementTree.parse(root / 'installer/Install Modmee.exe.manifest')
+identity = manifest.find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity')
+assert identity.get('version') == version + '.0' and identity.get('processorArchitecture') == 'amd64'
+level = manifest.find('.//{urn:schemas-microsoft-com:asm.v3}requestedExecutionLevel')
+assert level.attrib == {'level': 'asInvoker', 'uiAccess': 'false'}
+assert '/win32manifest:"%~dp0Install Modmee.exe.manifest"' in (root / 'installer/build.cmd').read_text()
 for path in ("installer/START.txt", "installer/Window.cs", "installer/Pictures.cs", "source/src/plugin.cpp",
              "EDITOR-GUIDE.md", "README.md", "REBUILD.md", "NPC-VARIANTS.md", "CHARACTER-SHARING.md"):
     assert version in (root/path).read_text(encoding="utf-8"), path
-assert 'AssemblyVersion("0.43.1.0")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
+assert 'AssemblyVersion("0.43.6.0")' in (root/"installer/Window.cs").read_text(encoding="utf-8")
 for path in ("EDITOR-GUIDE.md", "README.md", "installer/START.txt", "source/src/creator.inc"):
     assert b"worldsmith by worldsmithh" in (root/path).read_bytes(), path
 
@@ -25,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     build = base / "Release"
     build.mkdir()
     # the build makes modmee_online.exe and character.bin too
-    built = sorted({*u.lmb.BINARIES, "modmee_online.exe", "character.bin"})
+    built = sorted({*u.lmb.BINARIES, "garment_wardrobe.exe", "modmee_online.exe", "character.bin"})
     for k in built:
         (build / k).write_bytes(image(k))
     for name in ("modmee_character_1.asi", "modmee.ini", "modmee.log", "save.dat", "model.glb"):
@@ -89,6 +96,10 @@ with tempfile.TemporaryDirectory() as tmp:
             theirs = [n for n in names if n.endswith(".bin") or n.startswith("tools/characters") or n == "tools/prepare_character.py"]
             assert not theirs, theirs
             kept = {n for n in tree if n.startswith("tools/clothing/")} | {"tools/TattooStudio.html", "tools/README.md", "tools/material_colours.py"}
+            kept.add("tools/garment_wardrobe.exe")
+            assert z.read("tools/garment_wardrobe.exe") == image("garment_wardrobe.exe")
+            assert not any("garment_wardrobe" in n for n in names if n.startswith("payload/"))
+            assert b"garment_wardrobe" not in z.read(u.MANIFEST)
             assert kept == {n for n in names if n.startswith("tools/")}, sorted(kept ^ {n for n in names if n.startswith("tools/")})
             alone = out/"unpacked"
             z.extractall(alone)
@@ -123,7 +134,7 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("bad core accepted")
     print("PASS export, module substitution, dependency, section truncation, architecture and short header rejection")
 
-    # The two programs: only a console program without exports passes. The converter may not even be linked with
+    # The three programs: only a console program without exports passes. The converter may not even be linked with
     # network, sign-in or window libraries; the sign-in window not with a connection of its own, sockets or graphics. That one is
     # not packed, so its rules are asked directly.
     def look(name):
@@ -134,6 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     (build/"modmee_core.dll").write_bytes(image("modmee_core.dll"))
     for name, libraries in (("modmee_garment.exe", (b"winhttp.dll", b"ws2_32.dll", b"advapi32.dll", b"user32.dll", b"bcrypt.dll", b"gdi32.dll")),
+                            ("garment_wardrobe.exe", (b"winhttp.dll", b"ws2_32.dll", b"advapi32.dll", b"user32.dll", b"bcrypt.dll", b"gdi32.dll")),
                             ("modmee_online.exe", (b"winhttp.dll", b"wininet.dll", b"ws2_32.dll", b"bcrypt.dll", b"gdi32.dll"))):
         program = image(name)
         for broken in (image("modmee_core.dll"), image(name, exports={"core_init"}), bytearray(program[:156]) + b"\2\0" + program[158:],
@@ -147,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
             raise AssertionError("bad program accepted")
         (build/name).write_bytes(program)
         assert look(name) == program
-    print("PASS both programs: DLL, exports, GUI subsystem, network, sign-in and window imports rejected")
+    print("PASS three programs: DLL, exports, GUI subsystem, network, sign-in and window imports rejected")
 
     # Every file says who it is, and all of them are of the version the source tree names
     for name in built:

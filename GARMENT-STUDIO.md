@@ -1,6 +1,6 @@
-# Models and Custom clothing (0.43.1)
+# Models and Custom clothing (0.43.6)
 
-**F5 → Clothes → Custom clothing** imports your own garment, fits it to Lucia or Jason, lets you adjust and recolour it with a private preview, saves it by name and puts it on — all inside F5. Inspired by [Vice City Studio](https://github.com/DVS-code/Vice-City-Studio) by DVS-code ([notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.1/NOTICE-vicecitystudio.md)). The importers for clothes and characters also build on [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT, `NOTICE-vicepeds.md`).
+**F5 → Clothes → Custom clothing** imports your own garment, fits it to Lucia or Jason, lets you adjust and recolour it with a private preview, saves it by name and puts it on — all inside F5. Inspired by [Vice City Studio](https://github.com/DVS-code/Vice-City-Studio) by DVS-code ([notice](https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/NOTICE-vicecitystudio.md)). The importers for clothes and characters also build on [VicePeds](https://github.com/FrosttysBots/VicePeds) by FrosttysBots (MIT, `NOTICE-vicepeds.md`).
 
 In our game tests imported clothes show the colours and patterns of their file since 0.42.1. Since 0.42.2 they also fit Jason: a denim jacket, trousers, shoes and a shirt sat on him with no skin coming through. The [release page](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.42.2) says what was tried in the game and what was not. See [Limits](#limits-and-live-checks-still-needed).
 
@@ -48,7 +48,7 @@ Choose an upright humanoid with a skin and inverse bind matrices. Modmee reads t
 
 **I have permission / Add character** runs the FR1 converter on the whole file. It checks the rig, verifies mesh and texture output, adds a fresh numbered slot, saves the credits in its `CREDIT.json` and `CREDIT.txt`, and selects it. The preview counts occupied and reserved slots. With all eight taken no Add action appears: remove one under **Models → Your imported characters** first. The converter checks again before writing. Existing slots stay intact. After a normal restart in free roam, open **F5 → Character → Imported characters**, select the model and choose **Play as**. The character tools require a compatible VISE host with ABI 1.6 or later in the 1.x series, hooks, script tick and natives. The release package contains no VISE runtime or decoded game files.
 
-Use a dedicated environment with dependencies installed inside it. Isolated Python ignores user-site packages. The optional character path requires the character tools, 64-bit Python 3.12 with NumPy, SciPy and Pillow, six files of your own game and the normal editor installation. **Custom clothing → Game files** reads the six files once and puts them into `plugins\modmee_garments\reference`. **The character tools are a download of their own since 0.42.5**, because Microsoft Defender deleted their `character.bin` on 1 of 24 fresh Windows machines, where we handed it over alone. The [page of 0.43.1](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.1) says where they are. Unpack them into a new folder and copy nothing into the game. See [playable character setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.1/tools/characters/README.md#set-up). Set these user environment variables to trusted absolute paths before launch. Without them, **I have permission / Add character** stops with `Could not finish: Character import needs its optional setup (Python and the character tools, a download of their own): see Playable characters in GARMENT-STUDIO.md. Garments work without it.` When only one of them is wrong, the message names it. **Import as character** needs this setup and that download, everything else in F5 works without it.
+Use a dedicated environment with dependencies installed inside it. Isolated Python ignores user-site packages. The optional character path requires the character tools, 64-bit Python 3.12 with NumPy, SciPy and Pillow, six files of your own game and the normal editor installation. **Custom clothing → Game files** reads the six files once and puts them into `plugins\modmee_garments\reference`. **The character tools are a download of their own since 0.42.5**, because Microsoft Defender deleted their `character.bin` on 1 of 24 fresh Windows machines, where we handed it over alone. The [page of 0.43.6](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.6) says where they are. Unpack them into a new folder and copy nothing into the game. See [playable character setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/tools/characters/README.md#set-up). Set these user environment variables to trusted absolute paths before launch. Without them, **I have permission / Add character** stops with `Could not finish: Character import needs its optional setup (Python and the character tools, a download of their own): see Playable characters in GARMENT-STUDIO.md. Garments work without it.` When only one of them is wrong, the message names it. **Import as character** needs this setup and that download, everything else in F5 works without it.
 
 | Variable | Value |
 | --- | --- |
@@ -56,9 +56,9 @@ Use a dedicated environment with dependencies installed inside it. Isolated Pyth
 | `MODMEE_CHARACTER_PACK` | Full path of `tools\characters\pack.py` in the folder of the character tools |
 | `MODMEE_FR1_RIG` | Optional, new in 0.42.7: only for a directory of your own with the six FR1 reference files. Without it Modmee takes `plugins\modmee_garments\reference` |
 
-Use the six files listed in [character setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.1/tools/characters/README.md#set-up) for game 1.0.2.1. They are version checked. In the folder of the character tools, run `& $python -IB tools/characters/pack.py hero.glb --rig "$rig" --check` for a detailed offline diagnostic. Set `$python` to the `python.exe` of the environment, `$rig` to the folder with the six files and substitute your own model. Add `--static` only for an unskinned model. The command also supports explicit joint mappings such as `--joint root=Hips`. Local garment fitting uses the bundled converter without Python.
+Use the six files listed in [character setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/tools/characters/README.md#set-up) for game 1.0.2.1. They are version checked. In the folder of the character tools, run `& $python -IB tools/characters/pack.py hero.glb --rig "$rig" --check` for a detailed offline diagnostic. Set `$python` to the `python.exe` of the environment, `$rig` to the folder with the six files and substitute your own model. Add `--static` only for an unskinned model. The command also supports explicit joint mappings such as `--joint root=Hips`. Local garment fitting uses the bundled converter without Python.
 
-A confirmed character conversion continues across a lead change. Cancel explicitly from the progress page. If interrupted near the end, check **Imported characters** before trying again. If a matching verified import already exists, use that slot. If the folder, module or reservation exists without its counterpart, the importer skips that number. With the game closed, back up the entire affected slot and its matching module before recovery. Keep any `.install-N` reservation until all conversions have stopped and the folder has been inspected. If the module predates dual-lead support, see the [module refresh procedure](https://github.com/Modmee/modmee-character-editor/blob/v0.43.1/tools/characters/README.md#fit-and-play). A missing slot log after restart warrants checking VISE and the module. A failed safety check can leave a slot unavailable for the session. Keep working slots intact.
+A confirmed character conversion continues across a lead change. Cancel explicitly from the progress page. If interrupted near the end, check **Imported characters** before trying again. If a matching verified import already exists, use that slot. If the folder, module or reservation exists without its counterpart, the importer skips that number. With the game closed, back up the entire affected slot and its matching module before recovery. Keep any `.install-N` reservation until all conversions have stopped and the folder has been inspected. If the module predates dual-lead support, see the [module refresh procedure](https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/tools/characters/README.md#fit-and-play). A missing slot log after restart warrants checking VISE and the module. A failed safety check can leave a slot unavailable for the session. Keep working slots intact.
 
 Before downgrading, preserve any newly created numbered slots, their modules and the garment library together. The older 0.40 plan parser rejects the added credit field. It cannot edit or rebuild those new garments. Restoring program files alone does not revert new user content.
 
@@ -140,6 +140,83 @@ The studio never writes `modmee.ini` on its own. It writes only at your request:
 Everything new lives in `plugins\modmee_garments`: `library\lucia|jason\<name>` (saved garments), `reference` (game files you set up), `live` (copies bound while the game runs, with the garments' pictures in `live\pictures`), `jobs` (scratch, cleaned when Custom clothing next opens) and `trash` (deleted garments, restorable). The converter is `plugins\modmee_core\modmee_garment.exe`, beside a list of spare host slots, `additem-hosts.txt`. It only reads and writes files, and runs only while F5 has work for it, without a window. The search, the pictures and the downloads of **F5 → Models** run in the editor itself, `modmee_core.dll` (new in 0.42.6). Up to 0.42.4 they were a program of their own, `plugins\modmee_core\modmee_online.exe`. What is left of that program is the Sketchfab sign-in window, and it is not in the package. To remove the feature's data, close the game and delete `modmee_garments`.
 
 **Install the complete Universal package**, all from the same build: `plugins\modmee.asi`, `plugins\modmee_core\modmee_core.dll` (it holds Custom clothing and **F5 → Models**), `plugins\modmee_core\modmee_garment.exe` and `plugins\modmee_core\additem-hosts.txt`. The shipped data files come with the same package. `character.bin` comes with the [character tools](#playable-characters). Without `modmee_garment.exe` the studio opens but says the converter is missing.
+
+## ViceFramework in F5
+
+This is optional. Back up saves, your Modmee files and any existing `vise_item_preload.txt` before a test. Use single-player build 1.0.2.1 on Windows x64. Install one adapter according to the [VF compatibility guide](https://github.com/Greugreu/ViceFramework/blob/v0.4.0/docs/compatibility.md). Modmee never loads a DLL from a pack or changes VF settings.
+
+| Configuration | In Modmee |
+|---|---|
+| No VF or standalone VF DLL | No VF controls. Normal editing and the offline exporter work independently. |
+| VF 0.1–0.3, missing exports, unknown status or paused adapter | No usable VF session. The client requires all three v1 exports including status. |
+| VF 0.4.0 VISE adapter with built-in wardrobe or another live wardrobe owner | Browse only. Use the game wardrobe for changes. |
+| VF 0.4.0 VISE adapter, live wardrobe disabled before launch, status idle | Browse, plan, save, load and request a one-time change on F5 close. |
+| NPCs, substituted bodies, cross-character editing or a transition | No supported VF outfit changes. |
+
+Modmee builds with the VISE 1.1.0 SDK. VF targets VISE 1.0.0. Their combined in-game behavior is unverified. The client checks capabilities, not a version string. Only the [0.4.0 ABI](https://github.com/Greugreu/ViceFramework/blob/7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4/include/viceframework_wardrobe.h) has been exercised offline. Later adapters must retain these contracts. VF is separately distributed under MPL 2.0.
+
+1. For Modmee to handle changes, close the game and create an empty `plugins\ViceFramework\disable-wardrobe.txt` as described by VF. This also turns off VF's runtime fitting. Keep other wardrobe writers off. To return to VF's controls, remove that marker while the game is closed. Browsing needs no marker.
+2. Wear the vanilla pieces you want first. Finish other edits and close F5. On the played Lucia or Jason with the regular story body and a settled Classic outfit, reopen **F5 → Outfits → Browse VF garments**. Wait for the scan. It checks VISE item records against the loaded adapter's live registry. **Refresh** restarts the plan. No purchase or grant occurs.
+3. The eight-digit ID matches VF's product ID. The other fields show layer, purchase status and stock base, since VF lookup supplies no product name. Buy shop-only items with the game's shop. Select an owned item to plan it, or select a checked item to remove it. A conflicting selection can replace an earlier choice. Removing it leaves that position empty. Refresh to start over from the real player's current clothes. The list previews the plan, without a live fitting on the copy.
+4. Cycle **Mixed outfit slot** through 1–8. **Save plan in empty slot** creates a fresh `modmee_saved\vf_lucia_N.txt` or `vf_jason_N.txt` in the current plugin profile. Archive a file outside that folder while the game is closed to free the slot. **Load mixed outfit into plan** rechecks all pieces and keeps the previous plan on failure. These files are separate from ordinary presets, character files and GTA save slots. They store product and stock IDs, fits and placement details. Keep the same packs, namespace and item keys. Profiles sharing a plugins directory share these files. Purchases are always checked against the current player.
+5. Select **Wear plan on F5 close** and exit F5 directly. Select it again to cancel. Changing pages, actor, load or clothing can cancel a request. Check the next Browse row or `modmee.log` for the submission result. The game and later wardrobe changes can override a submitted request. There is no automatic restore or ownership change.
+
+Only supported clothing from Modmee's catalogue and registered products with recognized matching stock templates can be worn this way. The planner accepts at most 32 rows and seven edits. Unsupported outfits, ambiguous layers, missing or changed products, unknown stock pieces, unavailable fits, an unowned replacement or an incomplete temporary collection block the change. Body and hair come from the live player. The client uses VF for policy and Modmee for one whole outfit request. No automatic mesh fitting, shop placement guarantee, game save recovery or in-game test is implied.
+
+## Optional ViceFramework wardrobe draft
+
+Open PowerShell in the extracted **Universal ZIP** folder and run `.\tools\garment_wardrobe.exe --help`. This optional standalone tool writes a new `creator.collection\wardrobe.json` for the [ViceFramework 0.4.0 technical preview (v1 packs)](https://github.com/Greugreu/ViceFramework/tree/7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4). Setup does not install it. Exporting works offline without ViceFramework. It links an existing Lucia or Jason import to a proposed shop item. It copies no models, pictures, paths or credit files. The manifest contains the saved entry ID, display name and the public fields you provide. Keep the library and its credits private and intact.
+
+1. In **F5 → Clothes → Custom clothing**, set up the game files and save a garment with a kit. For this integration keep **Show my imported clothes in the game's wardrobe** off (`game_wardrobe=0`). For its own texture choose `picture` and keep `garment_picture=1`. Close the game.
+2. Create a separate drafts folder, for example `D:\Drafts`. Start in a new location so that an existing draft stays intact.
+3. Find the folder containing `entry.txt` under the active `plugins\modmee_garments\library\lucia` or `jason`. Choose an existing local output parent outside the installation. Use a fresh folder name for the namespace. Replace the example entry, author, labels and shop IDs with your own. The sample IDs are a starting point for a Lucia tank top from [Pack Studio](https://github.com/Greugreu/ViceFramework/blob/7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4/studio/racks.js). Verify the actor, layer, stock template and retailer before use.
+
+```powershell
+$plugins = 'D:\Test\plugins'
+$entry = "$plugins\modmee_garments\library\lucia\cotton-top-4c737aeb"
+$out = 'D:\Drafts\studio.summer'
+.\tools\garment_wardrobe.exe --entry $entry --out $out --item cotton_blue `
+  --author "My Studio" --finish "Indigo" --appearance picture --price 350 `
+  --supplier 64C9E6B1 --rack 19ED5F51 --anchor 56D431CB --layer top
+```
+
+Here is a second example for a regular Jason vest with a plain kit. This uses the VF Vintage Leather Jackets preset. Check the vest kit actually occupies that outerwear slot. Both examples were tested with synthetic local entries. Neither example supplies a garment or confirms a working shop.
+
+```powershell
+$entry = "$plugins\modmee_garments\library\jason\work-vest-cf2aec9b"
+$vest = 'D:\Drafts\studio.work'
+.\tools\garment_wardrobe.exe --entry $entry --out $vest --item vest `
+  --author "My Studio" --finish "Slate" --appearance plain --price 125 `
+  --supplier 383E56DB --rack 85F1E418 --anchor 058C8F69 --layer outerwear
+```
+
+The optional `--layer` accepts `under_top`, `top`, `outerwear`, `under_bottom`, `bottom`, `one_piece` and `accessory`. Omit it or use `auto` for the original manifest format. Explicit layers require VF 0.3.0 or newer. The exporter checks the two examples for actor and layer mismatches. Check other combinations with the Creator Kit and the live adapter. The template defaults to the anchor. Use `--template` for a different same-layer stock item and `--name` to override the saved label. Use eight hex digits per catalogue ID, a whole price of 1–10,000,000 and separate name and finish labels up to 64 UTF-8 bytes each (author up to 80). The two namespace parts and item key each start with a lowercase letter and take up to 24 lowercase letters, digits or underscores. Keep the namespace and item key stable. A new purchase or finish needs its own key. Changing the actor or template under a released ID risks incompatible saves.
+
+The tool checks the current Garment Studio layout, plan and fit, kit IDs, donor maps, all model levels and hashes. For `picture` it also checks the picture file, note and material references. Missing picture data stops export. Use `plain` only for a plain kit. If a garment has both, F5 normally loads the picture first. Linked folders, existing drafts and conflicting wardrobe settings are refused. Use a new output parent to regenerate the same namespace.
+
+4. If you have a trusted build of the pinned ViceFramework Creator Kit, run the following from its own directory in the same PowerShell session. It is distributed separately. Omitting the plugins argument skips library validation.
+
+```powershell
+.\ViceFramework.exe inspect $out $plugins
+.\ViceFramework.exe check D:\Drafts $plugins
+```
+
+5. Check both products and their dependencies with the plugins argument. Run `.\ViceFramework.exe inspect $vest $plugins` too. With the game closed, copy each validated namespace folder once to `plugins\ViceFramework\packs\`. For example the first manifest must be `plugins\ViceFramework\packs\studio.summer\wardrobe.json`. Keep the original library on that machine. This is a local link, so sharing the manifest alone cannot supply the garment.
+6. Start with Modmee and the VF VISE adapter. Ensure the matching plain or picture kit is resident by loading the matching Garment Studio entry. Check `vise.log` for the VF listed message and matching product ID. If the kit missed registration, review VF's diagnostics before retrying. Then check the shop, buy through the game and refresh **Browse VF garments**. A saved file alone cannot make a kit resident.
+
+The tool never installs, grants, registers or buys anything. Playable NPCs and whole character slots are outside this format. Live registration timing, purchases, rendering and persistence need an in-game test.
+
+### Rebuild or test the exporter
+
+This step needs the source. See the [original Modmee implementation](https://github.com/Modmee/modmee-character-editor/blob/v0.43.6/source/src/garment_wardrobe.cpp). With an x64 Visual Studio 2022 Developer PowerShell in the source root, run `cl /nologo /std:c++20 /EHsc /MT /utf-8 /bigobj /I source\src source\src\garment_wardrobe.cpp /Fe:garment_wardrobe.exe` for local use. The release target `garment_wardrobe` also adds version information and a manifest.
+
+For a synthetic offline test on Linux, run from the source root. Optionally append the path of your reviewed, locally built ViceFramework CLI to the last command to exercise the pinned reader and ZIP output.
+
+```sh
+clang++ -std=c++20 -Isource/src source/src/garment_wardrobe.cpp -o garment_wardrobe
+clang++ -std=c++20 -Isource/src tests/garment_wardrobe.cpp -o wardrobe_fixture
+python3 -IB tests/garment_wardrobe.py ./garment_wardrobe ./wardrobe_fixture
+```
 
 ## Limits and live checks still needed
 

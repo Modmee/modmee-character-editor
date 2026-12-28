@@ -7,7 +7,7 @@
 // to another ped, as the model changer of VISE's trainer does (PLAYER::SET_PLAYER_MODEL does nothing in 1.0.2.1).
 // The story character's own body is never deleted: it stays where the swap was made - hidden, held still, without
 // collision, unhurt - and gets the controls back on the spot (moved to where the body is) whenever the game needs the
-// story character: a cutscene, a loading or black screen, the editor (F5), a switch of the game's, an arrest.
+// story character: a cutscene, a loading or black screen, an explicit return to the story editor, a switch of the game's, an arrest.
 // A death is taken by the story character himself (the game's own death). If the game hands the controls to anyone
 // else by itself, the story body is made normal at once. The swap is made again once the game has been free for 2 s.
 // The body plays with the story character's health and gives it back. His weapons stay on his own body (the body has
@@ -686,7 +686,9 @@ bool bs_tick(int load)
     case BodySwap::Off: {
         if (B.reopen) {  // the controls went back for the editor: it opens now
             B.reopen = false;
-            if (!g_cc.open)
+            // A trainer or load can replace the player during hand-back.
+            if (!load && !g_cc.open && B.who==g_who_played && who_fresh() &&
+                me.valid() && bs_same(me,entity_guid(real_player_ptr())))
                 cc_toggle();
         }
         g_bs_back_ask = false;

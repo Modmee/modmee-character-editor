@@ -127,9 +127,8 @@ void nobody(bool pressed)
     logf("F5 does not open: the game has not said for %.0f s that Lucia or Jason is played (a mission with somebody else, a cutscene, or a "
          "trainer changed the character)", g_now - since);
     offnote::say(L"F5 has to wait",
-                 L"Modmee works on Lucia and Jason, and right now the game does not say that you are playing one of them. That can happen "
-                 L"in a mission or a cutscene, or when a trainer has changed your character.\n\n"
-                 L"Go back to Lucia or Jason and press the key again.");
+                 L"Wait until the character switch, mission or cutscene ends. F5 needs Lucia or Jason "
+                 L"or a verified adult character in free roam. Stand on foot and try again.");
 }
 
 // plain_on_wine (#30). On some Linux machines F5's picture is taken without an error and never seen, on others F5 is as it should

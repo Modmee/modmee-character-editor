@@ -28,6 +28,8 @@ skin_code = ''.join(extract(start, end, skin) for start, end in [
 
 code = r'''
 #include <algorithm>
+#include "npc_effects.hpp"
+namespace npc_fx {bool verified=true; bool ready(){return verified;}}
 #include <atomic>
 #include <cassert>
 namespace sharing {bool closing(){return true;} bool guard(){return true;} bool worldBackup(){return true;}} // storage exercised by character_sharing.py
@@ -158,6 +160,8 @@ void hold_adopt(uint64_t,uint16_t,uint32_t,IdOut){}
 bool coll_valid(uint32_t){return false;}
 void coll_release(uint32_t){}
 ''' + extract('constexpr bool CC_WHO_ON', '// Instead:') + extract('void cc_who_ask(', 'void cc_who_tick(') + r'''
+namespace look_mix {bool preview=false;}
+void cc_cmp(bool on){assert(!on);look_mix::preview=false;}
 void depart(){
     auto& d=g_doll;
     bool gone=false, relook=false;
@@ -168,7 +172,7 @@ struct {bool pending;} g_cc_release;
 #include "core/panel_seen.hpp"
 modmee::panel::KeyWaits g_key_waits;  // no release is pending here (steady_release.py plays that)
 bool bs_editor_wait(){return false;}
-void cc_unfreeze_mark_open(){} void cc_cmp(bool){} void ch_begin(){}
+void cc_unfreeze_mark_open(){} void ch_begin(){}
 void cc_cam_close(){g_doll.want=false;}
 int g_game_open_who,g_cc_who,g_game_open_clothes,g_game_open_fit,g_game_open_full,g_full_model,g_game_open_edit,g_full_edit;
 WearSet g_wear;
@@ -316,6 +320,11 @@ struct Grab {uint32_t ver=0;};
 struct {std::mutex mx, vx; bool owed=false; std::vector<CcEv> ev; CcView view; Grab grab;} g_ccui;
 struct {Grab p; bool dirty;} g_cgw;
 ''' + extract('struct CcWin {', 'std::vector<std::string> cc_chips(') + r'''
+// The motion and wetness runtime is exercised in npc_effects.py.
+namespace npc_fx {
+void set(const CcRow&,bool,float,int,bool){assert(false);}
+void rows(CcView&){}
+}
 bool cc_face_wait(){return false;}
 namespace shape_library {bool regular(){return !g_pe.on;}}
 bool g_load_now=false,g_load_screen=false;
@@ -691,6 +700,9 @@ void rebuilt_sliders(){
 
 int main(int argc,char** argv){
     assert(argc==3);
+    g_cc.open=false;look_mix::preview=true;depart();
+    assert(!look_mix::preview); // unexpected copy loss restores the story preview before NPC editing
+    g_cc.open=true;
     lists[PERSCHAR_LUCIA]=argv[1];
     lists[PERSCHAR_JASON]=argv[2];
     std::ofstream("npc.txt")<<"original";
@@ -730,6 +742,21 @@ int main(int argc,char** argv){
     assert(!g_pe.saved && !g_pe.dirty && g_npc_edits.empty() && !std::filesystem::exists("npc.txt"));
     g_pe.changed();
     assert(!pe_apply_all(8) && pe_apply_all(8));
+    g_pe.effects.wet=28;
+    g_pe.effects.motion[1]=1.5f;
+    g_pe.changed();
+    npc_fx::verified=false;
+    assert(!pe_apply_all(8) && !pe_apply_all(8) && g_npc_edits.empty());
+    npc_fx::verified=true;
+    assert(!pe_apply_all(8) && pe_apply_all(8));
+    assert(contents().find("wet 28\njiggle butt 1.5\n")!=std::string::npos);
+    assert(g_npc_edits.size()==1 && g_npc_edits[0].effects==g_pe.effects);
+    pe_begin();
+    assert(g_pe.effects.wet==28 && g_pe.effects.motion[1]==1.5f && g_pe.fx_undo.past.empty());
+    g_pe.effects={}; g_pe.changed(); g_pe.base_ok=true;
+    assert(!pe_apply_all(g_pe.session) && pe_apply_all(g_pe.session) && g_npc_edits.empty());
+    assert(!std::filesystem::exists("npc.txt"));
+    puts("PASS effect-only world update requires verified confirmation, reopens and clears");
     puts("PASS changed preview requires fresh confirmation, five file failures preserve world and disk, update and reset succeed");
     switches();
     queued_rows();

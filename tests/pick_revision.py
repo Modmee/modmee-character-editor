@@ -25,6 +25,7 @@ KEEPS = {
 }
 # The choice is over there, or none can be there: how many places, and why.
 ENDS = {
+    ("look_mix.inc", "show"): (1, "the original picks are suspended for the preview and restored with Compare"),
     ("creator.inc", "cc_snap_put"): (1, "an undo of everything puts another set in place, see 3"),
     ("creator.inc", "cc_undo"): (2, "the undo of a hairstyle's release, and of Original look, see 3"),
     ("creator.inc", "cc_original"): (2, "Original look"),
@@ -90,6 +91,17 @@ for (file, name), places in sorted(moved.items()):
 for key in list(KEEPS) + list(ENDS):
     if key not in moved:
         check(False, f"{key[0]}, {key[1]}(): on a list here, but it moves nothing any more")
+
+# A mix suspends the picks while the preview is shown. Its revision is temporary.
+# Compare must restore the wardrobe first, then rebind the original picks to that revision.
+mix = (src / "look_mix.inc").read_text()
+preview = mix[mix.index("void show(bool keep)"):mix.index("if (!sharing::beforeLoad())")]
+compare = helper[helper.index("void cc_cmp(bool on)\n{"):helper.index("uint32_t g_cc_rng")]
+restore = mix[mix.index("void restored()"):mix.index("void leave(bool home)")]
+check(preview.index("if (!keep)") < preview.index("g_cc_cmp_keep = cc_snap_take()") <
+      preview.index("g_cc.cmp = preview = true") < preview.index("++g_wd_gen") and
+      compare.index("cc_snap_put(g_cc_cmp_keep, false)") < compare.index("if (look_mix::preview) look_mix::restored()") and
+      "picks_again(g_cc_cmp_keep.picks)" in restore, "mix preview: previous picks follow the restored wardrobe")
 
 # 3. An Undo gives back the choice that stood before its step, after the last line that moves the revision on (undo_keeps_look).
 undo = helper[helper.index("void cc_undo(bool redo)"):]
