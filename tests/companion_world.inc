@@ -87,6 +87,27 @@ void world(){
     for(int i:{0,1}){
         played=i;int j=1-i;
         frame();assert(!check(0)&&!check(1));
+        // #184: manual garment adjustments can exist without a finish1 row.
+        const int waist=st_bone_id("gm_l01_c_spine0_cb");
+        const auto y=[&]{return buf[j].local[waist][5];};
+        const std::string manual="c fc1aaed3 1.5\nc 9ffec641 1.5\nc 860a629a 1.5\nc 3f088cd7 -0.5\nc 6c83d62b -0.5\nfit waist 1.0\n";
+        save(j,manual);fresh(j);frame();
+        const auto& mirror=cc_mirror(10+j);
+        assert(mirror.values.at(0xfc1aaed3)==1.5f && mirror.values.at(0x9ffec641)==1.5f &&
+               mirror.values.at(0x860a629a)==1.5f && mirror.values.at(0x3f088cd7)==-.5f &&
+               mirror.values.at(0x6c83d62b)==-.5f);
+        assert(near(y(),.17f) && !check(i) && g_cf_v[1]==0);
+        for(int k=0;k<20;++k){frame();assert(near(y(),.17f));}
+        duplicate=true;fresh(j);frame();assert(near(y(),.16f));
+        duplicate=false;frame();assert(near(y(),.17f));
+        save(j,"fit waist 99\nfit waist nan\nfit unknown 1\n");frame();assert(near(y(),.26f));
+        save(j,"fit waist -999\n");frame();assert(near(y(),.10f));
+        save(j,"fit waist inf\nfit arms 1\nfit shoulderw 1\n");frame();assert(near(y(),.16f));
+        save(j,"finish1 0\n"+manual);fresh(j);frame();assert(near(y(),.16f));
+        save(j,row[j]+manual);frame();
+        assert(near(y(),.17f+settings[j].offset("gm_l01_c_spine0_cb",1)));
+        save(j,row[j]);frame();assert(!check(0)&&!check(1));
+        puts("PASS #184 mirror: five controls read, manual + automatic garment offsets, clamp, duplicate, malformed, clear");
         for(auto bad:{&saving,&swapping,&g_game_cut,&g_load_screen,&g_load_now,&g_hl_transition,
                       &g_bs_on,&g_pe.on,&g_wear_cross,&g_subj.cross}){
             *bad=true;fresh(0);fresh(1);frame();assert(check(0)==11&&check(1)==11);

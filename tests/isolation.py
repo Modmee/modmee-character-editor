@@ -189,7 +189,7 @@ uint32_t g_wd_gen=0;
 struct OutfitPick { uint32_t revision=0; bool current(int) const { return false; } bool includes(int) const { return false; } } g_outfit_pick, g_style_pick;
 bool pick_stays(const OutfitPick&){return false;}
 bool g_wear_cross=false, g_wd_changed_in_subj=false;
-void tb_stop(const char*){} void wd_follow_wrist_removal(){} void wd_cancel_preview(){} void cc_touch(){}
+void tb_stop(const char*){} void wd_follow_wrist_removal(){} void wd_cancel_preview(const std::vector<Item>& = {}, int = -1){} void cc_touch(){}
 bool wd_keep_wrist(int arg){assert(!g_pe.on);return false;}
 ''' + extract('WearSet& wd_cur()', 'std::string wd_who()', wardrobe) + extract('void wd_changed(', '// Lucia and Jason: what they wore', wardrobe) + extract('#include "wardrobe_preview.hpp"', '// Both the wardrobe') + extract('void su_wd_touched()', '// A click before the preview delay') + extract('void su_prev_back(const char* why)\n{', '// Undo and the wardrobe:') + r'''
 decltype(g_wear.kinds) g_game_open_set; struct {void begin(){}} g_cc_opening_outfit;

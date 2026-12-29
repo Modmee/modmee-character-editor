@@ -72,7 +72,7 @@ int g_wd_sel[8]={};
 std::unordered_set<uint32_t> g_wd_mask_ids;
 WearSet g_wear;
 std::vector<Item> g_wd_seen;
-void wd_follow_wrist_removal(){} void wd_cancel_preview(){}
+void wd_follow_wrist_removal(){} void wd_cancel_preview(const std::vector<Item>& = {}, int = -1){}
 void wd_undo_picks(const std::map<int,std::vector<Item>>& before){assert(!before.count(23));}
 bool wd_keep_wrist(int arg){assert(wd_arg_kind(arg)!=23);return false;}
 void cc_touch(){}

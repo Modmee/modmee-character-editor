@@ -213,6 +213,14 @@ int main(){
         b.start(who,head);b.changing=true;b.run(30);
         check(lines==1&&b.flips<=24,"a request that always differs: eight turns, one line, then the game's outfit stays");
         check(contains(worn,b.look_head)&&contains(worn,SLEEPWEAR)&&story_ok(who,worn),"the outfit left on is whole and has the chosen head");
+        // #177. Once the gate yields, a complete request with the story head
+        // must not re-arm the old look via the alternate head-preserving path.
+        if(head){
+            const int before=applied;
+            auto own=body(who,b.own_head,STOCK);own.push_back({SLEEPWEAR,7});
+            b.ask(own);b.frame();
+            check(!given && worn==own && applied==before,"after yielding, leave the complete game outfit alone");
+        }
         // Never when that outfit has no head.
         b.start(who,head);b.changing=b.headless=true;b.run(10);
         check(lines==0&&applied>40,"an outfit without a head is never the one left on");

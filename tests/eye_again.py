@@ -151,7 +151,8 @@ std::string probe_line() { return ""; }
 std::string probe_advice(const char*) { return "Eye colours are off."; }
 void note_front() {}
 namespace tex {
-struct T { uintptr_t entry = 0; bool known = true; int mip_c = 4, mip_e = 4; bool moves_a = false, moves_b = false; unsigned refs = 1; bool ready() const { return entry != 0; } };
+using Binding = uintptr_t;
+struct T { uintptr_t entry = 0; bool known = true, read = true; int mip_c = 4, mip_e = 4; bool moves_a = false, moves_b = false; unsigned refs = 1; bool ready() const { return entry != 0; } };
 int loads;
 T read(uint64_t k) { T t; t.entry = k == LUCIA_MAP ? LUCIAS : k == JASON_MAP ? JASONS : pool::in.count(k) ? uintptr_t(0x9000000 + (k & 0xffffff)) : 0; return t; }
 std::string text(const T&) { return ""; }

@@ -860,6 +860,7 @@ Keep this framing	保留当前构图
 Keeps stars and Modmee outfits	保留星标和 Modmee 服装
 Keeps your head, hair, makeup, edits and outfit.	保留你的头部、头发、妆容、修改和服装。
 Kept	已保留
+Kept on the F5 copy. Close F5 to apply.	已在 F5 副本上保留。关闭 F5 即可应用。
 Kind	种类
 Knee	膝盖
 Knee, left	膝盖，左
@@ -1231,6 +1232,8 @@ Outfit changed or incomplete. Previous choice kept.	服装已更改或不完整�
 Outfit changed, missing or unreadable. Reselect it on Outfits.	套装已变化、缺失或无法读取。请在「套装」页重新选择。
 Outfit changed.	套装已更改。
 Outfit changed. Select it again.	服装已更改。请重新选择。
+Outfit changed. Showing the current clothes.	服装已更改。正在显示当前穿着的服装。
+Outfit changed. The pending item was not kept.	服装已更改。未保留待确认的物品。
 Outfit changed. Wait for it to settle.	服装已更改。请等待它稳定下来。
 Outfit layout mismatch or unreadable. Editor stopped before input. Include launcher and VISE versions.	服装布局不匹配或无法读取。编辑器在输入前就停止了。请附上启动器和 VISE 版本。
 Outfit or VF changed. Cancelled.	服装或 VF 已更改。已取消。
@@ -1266,6 +1269,7 @@ Partial only. Some fields unavailable or different.	仅部分内容。有些字�
 Paste API token	粘贴 API 令牌
 Paste outfit link	粘贴服装链接
 Pelvis	骨盆
+Pending - checking the outfit on the F5 copy.	待确认，正在检查 F5 副本的服装。
 Penis	阴茎
 Penis: shape 2	阴茎：形状 2
 Penis: shape 3	阴茎：形状 3

@@ -243,6 +243,16 @@ struct CfSet {
     bool axial=false;
     unsigned available=0;
 };
+// Manual companion offsets in centimetres. The two axial build controls
+// require the played character's wrist pass and stay out of this projection.
+struct CfClothes {
+    float cm[CF_AXIAL]{};
+    bool operator==(const CfClothes&) const = default;
+    bool active() const {
+        for(float v:cm) if(v!=0) return true;
+        return false;
+    }
+};
 struct CfTrack {
     CfSet sets[2];
     std::atomic<CfSet*> live{nullptr};
@@ -252,6 +262,7 @@ struct CfTrack {
     std::atomic<bool> remap{false};
     // Script-only cache. Never read the mutable pose history without busy.
     finish::Settings shape;
+    CfClothes clothes;
     bool primary=false;
     bool owed=false;  // the last binding met the body's own pass: the one before goes on, and the next tick binds
     double retry=0;
@@ -451,10 +462,10 @@ double g_cf_proof_at = 0;
 uint32_t g_cf_proof_hits = 0;
 // The next set is made in the one of the two that no pass can have. With fit_holds the passes go on with the other one meanwhile, and
 // only the moment in which it takes over what is known about the game's own values has the lock. False: this body gets no sliders now.
-bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Settings& shape,bool primary,bool say)
+bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Settings& shape,bool primary,bool say,const CfClothes& clothes)
 {
     CfSet* live=track.live.load();
-    const bool need=primary ? cf_need() : shape.scaled();
+    const bool need=primary ? cf_need() : (shape.scaled() || clothes.active());
     if (!need && !live) return false;
     const uintptr_t pp=key.actor;
     CfSet* S=live==&track.sets[0] ? &track.sets[1] : &track.sets[0];
@@ -465,6 +476,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
     S->actor = pp, S->skel = s.obj, S->slots = s.n, S->count = int(s.count);
     if(primary) for(int c=0;c<CF_N;++c)
         S->off[c] = std::isfinite(g_cf_v[c]) ? std::clamp(g_cf_v[c], CF_CTLS[c].lo, FIT_HI) * 0.01f : 0.f;
+    else for(int c=0;c<CF_AXIAL;++c) S->off[c]=clothes.cm[c]*.01f;
     if(s.n<=0 || s.n>2048 || !s.count || s.count>4096 ||
        !rd(s.obj+0x18,S->part) || !safe_read(S->map,S->layout,size_t(s.count)*2))return false;
     bool used[2048]{},shared[2048]{};
@@ -597,6 +609,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
     track.remap.store(false);
     track.owed=false;
     track.shape=shape;
+    track.clothes=clothes;
     track.primary=primary;
     track.retry=g_now+1;
     track.whose.store(S->holds ? S->skel : 0);
@@ -628,9 +641,9 @@ bool cf_same_body(const CfSet& set,StSkel& s)
         cf_mapping(set,set.count,map);
 }
 // Binding never races a pose. Contention drops this frame, never waits on a game thread.
-void cf_sync(CfTrack& t,const CfIdentity& key,const finish::Settings& shape,bool primary,bool dirty,bool say=false)
+void cf_sync(CfTrack& t,const CfIdentity& key,const finish::Settings& shape,bool primary,bool dirty,bool say=false,const CfClothes& clothes={})
 {
-    const bool need=primary ? cf_need() : shape.scaled();
+    const bool need=primary ? cf_need() : (shape.scaled() || clothes.active());
     if(!key.actor || (!need && !t.live.load())) { t.enabled.store(false); return; }
     const bool holds=g_cfg.fit_holds;  // the passes go on while the script only asks: what it reads of the set, nobody writes
     if(!holds && t.busy.test_and_set(std::memory_order_acquire)) { t.enabled.store(false); return; }
@@ -640,11 +653,11 @@ void cf_sync(CfTrack& t,const CfIdentity& key,const finish::Settings& shape,bool
     if(!site_ok(S_BONE_ID_TO_IDX) || (key.current && !key.current(key)) || !st_open(key.actor,s)) { t.enabled.store(false); return; }
     auto* old=t.live.load();
     if(!dirty && !t.owed && !t.remap.load() && active && old && old->key==key && t.primary==primary && cf_same_body(*old,s) &&
-       t.shape==shape && g_now<t.retry && g_now>=t.retry-1.) {
+       t.shape==shape && t.clothes==clothes && g_now<t.retry && g_now>=t.retry-1.) {
         t.enabled.store(true);
         return;
     }
-    if(!cf_build(t,key,s,shape,primary,say)) t.enabled.store(false);
+    if(!cf_build(t,key,s,shape,primary,say,clothes)) t.enabled.store(false);
 }
 // The script reads only the published binding, never animation history.
 unsigned cf_missing(uintptr_t actor){
@@ -660,7 +673,7 @@ void cf_bind(bool say,CfIdentity key={}){
     if(!key.actor)key.actor=player_ptr();
     cf_sync(g_cf_tracks[0],key,g_finish_allowed?finish::visible(g_finish):finish::Settings{},true,true,say);
 }
-void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,bool blocked)
+void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,bool blocked,const CfClothes& clothes={})
 {
     g_cf_tracks[0].enabled.store(false);
     if(blocked || !player.actor || player.owner>1) { cf_pause();return; }
@@ -685,7 +698,7 @@ void cf_frame(CfIdentity player,CfIdentity other,const finish::Settings& shape,b
     }
     cf_sync(p,player,g_finish_allowed?g_finish:finish::Settings{},true,dirty,g_cf_dirty);
     g_cf_dirty=false;
-    if(other.actor)cf_sync(c,other,shape,false,false);
+    if(other.actor)cf_sync(c,other,shape,false,false,false,clothes);
     const auto* a=p.live.load();
     const auto* b=c.live.load();
     // Never two people on one skeleton. That their poses do not share a place was asked above, for both in the same moment.

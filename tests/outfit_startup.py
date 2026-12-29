@@ -15,6 +15,7 @@ code = r'''
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <string>
 #include <vector>
 #include <sys/mman.h>
@@ -40,6 +41,11 @@ enum {MEM_COMMIT=0x1000,MEM_FREE=0x10000,PAGE_GUARD=0x100,PAGE_NOACCESS=1,PAGE_R
 struct MEMORY_BASIC_INFORMATION { const void* BaseAddress; const void* AllocationBase; size_t RegionSize; DWORD State,Protect; };
 struct Region { uintptr_t at; size_t size; DWORD protect; uintptr_t whole; };
 std::vector<Region> regions;   // in address order; the process between them is free
+uintptr_t host_exe=0,beer_exe=0,unreadable=0;
+void* GetModuleHandleW(const wchar_t* name){
+    if(!name)return (void*)host_exe;
+    return !wcscmp(name,L"beer.exe") ? (void*)beer_exe : nullptr;
+}
 bool VirtualQuery(const void* p,MEMORY_BASIC_INFORMATION* out,size_t) {
     const uintptr_t a=uintptr_t(p);
     ++walks;
@@ -54,6 +60,7 @@ bool readable(uintptr_t a,size_t n){
     return n && VirtualQuery((void*)a,&m,sizeof m) && m.State==MEM_COMMIT && !(m.Protect&(PAGE_GUARD|PAGE_NOACCESS)) && a+n<=uintptr_t(m.BaseAddress)+m.RegionSize;
 }
 bool safe_read(uintptr_t a,void* out,size_t n){
+    if(unreadable>=a && unreadable-a<n)return false;
     const int keep=walks;
     const bool ok=readable(a,n);
     walks=keep;
@@ -172,6 +179,57 @@ int main(int,char** argv){
         b[0]=0xE9;memcpy(&b[1],&distance,4);
         put(game+S_LOCK_ENTER.rva,b);
         tick();started(game,4);
+    }else if(test.starts_with("beer_")){
+        // #171. Beer 0.15.6 install_spin_sites(keep_entry=true) and beer_loader::replace.
+        // Only 16 bytes reach modmee.log. Model the missing displacement byte, trap and
+        // relay from the loader contract. None of these synthetic bytes are executed.
+        g_host.named=game;
+        host_exe=beer_exe=runner;
+        const auto site=game+S_LOCK_ENTER.rva, target=runner+0x80;
+        const auto relay=game-(test=="beer_c9"?0x360000:0x370000)+0xae0;
+        regions.push_back({relay,14,PAGE_EXECUTE_READ,relay});
+        image(game,PAGE_EXECUTE_READ);
+        regions.push_back({runner,0x1000,PAGE_EXECUTE_READ,runner});
+        auto b=S_LOCK_ENTER.bytes;
+        b.resize(18);
+        b[12]=0xe9;b[17]=0xcc;
+        const auto to=test=="beer_direct"?target:test=="beer_internal"?game+0x3000:relay;
+        const int32_t delta=int32_t(int64_t(to)-int64_t(site+17));
+        memcpy(&b[13],&delta,4);
+        if(to==relay)assert(b[13]==0x8f && b[14]==0xbf && b[15]==(test=="beer_c9"?0xc9:0xc8));
+        put(site,b);
+        put(relay,{0xff,0x25,0,0,0,0});
+        memcpy((void*)(relay+6),&target,8);
+        // critical_lock_behind_entry restores the stack and saved registers before taking the lock.
+        put(target,{0x48,0x83,0xc4,0x28,0x5b,0x5d,0x5f,0x5e,0x41,0x5e,0x41,0x5f});
+        if(test=="beer_c8" || test=="beer_c9" || test=="beer_direct"){
+            tick();
+            if(g_stage!=Stage::WaitModel){
+                run_to(21);
+                fprintf(stderr,"FAIL %s: stage=%s selection=%d pool=%s input=%d reports=%d off_ticks=%d\n",test.c_str(),
+                        g_stage==Stage::Broken?"Broken":"Init",g_image_how,pool_note(),choices,reports,offnote::ticks);
+            }
+            started(game,4);
+        }else{
+            if(test=="beer_prefix")*(uint8_t*)(site+11)^=1;
+            else if(test=="beer_opcode")*(uint8_t*)(site+12)=0xe8;
+            else if(test=="beer_short")unreadable=site+16;
+            else if(test=="beer_pad")*(uint8_t*)(site+17)=0x90;
+            else if(test=="beer_unmapped")*(uint8_t*)(site+16)=0xfe;
+            else if(test=="beer_guard")regions.front().protect|=PAGE_GUARD;
+            else if(test=="beer_short_relay")--regions.front().size;
+            else if(test=="beer_bad_relay")*(uint8_t*)(relay+2)=1;
+            else if(test=="beer_back")memcpy((void*)(relay+6),&site,8);
+            else if(test=="beer_nonexec")regions.back().protect=PAGE_READONLY;
+            else if(test=="beer_wrong_host")host_exe=big;
+            else if(test=="beer_wrong_module")regions.back().whole=big;
+            else if(test=="beer_bad_restore")*(uint8_t*)(target+3)=0x20;
+            else if(test=="beer_leave")*(uint8_t*)(game+S_LOCK_LEAVE.rva+1)^=1;
+            else assert(test=="beer_internal");
+            run_to(1);
+            if(test=="beer_leave")refused(game,"leave mismatch","game+04d9dab0");
+            else refused(game,"enter mismatch","game+00004b40");
+        }
     }else if(test=="changed" || test=="changed_named"){  // unknown code: refused, and told as it is in the game's image
         image(game,PAGE_EXECUTE_READ);
         other_dll(big,300u<<20);              // the biggest image is another program library (#115)
@@ -218,3 +276,6 @@ with tempfile.TemporaryDirectory() as tmp:
                    input=code,text=True,check=True)
     for case in ('header','no_capability','late','code','vise','copy','copy_alone','lock','lock_hook','changed','changed_named','leave','front_off','front_on','recovers'):
         subprocess.run([exe,case],check=True)
+    for case in ('c8','c9','direct','prefix','opcode','short','pad','unmapped','internal','guard','short_relay',
+                 'bad_relay','back','nonexec','wrong_host','wrong_module','bad_restore','leave'):
+        subprocess.run([exe,'beer_'+case],check=True)

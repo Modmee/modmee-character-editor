@@ -61,6 +61,27 @@ CfIdentity cf_companion(uint32_t who,uintptr_t mine,vise::NativeHandle me)
     if(matches!=1 || !found) return {};
     return cf_key(p,h,who);
 }
+// Script thread only. Read the same fit rows as creator.inc, once per
+// mirror revision. Never replace the current player's g_cf_v.
+CfClothes cf_clothes(uint32_t who,const ProfileMirror& mirror)
+{
+    struct Cache { uint64_t serial=0; CfClothes clothes; };
+    static Cache cache[2];
+    auto& c=cache[who==PERSCHAR_JASON];
+    if(mirror.retry || !mirror.validFinish) return {};
+    if(c.serial!=mirror.serial){
+        c={};
+        c.serial=mirror.serial;
+        for(const auto& row:mirror.document.lines){
+            char key[40];
+            float v=0;
+            if(sscanf(row.c_str(),"fit %39s %f",key,&v)!=2 || !std::isfinite(v)) continue;
+            for(int i=0;i<CF_AXIAL;++i)
+                if(!strcmp(key,CF_CTLS[i].key)) c.clothes.cm[i]=std::clamp(v,CF_CTLS[i].lo,FIT_HI);
+        }
+    }
+    return c.clothes;
+}
 void cf_world_tick()
 {
     if(g_bs_on || g_load_now || g_load_screen || g_hl_transition || g_game_cut ||
@@ -92,7 +113,8 @@ void cf_world_tick()
     }
     const auto who=g_who_played==PERSCHAR_JASON ? PERSCHAR_LUCIA : PERSCHAR_JASON;
     const auto& mirror=cc_mirror(who);
-    const bool needOther=mirror.proportions.scaled() || g_cf_tracks[1+(who==PERSCHAR_JASON)].live.load();
+    const auto clothes=cf_clothes(who,mirror);
+    const bool needOther=clothes.active() || mirror.proportions.scaled() || g_cf_tracks[1+(who==PERSCHAR_JASON)].live.load();
     if(!needOther && !cf_need() && !g_cf_tracks[1+(g_who_played==PERSCHAR_JASON)].live.load()) {
         cf_pause();
         return;
@@ -103,5 +125,5 @@ void cf_world_tick()
     if(!player.actor) { cf_pause();return; }
     CfIdentity other{};
     if(needOther && !mirror.retry && mirror.validFinish) other=cf_companion(who,mine,me);
-    cf_frame(player,other,mirror.proportions,story_saving() || mine!=real_player_ptr() || !who_fresh());
+    cf_frame(player,other,mirror.proportions,story_saving() || mine!=real_player_ptr() || !who_fresh(),clothes);
 }

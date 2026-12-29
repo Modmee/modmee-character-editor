@@ -34,7 +34,7 @@ def check(name, ok):
 
 # ---- 1. the text: every way an outfit of the game's can end says so, and the watch changes nothing
 gt_body = section(gate, "void gt_body(GtRegs* r", "void gt_body_safe(")
-mixed = section(gt_body, "if (story_body::inspect(game).mixed(who)) {", "// Jason's first shower dress preceded")
+mixed = section(gt_body, "if (story_body::mixed_request(who,game,story_look(who))) {", "// Jason's first shower dress preceded")
 check("an outfit with pieces of the other lead that is left alone gets a line", mixed.count("gt_say(") == 2)
 missed = section(gate, "void gt_missed_me()", "bool gt_handles(")
 check("... also when it came while the mod's tick ran",

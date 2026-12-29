@@ -16,6 +16,7 @@ bool gt_active(uint32_t who);
 bool gt_only_ours(uint32_t who, const std::vector<Item>& own, double at);
 bool shower_active(uint32_t who);
 void su_prev_back(const char* why);  // creator.inc (shop-ui try-on)
+bool su_clothing_preview();
 int g_wd_sel[WD_NPAGES] = {31, 36, 38, 0, 17};  // the kind shown on each page
 uint32_t g_wd_gen = 1;                           // one more with every change: the copy and the played one follow
 std::vector<Item> g_wd_seen;                     // what the one in the editor wears now (the "on now" marks)
@@ -993,6 +994,14 @@ bool press(const CcRow&,int);
 bool star(const CcRow&);
 void close();
 }
+namespace gstudio {
+void accessory_focus();
+void accessory_info(CcView&);
+void accessory_hints(CcView&);
+bool accessory_colours(CcView&);
+bool accessory_back();
+bool accessory_press(const CcRow&);
+}
 bool gs_rows(CcView&,int);
 void gs_aim(CcView&);
 bool gs_models_open();
@@ -1005,6 +1014,9 @@ bool gs_slide(const CcRow&,bool,float,int,bool);
 void wd_build(CcView& v, int page)
 {
 #ifdef MODMEE_LOCAL_GARMENTS
+    if(page==4 && gstudio::accessory_colours(v)){
+        g_wd_strip_kinds.clear();return;
+    }
     if(page==3 && !g_pe.on && !g_cc.cmp && !g_wear_cross && gs_models_open() && gs_rows(v,page)){
         g_wd_strip_kinds.clear();return;
     }
@@ -1109,6 +1121,7 @@ void wd_build(CcView& v, int page)
 #ifdef MODMEE_LOCAL_GARMENTS
     if(!g_pe.on && !wheel && !g_cc.cmp && !g_wear_cross){
         if(gs_rows(v,page)){  // Custom clothing is open: its pages take the wardrobe's place
+            gstudio::accessory_info(v);
             g_wd_strip_kinds.clear();
             return;
         }
@@ -2103,7 +2116,8 @@ wardrobe::Delivery g_wd_delivery;
 wardrobe::Ticket g_wd_ticket;
 wardrobe::Target wd_target(const CcDoll& d)
 {
-    return {d.ptr, d.who, g_pe.on ? g_pe.who : g_cc_who, g_load_over_gen, g_pe.on, !g_pe.on && g_wear_cross};
+    return {d.ptr, d.who, g_pe.on ? g_pe.who : g_cc_who, g_load_over_gen, g_pe.on, !g_pe.on && g_wear_cross,
+            real_player_ptr(), g_outfit_epoch.load(), d.at};
 }
 bool wd_awaiting_read() { return g_wd_delivery.awaiting(); }
 void wd_drop_copy_request()
@@ -2507,6 +2521,22 @@ struct WdFitting {
     }
     WdOuter previousOuter{};
     uint32_t ink_edit=0;
+    int garment = -1;
+    uintptr_t player = 0;
+    uint32_t epoch = 0, dress = 0;
+    double started = 0;
+    std::vector<Item> at_pick;
+    bool owns_draft() const {
+        return who == g_cc_who && !g_pe.on && !g_wear_cross &&
+               selected.kinds == g_wear.kinds && selected.was == g_wear.was &&
+               selected.base == g_wear.base && selected.face == g_wear.face &&
+               selected.tattoo_off == g_wear.tattoo_off;
+    }
+    bool interrupted() const {
+        return garment >= 0 && (player != real_player_ptr() || epoch != g_outfit_epoch.load() ||
+               who != g_who_played || g_game_cut || g_bs_on || g_load_screen || g_load_now || full_pending(who) ||
+               dress != g_story_dresses.load() || g_now < started || g_now - started > 12.);
+    }
 } g_wd_fitting;
 
 void wd_track_pick(int kind, const WearSet& before)
@@ -2515,20 +2545,30 @@ void wd_track_pick(int kind, const WearSet& before)
         g_cc_who != g_subj.real_who || su_tryon_on() || g_wd_bake_saved || !exists(g_subj.h) ||
         (kind >= 0 && (!g_wear.has(kind) || g_wear.kinds.at(kind).empty())) || wd_set_same(before,g_wear)) return;
     auto& fit = g_wd_fitting;
-    auto live = capture(g_subj.h);
+    bool complete = false;
+    auto live = capture(g_subj.h,&complete);
     WdSettled prior;
     bool whole = kind < 0;
-    if (fit.owner() && wd_set_same(fit.selected,before) && fit.missing(live)) {
+    if (fit.owner() && wd_set_same(fit.selected,before) && (!complete || fit.missing(live))) {
         prior = std::move(fit.before); // another click overtook the first request
         whole |= fit.whole;
     } else if (g_wd_copy_settled.who == g_cc_who && wd_set_same(g_wd_copy_settled.set,before) &&
              !g_wd_copy_settled.items.empty())
         prior = g_wd_copy_settled;
     else
-        prior = {g_cc_who, std::move(live), before, g_now};
+        prior = {g_cc_who, live, before, g_now};
     const auto previous=g_wd_outer.selected(prior.set)?g_wd_outer:fit.previousOuter;
     fit = {g_subj.ptr,g_cc_who,g_load_over_gen,g_wd_gen,std::move(prior),g_wear};
     fit.whole = whole;
+    if (wd_garment(kind) && g_cc_who == g_who_played) {
+        fit.garment = kind;
+        if (complete) fit.at_pick = std::move(live);
+        fit.player = real_player_ptr();
+        fit.epoch = g_outfit_epoch.load();
+        fit.dress = g_story_dresses.load();
+        fit.started = g_now;
+        g_cc_note = "Pending - checking the outfit on the F5 copy.";
+    }
     if(previous.selected(fit.before.set))fit.previousOuter=previous;
     if(kind==38)for(auto x:g_wear.kinds.at(38)){
         if(before.has(38) && wd_item_in(before.kinds.at(38),x.h))continue;
@@ -2568,7 +2608,8 @@ void wd_track_pick(int kind, const WearSet& before)
 const WearSet* wd_confirmed_for_save(const WearSet* preview)
 {
     const auto& f = g_wd_fitting;
-    if (preview ? (f.owner() && wd_set_same(f.selected,*preview)) : f.current())
+    if (preview ? (f.owner() && wd_set_same(f.selected,*preview)) :
+        (f.current() || (f.garment >= 0 && f.owns_draft() && !g_wd_bake_saved)))
         return &f.before.set;
     return preview;
 }
@@ -2597,6 +2638,68 @@ std::string wd_lacks(const std::vector<Item>& want, const std::vector<Item>& liv
         if (!contains(live, i.h) && n++ < 6)
             out += (out.empty() ? "" : "; ") + wd_gone_words(i.h, live);
     return n > 6 ? out + "; and " + std::to_string(n - 6) + " more" : out;
+}
+// A newer outfit can arrive while the requested collection is streaming.
+// Discard only our unconfirmed draft. Never send the old snapshot to the
+// actor or teach the failed-fit list about an interrupted request.
+struct WdOutside {
+    wardrobe::Target target{};
+    uint32_t gen = 0;
+    bool current(const CcDoll& d) const {
+        return target.actor && gen == g_wd_gen && target == wd_target(d);
+    }
+    std::vector<Item> confirmed;
+    // Only a positive replacement in a clothing category can supersede a
+    // settled pick. Missing components can still be loading or layered.
+    bool replaced(const std::vector<Item>& live, const std::vector<Item>& expected) const {
+        for (auto item : live) {
+            const auto* piece = wd_find(item.h);
+            if (!piece || !wd_garment(piece->cat)) continue;
+            const auto changed = [&](const auto& row) {
+                return std::none_of(row.begin(), row.end(), [&](Item other) {
+                    return other.h == item.h && !wd_state_change(item,other);
+                });
+            };
+            if (!changed(confirmed) || !changed(expected)) continue;
+            for (auto old : confirmed)
+                if (wd_kind_of(old.h) == piece->cat && !contains(live,old.h)) return true;
+            if (contains(confirmed,item.h)) return true; // new published style
+        }
+        return false;
+    }
+} g_wd_outside;
+void wd_observe_only(const CcDoll& d)
+{
+    g_wd_outside = {wd_target(d),g_wd_gen,{}};
+    g_wd_copy_gen = g_wd_gen;
+    g_wd_copy_settled = {};
+    g_wd_copy_real = {};
+    g_wd_cancel_gen = 0;
+}
+void wd_interrupt_fitting(const CcDoll& d)
+{
+    auto& f = g_wd_fitting;
+    if (f.owns_draft()) {
+        g_wear = std::move(f.before.set);
+        g_wd_outer = f.previousOuter;
+        for (auto& row : g_wd_outer.rows) row.shown = 0;
+        wd_revision_on();
+        wd_observe_only(d);
+        g_cc_note = "Outfit changed. The pending item was not kept.";
+    }
+    f = {};
+}
+bool wd_replaced_while_fitting(const CcDoll& d, const std::vector<Item>& live)
+{
+    const auto& f = g_wd_fitting;
+    if (g_wd_copy_gen != g_wd_gen && !f.at_pick.empty()) {
+        WdOutside before{wd_target(d),g_wd_gen,f.at_pick};
+        return before.replaced(live,f.selected.kinds.at(f.garment));
+    }
+    if (!wd_awaiting_read() || g_wd_ticket.revision != g_wd_gen || !g_wd_delivery.belongs_to(wd_target(d)))
+        return false;
+    WdOutside before{g_wd_ticket.target,g_wd_gen,g_wd_delivery.original()};
+    return before.replaced(live,g_wd_delivery.expected());
 }
 // Share the existing cancel/restore path with try-ons. Never send a second
 // wardrobe request directly from an input handler or a save callback.
@@ -2650,6 +2753,8 @@ bool wd_check_fitting(const std::vector<Item>& live, bool final)
         logf("wardrobe: missing layer %08x on %08x, returning to the previous outfit (planned=%d expected=%zu live=%zu); not on: %s",
              absent,f.who,contains(g_wd_copy_last,absent),g_wd_copy_last.size(),live.size(),wd_gone_words(absent,live).c_str());
     }
+    if (!absent && f.garment >= 0 && g_cc_note == "Pending - checking the outfit on the F5 copy.")
+        g_cc_note = "Kept on the F5 copy. Close F5 to apply.";
     f = {};
     cc_touch();
     return absent != 0;
@@ -2658,9 +2763,18 @@ void wd_finish_fitting()
 {
     // (0.42.7, f5_close_kept) F5 closes and the piece picked last was not on yet: its place in F5's line is gone in a moment, so
     // the next opening says it.
-    if (g_wd_fitting.current() &&
-        wd_check_fitting(exists(g_subj.h) ? capture(g_subj.h) : std::vector<Item>{},true) && g_cfg.f5_close_kept)
-        g_cc_later_note = "The piece you picked last was not on yet, so the outfit before it is back. Pick it again.";
+    // A close callback for a retired owner cannot edit the current set.
+    // Keep its save guard until the copy script retires the exact draft.
+    if (g_wd_fitting.garment >= 0 && g_wd_fitting.owns_draft() && !g_wd_fitting.current()) return;
+    if (g_wd_fitting.current()) {
+        bool complete = false;
+        const auto live = exists(g_subj.h) ? capture(g_subj.h,&complete) : std::vector<Item>{};
+        if (g_wd_fitting.garment >= 0 && (!complete || live.empty() || g_wd_fitting.interrupted() ||
+            wd_replaced_while_fitting(g_doll,live)))
+            wd_interrupt_fitting(g_doll);
+        else if (wd_check_fitting(live,true) && g_cfg.f5_close_kept)
+            g_cc_later_note = "The piece you picked last was not on yet, so the outfit before it is back. Pick it again.";
+    }
     g_wd_fitting = {};
 }
 // A close gesture while a confirmed card is streaming must not silently
@@ -2975,10 +3089,43 @@ void wd_hair_fit_press(int chip)
     std::erase_if(g_wd_copy_skip.skip, [](uint32_t h) { return h == hairwear::undercut || h == hairwear::choppy; });
     g_cc_note = on ? "Choppy Mullet fitted for this session." : "Showing your original Platinum Undercut Mullet.";
 }
-void wd_cancel_preview()
+void wd_cancel_preview(const std::vector<Item>& prior = {}, int piece = -1)
 {
+    // Back can run in the same tick as a game dress, before the copy
+    // script has had a chance to notice the replacement. A submitted or
+    // already visible hover is ours. A third garment in its place is not.
+    std::vector<Item> outside;
+    if (piece >= 0 && wd_played_copy(g_doll) && !prior.empty() &&
+        exists(g_subj.h) && wd_arg_ok(piece)) {
+        bool complete = false;
+        auto now = capture(g_subj.h,&complete);
+        if (complete && !now.empty()) {
+            const auto target = wd_target(g_doll);
+            WdOutside before{target,g_wd_gen,prior};
+            std::vector<Item> expected{wd_arg_item(piece)};
+            if (g_wd_delivery.belongs_to(target))
+                for (auto item : g_wd_delivery.expected()) expected.push_back(item);
+            if (before.replaced(now,expected)) outside = std::move(now);
+        }
+    }
     g_wd_cancel_gen = g_wd_gen;
+    // Back can cancel a second hover before the preceding Keep has
+    // finished. Its restored draft still needs the original fit check.
+    auto& f = g_wd_fitting;
+    if (f.garment >= 0 && f.owner() && wd_set_same(f.selected, g_wear)) {
+        f.gen = g_wd_gen;
+        f.at_pick.clear(); // this view can contain the cancelled hover
+        f.delayed = false;
+        f.repair = {};
+        g_cc_note = "Pending - checking the outfit on the F5 copy.";
+    }
     wd_follow_wrist_removal();
+    if (!outside.empty()) {
+        wd_drop_copy_request();
+        if (g_wd_fitting.garment >= 0) wd_interrupt_fitting(g_doll);
+        wd_observe_only(g_doll);
+        g_wd_seen = std::move(outside);
+    }
 }
 // A released cut is not a request to restore the pre-editor hair. In
 // particular, an outstanding "was" row can displace the next salon cut.
@@ -3398,10 +3545,12 @@ WdShirtUndo wd_shirt_change(const CcDoll& d, const std::vector<Item>& cur, const
     if (!wd_exact_same(back, before)) return {};
     return {d.ptr, d.who, g_load_over_gen, g_wd_gen, pick, std::move(before), want, std::move(covered)};
 }
+void su_prev_back(const char* why);
 void su_end_stale_preview(const WearSet& requested);
 #include "layer_compare.inc"
 void wd_copy_reset()
 {
+    g_wd_outside = {};
     layer_compare::state = {};
     g_wd_fitting = {};
     g_wd_shirt = {};
@@ -3427,6 +3576,40 @@ void wd_copy_tick(CcDoll& d)
     // A reload can reuse a pointer and a revision. Never poll a collection
     // for the previous owner or let its readback settle on the new body.
     const auto target = wd_target(d);
+    auto& fit = g_wd_fitting;
+    const bool interrupted = !g_pe.on && (g_game_cut || g_bs_on || g_load_now || g_load_screen);
+    // A hover can still be visible after acceptance. Dropping just the
+    // collection lets the next tick rebuild the old draft on a new copy.
+    if (su_clothing_preview() && g_wd_ticket.target.actor && g_wd_ticket.revision == g_wd_gen &&
+        g_wd_ticket.target != target) {
+        su_prev_back("preview copy changed");
+        wd_drop_copy_request();
+        if (fit.garment >= 0) wd_interrupt_fitting(d);
+        wd_observe_only(d);
+        return;
+    }
+    if (interrupted && su_tryon_on() && !g_wd_bake_saved) {
+        su_prev_back("scene, switch or load");
+        wd_drop_copy_request();
+    }
+    if (fit.garment >= 0 && !su_tryon_on() && !g_wd_bake_saved &&
+        (fit.gen != g_wd_gen || fit.interrupted() || !fit.owner() || fit.actor != d.ptr || fit.who != d.who ||
+         ((wd_copy_asking() || wd_awaiting_read()) && g_wd_ticket.revision==g_wd_gen && g_wd_ticket.target!=target))) {
+        wd_drop_copy_request();
+        wd_interrupt_fitting(d);
+        return;
+    }
+    if (interrupted && (g_wd_cancel_gen == g_wd_gen || g_wd_outside.current(d))) return;
+    if (g_wd_outside.current(d) && g_wd_outside.confirmed.empty()) {
+        if (wd_copy_asking()) wd_drop_copy_request();
+        if (g_now >= g_wd_copy_next) {
+            bool complete = false;
+            auto now = capture(d.h,&complete);
+            if (complete && !now.empty()) g_wd_seen = std::move(now);
+            g_wd_copy_next = g_now + .25;
+        }
+        return;
+    }
     // Replacing only the editor copy retains its hidden-item history.
     // An in-flight write is still bound to the exact actor (current below).
     if ((wd_copy_asking() || wd_awaiting_read()) && !g_wd_ticket.target.same_session(target)) {
@@ -3581,6 +3764,21 @@ void wd_copy_tick(CcDoll& d)
             return;
         }
     }
+    if (g_wd_copy.st == 1 && ((fit.garment >= 0 && fit.current()) || su_clothing_preview())) {
+        bool complete = false;
+        const auto now = capture(d.h,&complete);
+        if ((!complete || now.empty()) && !g_wd_copy.expired()) return;
+        if (!complete || now.empty() || !wd_exact_same(now,g_wd_delivery.original())) {
+            wd_drop_copy_request();
+            if (su_clothing_preview()) {
+                su_prev_back("outfit changed");
+                wd_observe_only(d);
+                if (complete && !now.empty()) g_wd_seen = now;
+            }
+            if (fit.garment >= 0) wd_interrupt_fitting(d);
+            return;
+        }
+    }
     if (g_wd_copy.st == 1) {
         const int r = g_wd_copy.poll(d.h, &g_wd_delivery.expected());
         if (r != 0) {
@@ -3635,6 +3833,10 @@ void wd_copy_tick(CcDoll& d)
     g_layer_trace.record("preview",d.who,d.h,g_load_over_gen,g_wd_gen,g_story_dresses.load(),
         wd_cur(),cur,completeRead,wd_awaiting_read() && g_wd_delivery.belongs_to(target) &&
         g_wd_ticket.revision==g_wd_gen ? g_wd_delivery.expected() : std::vector<Item>{});
+    if (!completeRead && fit.garment >= 0 && fit.current()) {
+        g_wd_copy_next = g_now + .12;
+        return;
+    }
     // While closing, merge the pending edit in the close list only.
     if (!g_cc.open && g_wd_pending_preview.native_change && wd_previous_preview(d, cur)) return;
     if (cur.empty()) {
@@ -3662,6 +3864,20 @@ void wd_copy_tick(CcDoll& d)
     if (g_pe.on && !g_pe.look && (!w.empty() || !g_wd_copy_last.empty()) && hold_outfit(g_pe.model, npc_own_kit()) == 0)
         return;  // their outfit is still coming into memory
     const bool changed = g_wd_copy_gen != g_wd_gen;
+    if (fit.garment >= 0 && fit.current() && wd_replaced_while_fitting(d,cur)) {
+        wd_drop_copy_request();
+        wd_interrupt_fitting(d);
+        g_wd_seen = cur;
+        return;
+    }
+    if (!changed && g_wd_outside.current(d) && completeRead &&
+        g_wd_outside.replaced(cur,{})) {
+        g_wd_outside.confirmed.clear();
+        g_wd_copy_settled = {};
+        g_wd_seen = cur;
+        g_cc_note = "Outfit changed. Showing the current clothes.";
+        return;
+    }
     // A delayed read can confirm the return after the successful poll.
     // A later choice of the same accessory then belongs to the game.
     if (!changed && g_wd_covers.returning_trial() && g_wd_covers.current(d) &&
@@ -3669,9 +3885,12 @@ void wd_copy_tick(CcDoll& d)
         g_wd_covers = {};
     const bool just_put = !changed && wd_awaiting_read();  // the last put-on went through, and this is the first look at the copy since
     if (wd_played_copy(d) && g_wd_fitting.current()) {
-        if ((just_put || !g_wd_fitting.missing(cur) ||
-             (g_wd_outer.selected(g_wear) && (g_wd_outer.failed || g_now>=g_wd_outer.until))) &&
-             wd_check_fitting(cur,false)) return;
+        const bool garment = fit.garment >= 0;
+        if (just_put || !fit.missing(cur) ||
+            (g_wd_outer.selected(g_wear) && (g_wd_outer.failed || g_now>=g_wd_outer.until))) {
+            if (wd_check_fitting(cur,false)) return;
+            if (garment) g_wd_outside = {target, g_wd_gen, cur};
+        }
     }
     // After the next ordinary sample the game can choose that exact piece again.
     if (history && !changed) {
@@ -3930,7 +4149,7 @@ void wd_copy_tick(CcDoll& d)
         real.preview_gen = g_wd_gen;  // even a refused second try-on leaves the first on the copy
     std::string why;
     if (g_wd_copy.ask(want, &why)) {
-        g_wd_ticket = g_wd_delivery.begin(target, g_wd_gen,want);
+        g_wd_ticket = g_wd_delivery.begin(target, g_wd_gen, want, cur);
         // A first try-on or thumbnail can beat the second outfit sample.
         // The copy still wears its starting outfit until the request is polled.
         // If the saved outfit needed its own request, the game has applied it:

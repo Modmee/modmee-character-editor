@@ -173,6 +173,7 @@ List rest(const List& l){List c;for(auto i:l)if(!gt_preview_piece(i))c.push_back
 std::string text(const List& l){std::string s;char b[40];for(auto i:l){snprintf(b,sizeof b," %d:%08x",wd_kind_of(i.h),i.h);s+=b;}return s;}
 constexpr uint32_t STOCK=0x02b84ee7,LOOK_HEAD=0x7283cce7;
 // The bed's script (tests/sleep_turns.py): its two pieces over what is worn, ten times a second while one is missing.
+uint32_t extra=0;
 struct Night{
     uint32_t who,slot,own_head;int sex;double asked=-1;int requests=0,changes=0;uint32_t serial=0;List shown;
     void start(uint32_t w,uint32_t head,const List& bed,uint32_t in=0){
@@ -181,6 +182,7 @@ struct Night{
         g_who_played=g_cc_who=who;g_activity={};g_shower={};g_gt_outs.clear();g_gt_echo.clear(player);g_gt_cur=-1;applied=given=0;g_now+=100;known_at=g_now+1e9;
         body_head=head?head:own_head;log_lines.clear();held=cut_asked=0;g_gt_on=freshLead=true;
         the_look=body(who,body_head,piece(sex,31,3));
+        if(extra)the_look.push_back({extra,story_body::base});
         for(auto i:{piece(sex,1,5),piece(sex,10,4),piece(sex,15,2)})the_look.push_back(i);
         g_gt_game[who].pieces=body(who,own_head,{STOCK,story_body::base});
         slot_items=bed;

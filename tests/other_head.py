@@ -140,17 +140,41 @@ void prime_portrait(const List&){}
 int nk_def_type(uint32_t){return 1;}
 namespace outfit_parts { bool complete(const List& want,const List& shown,bool){ return std::all_of(want.begin(),want.end(),[&](Item i){return std::find(shown.begin(),shown.end(),i)!=shown.end();}); } }
 struct { uint64_t seq=0; uint64_t last(uintptr_t){return seq;} } g_other_dresses;
-int store_of(uintptr_t){return 1;}
+// #184. Change only the store identity or dress event, leaving equal slider
+// samples. Count calls even when the destination is no longer safe to use.
+enum class Interrupt { none, capture, read, replace, lose, dress };
+struct ControlProbe {
+    uintptr_t store=1;
+    unsigned samples=0, writes=0, stale=0;
+    uint64_t event=0;
+    Interrupt at=Interrupt::none;
+} probe;
+uintptr_t store_of(uintptr_t){return probe.store;}
 std::unordered_map<uint32_t,float> sliders;     // the body as it stands in the world
-std::unordered_map<uint32_t,float> read_body(uintptr_t){return sliders;}
-void set_param(int,uint32_t id,float v){sliders[id]=v;}
+std::unordered_map<uint32_t,float> read_body(uintptr_t){
+    if(++probe.samples==2 && probe.at==Interrupt::read) ++probe.store;
+    return sliders;
+}
+void set_param(uintptr_t store,uint32_t id,float v){
+    ++probe.writes;
+    if(store!=probe.store || (probe.event && probe.event!=g_other_dresses.seq)){++probe.stale;return;}
+    sliders[id]=v;
+    if(probe.writes!=1) return;
+    if(probe.at==Interrupt::replace) ++probe.store;
+    if(probe.at==Interrupt::lose) probe.store=0;
+    if(probe.at==Interrupt::dress) ++g_other_dresses.seq;
+}
 // ---- the game: what they wear, what it takes, when an outfit's files are in
 List worn;
 bool takes_head=true,refuses_head=false,takes_all=true;
 double file_wait=0.2;
 int put_ons=0,head_puts=0,made=0,reads=0;
 bool any_head_of_ours(const List& v){return std::any_of(v.begin(),v.end(),[](Item i){return i==head1||i==head2||i==head3;});}
-List capture(vise::NativeHandle){++reads;return worn;}
+List capture(vise::NativeHandle){
+    ++reads;
+    if(probe.at==Interrupt::capture){++probe.store;probe.at=Interrupt::none;}
+    return worn;
+}
 struct Out { uint8_t look[24]{}; List want; double at=0; };
 std::vector<Out> g_gt_outs;
 int gt_out_find(const List& w){ for(size_t i=0;i<g_gt_outs.size();++i) if(g_gt_outs[i].want==w) return int(i); return -1; }
@@ -204,6 +228,40 @@ void world(uint32_t who){                                       // a save is loa
     dress(stock(who)); put_ons=head_puts=made=reads=holds=0;
 }
 Item copied(){ return other==PERSCHAR_LUCIA?head1:head3; }
+void interrupted_controls(){
+    struct Case { const char* name; Interrupt at; unsigned allowed; };
+    for(auto c : {Case{"between samples",Interrupt::none,0},
+                  Case{"during capture",Interrupt::capture,0},
+                  Case{"during body read",Interrupt::read,0},
+                  Case{"replaced after one write",Interrupt::replace,1},
+                  Case{"lost after one write",Interrupt::lose,1},
+                  Case{"dress after one write",Interrupt::dress,1}}){
+        world(PERSCHAR_LUCIA);
+        mirror.document={};
+        mirror.values={{1,.2f},{2,.4f},{3,.6f}};
+        sliders={{1,0},{2,0},{3,0}};
+        probe={};
+        for(int i=0;i<100 && !probe.samples;++i) run(.01);
+        check("first sample only",probe.samples==1 && !probe.writes);
+        probe.event=g_other_dresses.seq;
+        probe.at=c.at;
+        if(c.at==Interrupt::none) ++probe.store;
+        // End just after the second sample, before a fresh dress can settle.
+        run(.35);
+        check((std::string("#184 stop ")+c.name).c_str(),probe.writes==c.allowed && !probe.stale);
+        if(c.at!=Interrupt::dress){
+            run(3);
+            check("#184 no retry on the interrupted event",probe.writes==c.allowed);
+        }
+        probe={};
+        dress(stock(other));
+        sliders={{1,0},{2,0},{3,0}};
+        run(3);
+        check("#184 next dress owns both samples and verification",
+              probe.writes==3 && probe.samples==3 && !probe.stale && sliders==mirror.values);
+    }
+    probe={};
+}
 Item own(){ return other==PERSCHAR_LUCIA?Item{0x144e6ee3u,story_body::base}:Item{0x1ffa54dcu,story_body::base}; }
 int main(int argc,char**){
     loud=argc>1;
@@ -291,6 +349,7 @@ int main(int argc,char**){
     check("other_head=0 is 0.42.4: the hair goes on, nobody's model is asked for",std::count(worn.begin(),worn.end(),cut)==1 && put_ons==1 && !holds);
     world(PERSCHAR_LUCIA); look=stock(PERSCHAR_LUCIA); run(30);
     check("a whole look keeps its own head and asks for nobody else",!holds && !head_puts);
+    interrupted_controls();
     printf("%d failed\n",fails);
     return fails?1:0;
 }

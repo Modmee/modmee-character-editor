@@ -101,6 +101,8 @@ std::string runner()
     const char* kind = "a program Modmee does not know by its name";
     if (it.lower.find(L"vodka") != std::wstring::npos)
         kind = "Vodka";
+    else if (it.lower == L"beer.exe")
+        kind = "Beer";
     else if (it.lower == L"darner.exe")
         kind = it.above == L"native" ? "Darner Native" : "Darner";
     else if (it.lower.find(L"larp") != std::wstring::npos) {

@@ -90,7 +90,8 @@ Body jason,jason2,copy;
 Body* played=&jason;
 bool copy_there=false;
 uint64_t GetTickCount64(){return now_ms;}
-template<class T> bool rd(uintptr_t p,T& x){++reads;if(p<0x100000)return false;memcpy(&x,reinterpret_cast<const void*>(p),sizeof x);return true;}
+uintptr_t unreadable=0;
+template<class T> bool rd(uintptr_t p,T& x){++reads;if(p<0x100000 || p==unreadable)return false;memcpy(&x,reinterpret_cast<const void*>(p),sizeof x);return true;}
 bool in_load(){return loading;}
 uintptr_t real_player_ptr(){return played?played->at():0;}
 vise::NativeHandle real_player_ped(){++asked;return {7};}
@@ -115,6 +116,8 @@ int fails=0,done=0;
 void expect(const char* what,bool ok){++done;if(!ok){++fails;printf("FAIL %s\n",what);for(auto& l:lines)printf("   %s\n",l.c_str());}}
 bool says(const char* t){return !lines.empty() && lines.back().find(t)!=std::string::npos;}
 void run(double s){for(int i=0,n=int(s*50+.5);i<n;++i){now_ms+=20;g_now+=.02;wn_tick();}}
+void watch_visits();
+void partial_reads();
 int main(){
     jason.put(0x11111111,SHIRT,3);copy.put(0x11111111,SHIRT,3);jason2.put(0x11111111,SHIRT,3);
     g_stage=Stage::Init;run(2);g_stage=Stage::Ready;g_base=0;run(2);
@@ -205,6 +208,9 @@ int main(){
     expect("F5's copy as well",says("the watch of F5's copy 8459f6c8") && says("; a WOMAN'S cut on a man's body; marks"));
     copy_there=false;run(1);g_cc.open=false;run(1);
 
+    watch_visits();
+    partial_reads();
+    lines.clear();
     for(int i=0;i<200;++i){jason.put(ORCA,WATCH,3);run(.5);jason.off(ORCA);run(.5);}
     size_t closing=0;for(auto& l:lines)closing+=l.find("no more of these lines")!=std::string::npos;
     expect("a log cannot fill up: 60 lines a start, and one that says so",closing==1 && lines.back().find("no more of these lines until the game is started again")!=std::string::npos && lines.size()<=60);
@@ -212,6 +218,75 @@ int main(){
     expect("... after that nothing is written",lines.size()==n);
     if(!fails)printf("%d checks\n",done);
     return fails!=0;
+}
+// #185/#128. The same allocation can belong to a new visit. The player
+// remains in the world throughout, with a separate observation history.
+void start_visit(int levels){
+    g_wn_played={};g_wn_copy={};lines.clear();asked=0;
+    g_cc.open=copy_there=true;
+    for(Body* b:{&jason,&copy}){
+        *b={};
+        b->put(0x11111111,SHIRT,3);
+        b->put(ORCA,WATCH,levels);
+    }
+}
+int reports(const char* who,const char* what){
+    return std::count_if(lines.begin(),lines.end(),[&](const std::string& line){
+        return line.find(who)!=line.npos && line.find(what)!=line.npos;
+    });
+}
+constexpr auto preview="F5's copy", player="Jason's watch";
+void watch_visits(){
+    for(double gap:{.02,5.}){
+        start_visit(3);
+        g_now+=2;run(.02); // poll now so the one-frame close lands inside the throttle
+        expect("both observed before close",reports(preview,"has its model")==1 && reports(player,"has its model")==1);
+        g_cc.open=copy_there=false;run(gap);
+        copy.off(ORCA);jason.off(ORCA);
+        g_cc.open=copy_there=true;run(.6);
+        expect("#185 no removal between visits",!reports(preview,"off again"));
+        expect("player removal survives close",reports(player,"off again")==1);
+        copy.put(ORCA,WATCH,3);run(.6);
+        expect("same piece still logged only once",reports(preview,"has its model")==1);
+        copy.off(ORCA);run(.6);
+        expect("real removal during this visit",reports(preview,"off again")==1);
+    }
+}
+void partial_reads(){
+    std::vector<WatchNote::Worn> row;
+    for(int levels:{0,1,3}) for(int slot:{0,1,2}){
+        start_visit(levels);
+        auto& field=copy.models.back().level[3*slot];
+        if(levels==1){copy.model(ORCA,0);field=0x40000;}
+        unreadable=uintptr_t(&field);
+        expect("#128 refused detail invalidates sample",!WatchNote::read(copy.at(),row));
+        unreadable=0;
+        expect("complete reading recovers exact count",WatchNote::read(copy.at(),row) &&
+               row.size()==1 && row[0].levels==levels);
+    }
+    // A long read failure on the replacement copy must neither consume
+    // its wait nor carry the old one forward. The player remains readable.
+    start_visit(0);run(1);
+    g_cc.open=copy_there=false;loading=true;run(5);loading=false;
+    g_cc.open=copy_there=true;
+    unreadable=uintptr_t(&copy.models.back().level[3]);
+    run(4);
+    expect("#128 no partial report, player independent",!reports(preview,"") && reports(player,"NO model")==1);
+    unreadable=0;run(2.5);
+    expect("#185 first full read of replacement starts its own wait",!reports(preview,""));
+    run(1);
+    expect("fully observed absence reported once",reports(preview,"NO model")==1);
+    asked=0;copy.model(ORCA,1);run(.6);
+    expect("genuine late arrival on copy only",reports(preview,"model now")==1 && !asked);
+    // Failure in the second row makes the whole sample inadmissible.
+    jason.put(BAND,LEFT,3);jason.model(ORCA,3);
+    unreadable=uintptr_t(&jason.models.back().level[6]);run(.6);
+    // Match the subject, since both pieces also appear in each outfit summary.
+    const char* band="Jason's watch 0aad7ffb";
+    expect("#128 no prefix of a partial list",!reports(player,"model now") && !reports(band,""));
+    unreadable=0;run(.6);
+    expect("complete list keeps prior history",reports(player,"model now")==1 && reports(band,"has its model")==1);
+    jason.off(ORCA);jason.off(BAND);g_cc.open=copy_there=false;run(.6);
 }
 """
 with TemporaryDirectory() as d:

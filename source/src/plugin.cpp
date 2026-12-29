@@ -151,7 +151,7 @@ namespace slot_build {bool current();}
 #include "models/slots.hpp"  // F5 Models: list and remove imported characters
 #endif
 
-#define CORE_VERSION "0.43.7"
+#define CORE_VERSION "0.43.8"
 // Names of the files next to the .asi.
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
@@ -619,9 +619,43 @@ bool lock_jump(const uint8_t* now, const Site& s, uintptr_t base, int cut)  // `
     const uintptr_t to = base + s.rva + 5 + static_cast<intptr_t>(distance);
     return (to < base || to >= base + IMAGE_SIZE_1021) && runs_code(to, 1);
 }
+// #171: Beer 0.15.6, apps/beer/src/hooks.rs (install_spin_sites with keep_entry for TrueKeys).
+// The game's first 12 bytes run as usual. beer_loader::replace changes the next six to a
+// jump and one trap. The 16-byte probe alone lacks both the last displacement byte and the trap.
+// Check the complete form and the stack restore in beer.exe, directly or via one loader relay.
+// We still call only the original lock entry, never the relay or the runner function directly.
+bool beer_lock_enter(const uint8_t* now, const Site& s, uintptr_t base)
+{
+    if (s.bytes.size() != 16 || now[12] != 0xE9 || memcmp(now, s.bytes.data(), 12) != 0)
+        return false;
+    const auto beer = GetModuleHandleW(L"beer.exe");
+    if (!beer || beer != GetModuleHandleW(nullptr))
+        return false;
+    const uintptr_t entry = base + s.rva;
+    uint8_t full[18];
+    if (!runs_code(entry, sizeof full) || !safe_read(entry, full, sizeof full) || memcmp(full, now, 16) != 0 || full[17] != 0xCC)
+        return false;
+    int32_t distance;
+    memcpy(&distance, full + 13, sizeof distance);
+    uintptr_t to = entry + 17 + static_cast<intptr_t>(distance);
+    // critical_lock_behind_entry undoes sub rsp,28h and the six pushes before entering the runner's lock.
+    constexpr uint8_t restore[] = {0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5E, 0x41, 0x5F};
+    constexpr uint8_t indirect[] = {0xFF, 0x25, 0, 0, 0, 0};
+    uint8_t code[sizeof indirect + sizeof(uintptr_t)];
+    if (to - base < IMAGE_SIZE_1021 || !runs_code(to, sizeof code) || !safe_read(to, code, sizeof code))
+        return false;
+    if (memcmp(code, indirect, sizeof indirect) == 0) {
+        memcpy(&to, code + sizeof indirect, sizeof to);
+        if (to - base < IMAGE_SIZE_1021 || !runs_code(to, sizeof restore) || !safe_read(to, code, sizeof restore))
+            return false;
+    }
+    MEMORY_BASIC_INFORMATION mbi{};
+    return memcmp(code, restore, sizeof restore) == 0 && VirtualQuery(reinterpret_cast<const void*>(to), &mbi, sizeof mbi) &&
+           mbi.AllocationBase == beer;
+}
 bool lock_enter_replaced(const uint8_t* now, const Site& s, uintptr_t base)
 {
-    return s.rva == S_LOCK_ENTER.rva && (lock_jump(now, s, base, 12) || lock_jump(now, s, base, 5));
+    return s.rva == S_LOCK_ENTER.rva && (lock_jump(now, s, base, 12) || lock_jump(now, s, base, 5) || beer_lock_enter(now, s, base));
 }
 // GUESS (#127; modmee.ini lock_leave_front, off = as 0.42.0: Modmee stops before the editor): another mod puts a function of
 // its own in front of the game's lock-leave before the game starts: a jump over the first six bytes (e9 and the distance, then one

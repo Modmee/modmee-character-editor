@@ -156,7 +156,7 @@ Row game_calls(uintptr_t ped,const Row& items,uintptr_t caller,bool played){
     const uint64_t id=next_look++;
     memcpy(mem,&id,8);collections[id]=items;
     GtRegs r;r.rcx=ped;r.rdx=reinterpret_cast<uint64_t>(mem);
-    ++g_story_dresses;
+    if(played)++g_story_dresses;  // the live gate counts only the player, never a shop copy
     if(played)gt_body(&r,mem,caller,1);else gt_copy_body(&r,mem,caller,1,ped);
     return collections.at(number(reinterpret_cast<const uint8_t*>(r.rdx)));
 }
@@ -291,6 +291,26 @@ void the_log(bool v2){
     dress(home);
     check("after a load the look has the cut",contains(on_body,w.other_cut) && !contains(on_body,w.cut));
     check("... and the make-up",holds(on_body,{lips,eyes}) && story_ok(who,on_body));
+}
+// #176. An unindexed product accepted as make-up is still that pick when
+// the shop explicitly takes it off. Keep a second product, even if unlisted.
+void remove_makeup(bool v2){
+    auto w=begin(PERSCHAR_LUCIA,v2);
+    stage=tag(v2,"remove a purchased unlisted layer");
+    const uintptr_t copy=0x980000;
+    const Item dark{0x4ddc4266,WD_BASE},other{0xeeee1234,WD_BASE};
+    const Row pair=plus(w.worn,{dark,other}),single=plus(w.worn,{other});
+    check("unlisted",wd_kind_of(dark.h)<0&&wd_kind_of(other.h)<0);
+    preview(copy,w.worn);preview(copy,pair);dress(pair);
+    check("both bought",g_wear.has(36)&&holds(g_wear.kinds.at(36),{dark,other}));
+    auto different=pair;different.back().v++;
+    check("unlisted variant without an exact pick is not a removal",!salon_change(different,plus(w.worn,{dark})).any());
+    check("preview removal",same(preview(copy,single),single));
+    check("preview alone does not forget",holds(g_wear.kinds.at(36),{dark,other}));
+    dress(single);
+    check("one layer gone, the other stays",same(on_body,single)&&g_wear.has(36)&&same(g_wear.kinds.at(36),{other}));
+    preview(copy,w.worn);dress(w.worn);
+    check("last one removed",same(on_body,w.worn)&&same(keeper(on_body),w.worn));
 }
 void next_visit(uint32_t person,bool v2){  // F5's own pick first (#50), then the shop, then F5 again
     auto w=begin(person,v2);
@@ -429,6 +449,38 @@ void refused_piece(uint32_t person,bool v2){  // the game does not take the choi
     dress(plus(w.worn,{lips,eyes}));
     check("so does the character",same(on_body,w.worn) && g_wear.kinds.empty());
 }
+// #174. The exact eyelash colour belongs to the selected adult look. The
+// played character also brings an old beard and a tattoo the profile removed.
+void shared_colour(bool v2){
+    auto w=begin(PERSCHAR_JASON,v2);
+    stage=tag(v2,"selected shared lash");
+    const Item lash{0x72c83830,WD_BASE},beard{0x1f9f4954,WD_BASE},old{0x9be5ebcd,WD_BASE};
+    const Row keep{{0xf819595b,WD_BASE},{0x468d2a45,WD_BASE}};
+    slots[beard.h]=0x44d2709f;
+    g_ol.items.push_back(lash);
+    g_wear.kinds[33]={};g_wear.kinds[38]=keep;g_wear.tattoo_off={old};++g_wd_gen;
+    const Row game=plus(w.worn,{lash,beard,old});
+    check("exact selected body",story_ok(who,game));
+    check("unmodified switch check still sees overlap",story_body::inspect(game).mixed(who));
+    for(bool missed:{false,true}){
+        if(missed)missed_dress(game);else dress(game);
+        check(missed?"late request respects picks":"direct request respects picks",
+              holds(on_body,keep)&&holds(on_body,{lash})&&none(on_body,{old,beard}));
+    }
+    auto reject=[&](Row r,const char* why){check(why,dress(r)==r);};
+    auto variant=game;variant[w.worn.size()].v++;
+    reject(variant,"different state");
+    reject(plus(game,{{0x5305781b,WD_BASE}}),"another foreign piece");
+    auto hidden=game;hidden.insert(hidden.begin(),{0x144e6ee3,WD_BASE});
+    reject(hidden,"hidden foreign head");
+    auto partial=without(game,{w.look.front().h});reject(partial,"missing selected head");
+    reject(without(game,{w.look[3].h}),"missing eyes");
+    slots[lash.h]=story_body::face;
+    reject(game,"contradictory live slot");
+    slots.erase(lash.h);
+    g_ol.items.pop_back();
+    reject(game,"not in this look");
+}
 void shaved(bool v2){  // taking a beard off is a choice too
     auto w=begin(PERSCHAR_JASON,v2);
     stage=tag(v2,"a beard taken off");
@@ -511,12 +563,14 @@ int main(int argc,char**){
     talk=argc>1;
     g_wd_kind_slots.resize(WD_N);
     for(bool v2:{false,true}){
+        remove_makeup(v2);
         the_log(v2);
         unlisted=true;the_log(v2);unlisted=false;
         for(auto person:{PERSCHAR_LUCIA,PERSCHAR_JASON}){
             next_visit(person,v2);on_the_own_list(person,v2);while_the_mod_works(person,v2);clothes_shop(person,v2);other_times(person,v2);refused_piece(person,v2);
             earrings(person,v2);many(person,v2);
         }
+        shared_colour(v2);
         shaved(v2);
 #ifdef SALON
         switched_off(v2);

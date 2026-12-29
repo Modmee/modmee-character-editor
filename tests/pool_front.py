@@ -141,6 +141,7 @@ uintptr_t g_base;
 uint8_t *image, *near_block, *runner;
 constexpr size_t NEAR = 0x4000;
 constexpr uintptr_t kMod = 0x7ffa10000000, kExe = 0x140000000;
+HMODULE GetModuleHandleW(const wchar_t*) { return nullptr; }
 enum {MEM_COMMIT=0x1000,PAGE_GUARD=0x100,PAGE_NOACCESS=1,PAGE_READONLY=2,PAGE_EXECUTE=0x10,PAGE_EXECUTE_READ=0x20,
       PAGE_EXECUTE_READWRITE=0x40,PAGE_EXECUTE_WRITECOPY=0x80};
 struct MEMORY_BASIC_INFORMATION { const void* BaseAddress; const void* AllocationBase; size_t RegionSize; DWORD State, Protect; };

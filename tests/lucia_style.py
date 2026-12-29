@@ -27,6 +27,7 @@ bool essential(uint32_t h){return h==head.h || h==donor.h;}
 uint32_t place(uint32_t h){return h;}
 Seen inspect(const Row& row){return {contains(row,head.h)};}
 bool own(uint32_t,Seen s){return s.native;}
+bool mixed_request(uint32_t,const Row&,const Row*){return false;}
 bool stripped(uint32_t,const Row&){return false;}
 bool bodyless(uint32_t w,const Row& r,const Row* =nullptr){return stripped(w,r);}  // hollow_fix: no story body here
 }

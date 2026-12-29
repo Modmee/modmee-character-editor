@@ -60,7 +60,7 @@ std::vector<Made> g_made;
 using List = std::vector<Item>;
 #include "own_eyes_save.inc"  // the game's saves, and the look it keeps for him
 std::vector<uint32_t> g_parents;  // entries given one more reference, as for an imported garment (cat_in)
-uintptr_t g_stock = 0;            // his stock picture stays loaded while no eyes of his use it: it has to go back on
+iris_live::tex::Binding g_stock{};            // his stock picture stays loaded while no eyes of his use it: it has to go back on
 double g_ask_next = 0;
 std::string g_waits;
 
@@ -562,7 +562,7 @@ void let_go()
     fresh(g_copy, 0, {}), fresh(g_played, 0, {});
     if (g_stock)
         iris_live::tex::unbind(g_stock);
-    g_stock = 0;
+    g_stock = {};
 }
 void tick()
 {

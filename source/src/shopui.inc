@@ -1863,11 +1863,13 @@ void su_draw_card(SuDraw& d, ID2D1RenderTarget* rt, const CcView& v, const CcWin
     const bool sel = v.sel >= i && v.sel <= e;
     const bool hov = !sel && w.hover_row >= i && w.hover_row <= e;
     int worn = -1, trying = -1;
+    bool pending = false;
     for (int q = i; q <= e; ++q) {
         if (v.rows[q].on && worn < 0)
             worn = q;
         if (v.rows[q].value == "trying on")
             trying = q;
+        if (v.rows[q].value == "pending") pending = true;
     }
     const int shown = su_card_shown(v,i,e);
     const CcRow& r = v.rows[i];
@@ -1922,14 +1924,14 @@ void su_draw_card(SuDraw& d, ID2D1RenderTarget* rt, const CcView& v, const CcWin
         d.text(SF_VALUE, t, px + 30 * s, by, ps - 38 * s, 32 * s, SU_GOLD);
         su_clip_pop(rt, ly, g);
     }
-    if (trying >= 0 || worn >= 0) {  // ON NOW (gold, a tick) or TRYING ON (pink)
-        const bool t = trying >= 0;
-        const std::string b = t ? "TRYING ON" : "ON NOW";
-        const float bh = 24 * s, bw = su_width(SF_SUBTAB, b) + (t ? 20 : 38) * s;
-        d.round(px + 8 * s, py + 8 * s, bw, bh, bh / 2, t ? SU_PINK : SU_GOLD);
-        if (!t)
+    if (trying >= 0 || pending || worn >= 0) {
+        const bool tick = trying < 0 && !pending;
+        const std::string b = trying >= 0 ? "TRYING ON" : pending ? "PENDING" : "ON NOW";
+        const float bh = 24 * s, bw = su_width(SF_SUBTAB, b) + (tick ? 38 : 20) * s;
+        d.round(px + 8 * s, py + 8 * s, bw, bh, bh / 2, trying >= 0 ? SU_PINK : SU_GOLD);
+        if (tick)
             d.wtext(SF_ICON, L"\xE73E", px + 15 * s, py + 8 * s, 16 * s, bh, SU_INK, 1);
-        d.text(SF_SUBTAB, b, px + 8 * s + (t ? 0 : 18 * s), py + 8 * s, bw - (t ? 0 : 18 * s), bh, t ? SU_WHITE : SU_INK, 1);
+        d.text(SF_SUBTAB, b, px + 8 * s + (tick ? 18 * s : 0), py + 8 * s, bw - (tick ? 18 * s : 0), bh, trying >= 0 ? SU_WHITE : SU_INK, 1);
     }
     if (sel)
         d.frame(x, y, cw, ch, rr, SU_WHITE, 2.5f * s);

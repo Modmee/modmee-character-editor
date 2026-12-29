@@ -109,6 +109,40 @@ void silent(uint32_t who) {
 #endif
 }
 #ifdef NEW
+// #172. The preview really drew the colour. After F5 closes the player
+// can have a successful binding but draw with a different material.
+bool player_warning() {
+    CcView page;
+    rows(page);
+    return page.text.find("is on the character, but the game does not draw these eyes with it") != std::string::npos;
+}
+void reopen(uint32_t who, With draw_with) {
+    game_starts(who);
+    f5(true); seconds(3);
+    want(!player_warning(), "no player warning before Apply");
+    const int rgb = 0x195dc3;
+    choose(rgb, A_APPLY); seconds(4);
+    want(shows(doll, rgb) && said(VERIFIED) == 1, "preview actually drew the saved colour");
+    const auto from = mark();
+    f5(false); with = draw_with; seconds(7);
+    const bool missing = draw_with == MODEL;
+    want(shows(me, rgb) && saved_rgb(who) == rgb && stores == 1 && on_model(who, -1), "binding and save are intact");
+    want(said("bound but NOT drawn", from) == int(missing), "only an explicit negative draw is logged");
+    f5(true); with = COPY;
+    want(player_warning() == missing, "#172 correct warning on reopening F5");
+    seconds(2);
+    want(player_warning() == missing, "#172 drawing the preview cannot clear a player warning");
+    g_cc_who = 3 - who;
+    want(!player_warning(), "warning belongs to the original lead");
+    g_cc_who = who;
+    want(player_warning() == missing, "switching pages preserves the player's evidence");
+    if (missing) {
+        f5(false); build(me, clothes(who, false), own(who)); seconds(7);
+        want(shows(me, rgb) && player.shown.is == Shown::ours, "replacement player material draws the colour");
+        f5(true); seconds(2);
+        want(!player_warning(), "new player evidence clears the old warning");
+    }
+}
 void follow(uint32_t who) {
     g_cfg.eye_follow = true; with = MODEL; game_starts(who);
     want(on_model(who, COLOUR[who]) && said("the colour goes there too") == 1, "eye_follow=1: the colour goes on the material the game draws with");
@@ -197,6 +231,10 @@ int main(int, char** v) {
     else if (c == "second") another(who);
     else if (c == "alone") alone(who);
     else if (c == "numbers") numbers(who);
+    else if (c == "reopen-copy") reopen(who, COPY);
+    else if (c == "reopen-model") reopen(who, MODEL);
+    else if (c == "reopen-both") reopen(who, BOTH);
+    else if (c == "reopen-nothing") reopen(who, NOTHING);
 #endif
     else return 9;
     if (bad || (v[3] && !strcmp(v[3], "log"))) for (const auto& l : lines) printf("      %s\n", l.c_str());
@@ -209,6 +247,24 @@ def main():
     cases = [(c, w) for c in ("silent",) for w in (1, 2)]
     if new:
         cases += [(c, w) for c in ("drawn", "follow", "foreign", "both", "nothing", "unknown", "asked", "second", "alone", "numbers") for w in (1, 2)]
+        cases += [("reopen-" + c, w) for c in ("copy", "model", "both", "nothing") for w in (1, 2)]
+        # Exercise the production F5 rows. Only the widget and row sink are doubles.
+        swap("namespace material_rgb { bool irisOpen = true; struct { int rgb = 0; void reset() { rgb = 0; } } irisColour; }", r"""
+struct CcView { std::string text; };
+void cc_row(CcView& v, int, const std::string& line, int = 0, int = 0, const std::string& = {}) { v.text += line + "\n"; }
+namespace material_rgb {
+    bool irisOpen = true;
+    constexpr int irisTrack = 9;
+    struct {
+        int rgb = 0, base = 0;
+        bool edited = false;
+        void reset() { rgb = base; }
+        void read(int c) { rgb = c; }
+        void draw(CcView&, const char*, int) {}
+    } irisColour;
+}""")
+        swap("bool editing() { return g_cc.open && material_rgb::irisOpen; }",
+             "constexpr uint32_t DEFAULT_RGB = 0x808080;\n" + again["cut"](again["live"], "void rows(CcView& v)", "void let_go()"))
     wanted = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="modmee-eye-drawn-") as tmp:
         t = Path(tmp)

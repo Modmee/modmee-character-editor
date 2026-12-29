@@ -2,6 +2,12 @@
 #pragma once
 #include "gs_design.hpp"
 namespace mgs::worn {
+// Refuse fit-only entries before any build, clothing mode change or equip.
+inline bool private_fit(const lib::Entry& e)
+{
+    return (e.kind==Kind::Bag && e.kit_name.size()==14 && e.kit_name.rfind("sb",0)==0) ||
+           (e.source_name.size()==73 && lib::hex64s(e.source_sha256) && e.source_name==e.source_sha256+".fit-only");
+}
 struct Choice {
     uint32_t item=0,fit=0,base=0,anchor=0,layer=0;
     int category=-1;
@@ -9,6 +15,11 @@ struct Choice {
     // Script-only observations. Never serialize a runtime pointer.
     uintptr_t copy=0;
     uint32_t revision=0,slot=0,cut=0;
+    // Runtime binding for named stock accessories. An unresolved row is informational only.
+    uint64_t visit=0,lo=0,hi=0;
+    double since=0;
+    std::string locked{};
+    bool accessory()const{return !vf()&&(category==19||category==23);}
     bool vf()const{return base!=0;}
     bool operator==(const Choice&)const=default;
 };

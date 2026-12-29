@@ -164,6 +164,7 @@ struct Material { uintptr_t entry = 0; uint32_t id = 0; };
 struct Shown { enum { open, ours, both, other } is = open; uint32_t frame = 0; bool waited = false; };  // (eye_drawn.py has the real one)
 struct Colour { const char* who; int rgb; uint64_t map; uintptr_t stock, entry; };
 void give_back(uintptr_t) {}
+void forget_taken(uintptr_t) {}
 struct Eye { uintptr_t ped = 0, dh = 1; uint32_t item = 0, tag = 1, worn = 0; Material m[3]{}; };
 std::map<uintptr_t, uintptr_t> on;      // actor -> the texture on its eyes
 constexpr uintptr_t STOCK = 0x500;
@@ -192,7 +193,8 @@ uint32_t item_on = JASON_EYE;
 Source source_for(uint32_t who, bool, bool = false) { return {who, item_on, BASE_EYE, 0x77}; }
 uint64_t key_for(const Source& s, uint32_t rgb) { return (uint64_t(s.item) << 32) | rgb; }
 namespace tex {
-struct T { uintptr_t entry = 0; bool known = true; int mip_c = 4, mip_e = 4; bool moves_a = false, moves_b = false; unsigned refs = 1; bool ready() const { return entry != 0; } };
+using Binding = uintptr_t;
+struct T { uintptr_t entry = 0; bool known = true, read = true; int mip_c = 4, mip_e = 4; bool moves_a = false, moves_b = false; unsigned refs = 1; bool ready() const { return entry != 0; } };
 T read(uint64_t k) { assert(on_game()); T t; t.entry = k == 0x77 ? STOCK : pool::in.count(k) ? uintptr_t(0x9000 + (k & 0xffffff)) : 0; return t; }
 std::string text(const T&) { return ""; }
 int warm(uint64_t k, uintptr_t& e) { e = read(k).entry; return e ? 1 : 0; }

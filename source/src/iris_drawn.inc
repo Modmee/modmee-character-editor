@@ -84,6 +84,9 @@ struct Taken {
     }
 };
 std::vector<Taken> g_taken;
+void forget_taken(uintptr_t entry) {
+    std::erase_if(g_taken,[entry](const Taken& t){return t.is==entry;});
+}
 bool take(const Place& p,const Colour& c) {
     auto old=std::find_if(g_taken.begin(),g_taken.end(),[&](const Taken& t){return t.m.par==p.m.par;});
     if (old!=g_taken.end() && !old->there()) { g_taken.erase(old); old=g_taken.end(); }  // (another model stands there now)

@@ -11,11 +11,17 @@
 
 **Want to film your characters?** [**Modmee Director**](https://github.com/Modmee/modmee-director) is our movie editor for the story mode of GTA VI. Record a scene, go back into it and look at it from any side, set your cameras, cut it, and save it as a film with sound. With Modmee 0.43.0 or newer, people keep the faces and bodies you gave them. It is a mod of its own and an **experimental pre-release**: expect bugs, and read on its page what does not work yet.
 
-## 0.43.7 · F5 Studio
+## 0.43.8 · Masks, watches and outfit confirmation
+
+In **F5 → Clothes → Edit worn item**, select a mask or watch and open **Colours & patterns**. Choose a mask angle or a wrist for a closer look. Switching wrists moves the camera. A sleeve can still hide the watch. **Back to worn items** cancels an unkept preview. A pending choice waits for the preview copy to report what it is wearing. For stacked or changing accessories, wait for the copy to settle and refresh the list. Stock meshes remain unavailable for editing.
+
+Wardrobe and salon changes now check for a matching outfit before recording the change. This release also updates iris handling after a load, runner detection, copied looks, companion fit and bedtime outfits. These changes have offline coverage only. Live purchases, persistence, camera framing, fit and launch behavior still need in-game verification.
+
+### F5 Studio
 
 Start in free roam as Lucia or Jason. In **Clothes → Create garment** or **Models → Create model**, start with a blank pattern or a preset. Save drafts, edit individual parts and keep separate revisions. **Clothes → Edit worn item** opens the available controls for that piece. **Body → Sculpt current body** lets you compare changes before keeping them. See [F5 Studio](F5-STUDIO.md) and [Body shapes](BODY-SHAPES.md).
 
-Use the new converter from Universal. Building playable characters also needs the [matching optional tools](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.7/Optional-Modmee-character-tools-0.43.7.zip) and [Python and game file setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.7/tools/characters/README.md#set-up). Check a saved slot before building another copy. Discovery can take a restart. Playing as the character requires an explicit choice.
+Use the new converter from Universal. Building playable characters also needs the [matching optional tools](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.8/Optional-Modmee-character-tools-0.43.8.zip) and [Python and game file setup](https://github.com/Modmee/modmee-character-editor/blob/v0.43.8/tools/characters/README.md#set-up). Check a saved slot before building another copy. Discovery can take a restart. Playing as the character requires an explicit choice.
 
 ### ViceFramework outfits
 
@@ -25,7 +31,7 @@ The optional integration uses the [ViceFramework VISE adapter](GARMENT-STUDIO.md
 
 Back up your saves and keep a separate copy of your original look. This release was tested offline. In-game checks are still pending.
 
-**[Universal ZIP for Windows x64](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.7/ModmeeCharacterEditor-0.43.7-Universal.zip)** · [Release notes and checksum](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.7) · [Install or upgrade](#install)
+**[Universal ZIP for Windows x64](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.8/ModmeeCharacterEditor-0.43.8-Universal.zip)** · [Release notes and checksum](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.8) · [Install or upgrade](#install)
 
 **Online outfits are blocked in testing.** The live GTAFits reader stopped at the first list. A separate request received a challenge (HTTP 403). Use **Clothes → Outfits** or **GTAFits offline** for reviews already stored on this computer. A star alone cannot restore a review. The new controls and the Andy and Lucia skin match still need in-game testing. We have no live frame-rate measurements.
 
@@ -66,7 +72,7 @@ In the extracted Universal ZIP, run `.\tools\garment_wardrobe.exe --help` from P
 
 - **`modmee_online.exe` is not in the package**, and setup takes the one of 0.42.4 out of your game. 0.42.5 had no search and no downloads in **F5 → Models**. Since 0.42.6 the editor itself searches, shows the pictures and downloads (the search and its pictures were seen right in the game on 24 December 2026, a download was not tried). Only the window to sign in at Sketchfab is missing: a download needs [your own API token](GARMENT-STUDIO.md#sketchfab).
 - **Setup no longer brings VISE 0.8.0 for an older VISE.** It leaves the VISE in your game as it is. The newest one is at https://github.com/letilav0/VISE/releases.
-- **The tools for importing a whole character are a download of their own.** Defender also deleted their `character.bin`, on 1 of 24 fresh Windows machines where we handed it over alone. **Import as character** in F5 needs the optional Python setup and this second download. Studio character builds need the same setup. Garment creation and body editing work without it. Check the [release page](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.7) for the separate [Optional-Modmee-character-tools-0.43.7.zip](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.7/Optional-Modmee-character-tools-0.43.7.zip) before importing. Characters that you already imported stay as they are.
+- **The tools for importing a whole character are a download of their own.** Defender also deleted their `character.bin`, on 1 of 24 fresh Windows machines where we handed it over alone. **Import as character** in F5 needs the optional Python setup and this second download. Studio character builds need the same setup. Garment creation and body editing work without it. Check the [release page](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.8) for the separate [Optional-Modmee-character-tools-0.43.8.zip](https://github.com/Modmee/modmee-character-editor/releases/download/v0.43.8/Optional-Modmee-character-tools-0.43.8.zip) before importing. Characters that you already imported stay as they are.
 
 **New in 0.43.1**
 
@@ -329,7 +335,7 @@ These repairs are tested without the game. **None of them has been tried in the 
 - **Phone on taller bodies** ([#38](https://github.com/Modmee/modmee-character-editor/issues/38)). With `phone_cam=1` in `modmee.ini`, the camera keeps the phone in view on a body taller than the character's own. It is off by default.
 - **Saved characters.** Includes the 0.40.1 fix: a full character loaded under **F5 → Saved characters** keeps its saved clothes when F5 closes.
 
-**Character import needs an optional setup.** **I have permission / Add character** runs the character tools, which are a download of their own since 0.42.5: use the matching downloads from the [0.43.7 release page](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.7). They need 64-bit Python 3.12 with NumPy, SciPy and Pillow, six files of your own game, which **Custom clothing → Game files** reads once, and two user environment variables: `MODMEE_MODEL_PYTHON` and `MODMEE_CHARACTER_PACK`. (New in 0.42.7: `MODMEE_FR1_RIG` is only needed for a folder of your own with those six files.) Without them the import stops with `Could not finish: Character import needs its optional setup (Python and the character tools, a download of their own): see Playable characters in GARMENT-STUDIO.md. Garments work without it.` When only one of them is wrong, the message names it. The character preview, clothing import and fitting work without this setup. [Playable character setup](GARMENT-STUDIO.md#playable-characters)
+**Character import needs an optional setup.** **I have permission / Add character** runs the character tools, which are a download of their own since 0.42.5: use the matching downloads from the [0.43.8 release page](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.8). They need 64-bit Python 3.12 with NumPy, SciPy and Pillow, six files of your own game, which **Custom clothing → Game files** reads once, and two user environment variables: `MODMEE_MODEL_PYTHON` and `MODMEE_CHARACTER_PACK`. (New in 0.42.7: `MODMEE_FR1_RIG` is only needed for a folder of your own with those six files.) Without them the import stops with `Could not finish: Character import needs its optional setup (Python and the character tools, a download of their own): see Playable characters in GARMENT-STUDIO.md. Garments work without it.` When only one of them is wrong, the message names it. The character preview, clothing import and fitting work without this setup. [Playable character setup](GARMENT-STUDIO.md#playable-characters)
 
 **Experimental.** New in 0.42.6: downloads from Sketchfab with [your own API token](GARMENT-STUDIO.md#sketchfab), through Sketchfab's documented API. Not tried in the game yet when 0.42.6 was packed. The sign-in at Sketchfab opens in Modmee's own window and needs `modmee_online.exe`, which is not in the package since 0.42.5. Signed-in downloads use the download the Sketchfab website offers, not Sketchfab's Download API. They have been checked in the game for clothing: downloaded models were fitted and saved as clothing. `remove_now=1` in `modmee.ini` frees a loaded imported character's slot at once. It is off by default, works only for characters imported with 0.41.0 and is untested in the game.
 
@@ -559,7 +565,7 @@ Look at where that file is. Microsoft Defender shows it under **Affected items**
 - **In `Modmee-backups`:** it is a copy of an old `modmee_garment.exe` or `modmee_online.exe` that an earlier setup kept. Modmee does not use it. Let the scanner remove it, or install this version: its setup deletes these copies.
 - **In the ZIP or the folder of an older version:** delete that ZIP or folder.
 - **In the folder of this version, or in `plugins\modmee_core` after you installed it:** please leave your scanner on and do not force it. Write us the path and the name that the scanner shows, in [#116](https://github.com/Modmee/modmee-character-editor/issues/116). You can play and use the rest of Modmee without `modmee_garment.exe`; you cannot import clothes or models then. To add a missing file later, run setup from a complete ZIP of the same version. `modmee_online.exe` is not part of this version: setup takes the one of 0.42.4 out of your game, and after an install by hand you can delete it.
-- **`character.bin` in `plugins\modmee_core`:** an older version put it there, and this version neither brings nor needs it. Setup leaves it for the character tools of that older version. If a scanner names it, let the scanner remove it and take the character tools of 0.43.7. Each imported character has a copy of it, `plugins\modmee_character_N.asi`. Without that copy the character does not load.
+- **`character.bin` in `plugins\modmee_core`:** an older version put it there, and this version neither brings nor needs it. Setup leaves it for the character tools of that older version. If a scanner names it, let the scanner remove it and take the character tools of 0.43.8. Each imported character has a copy of it, `plugins\modmee_character_N.asi`. Without that copy the character does not load.
 
 <a id="native-runners"></a>
 
@@ -951,7 +957,7 @@ Existing card pictures stay available. The old picture rack was retired in 0.37.
 - **Hair collision follows the character's size:** long hair no longer sinks into a tall character's shoulders.
 - **Fixes:** the menu shows what the character wears, no deformed Jason after closing the editor, and the character you play cannot be hurt while the editor is open.
 
-The full list is in the [release notes](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.7).
+The full list is in the [release notes](https://github.com/Modmee/modmee-character-editor/releases/tag/v0.43.8).
 
 > **Found a bug?** [Open an issue](https://github.com/Modmee/modmee-character-editor/issues/new) and drag your
 > `modmee.log` into it. The log shows what the mod did and why, and that is usually what it takes to fix it:
@@ -1029,7 +1035,7 @@ For a manual install:
 3. Find the folder containing `vise_core.dll`. That folder can be the runner root, `bin` or `bin\vise`.
 4. Merge only `payload\editor\plugins` into that folder. Check that `plugins\modmee.asi` is beside `vise-menu.asi` and `plugins\modmee_core\modmee_core.dll` is present.
 5. Use real files, as VISE 0.4.0 and newer skip symlinked plugins.
-6. Keep `modmee_garment.exe` and `additem-hosts.txt` beside the DLL, and delete a `modmee_online.exe` of an older version there: 0.43.7 cannot download with it. If your virus scanner took `modmee_garment.exe` away, Modmee runs without it, and F5 names the missing file when you need it.
+6. Keep `modmee_garment.exe` and `additem-hosts.txt` beside the DLL, and delete a `modmee_online.exe` of an older version there: 0.43.8 cannot download with it. If your virus scanner took `modmee_garment.exe` away, Modmee runs without it, and F5 names the missing file when you need it.
 
 **On Linux, by hand** ([#74](https://github.com/Modmee/modmee-character-editor/issues/74)). Setup is a Windows program, and we can only build and test on Windows. A player got Modmee running on Linux by copying the files (last tried with 0.42.7):
 
@@ -1054,7 +1060,7 @@ first start. If nothing happens on F5:
 - `modmee.log` ends with `loader started` and nothing more comes: VISE has loaded Modmee and does not call it.
   Press F5 when you can walk: a note says so (new in 0.42.7). VISE's `vise.log` says why.
 - `modmee.log` says `NOT STARTED: Modmee stays off`: a part of the game is not the way Modmee knows it. The line below it says
-  whether another mod or the runner has changed one place, or whether this is another version of the game. Modmee 0.43.7 is
+  whether another mod or the runner has changed one place, or whether this is another version of the game. Modmee 0.43.8 is
   made for version 1.0.2.1. The first press of F5 puts the same on the screen.
 - F5 is open (the game takes no keys) and you cannot see it: after three seconds a note over the game says why, and F5 closes
   again by itself (new in 0.42.7; `panel_says`). The game's window has to be at least 900 x 500, and no other window of the

@@ -30,6 +30,13 @@ int main(int,char** argv){
         check(on_body==before&&b.requests==requests&&b.changes==changes&&applied==puts&&!logged("sleeps in"),name+"nothing chosen: every list, request and change is as before");
         check(cloth(on_body)==cloth(bed)&&held==0&&cut_asked==0,name+"nothing chosen: the game's own bed clothes, no file read, nobody held in memory");
         const List skin=rest(before);
+        // #177. A copied mask without live slot data is still a day garment.
+        extra=0x009c9d88;
+        check(wd_kind_of(extra)<0 && !is_wearable(extra) && appearance_slots::baked_slot(extra)==0xbf718b3a,
+              name+"unloaded mask only known from baked table");
+        b.start(who,head,bed);b.run(5);
+        check(on_body==before,name+"no leftover day mask in bed"+text(on_body));
+        extra=0;
         // Each kind of outfit, saved with shoes, a hat, a bag, a watch and glasses too.
         std::vector<Case> cases={{"underwear only",sex==1?std::vector<int>{6,13}:std::vector<int>{13}},{"a top only",{1}},{"trousers only",{10}},{"shorts and socks",{11,16}},
                                  {"a hoodie and trousers",{3,10}},{"a whole street outfit",{1,4,10,16}}};

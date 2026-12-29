@@ -1,4 +1,4 @@
-"""A runner may put its own lock in the place of the game's, another mod a plain hook (#129). Exactly these two forms are accepted, nothing near them."""
+"""Entry replacements and plain hooks (#129). Beer's change after the entry (#171) is covered by outfit_startup.py."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,6 +18,7 @@ code = r'''
 #include <vector>
 ''' + part('struct Site {','const Site S_OUTFIT_REQUEST') + part('constexpr uint32_t IMAGE_SIZE_1021','\n') + r'''
 using DWORD=unsigned;
+void* GetModuleHandleW(const wchar_t*){return nullptr;}
 enum {MEM_COMMIT=0x1000,PAGE_GUARD=0x100,PAGE_NOACCESS=1,PAGE_READONLY=2,PAGE_EXECUTE=0x10,PAGE_EXECUTE_READ=0x20,
       PAGE_EXECUTE_READWRITE=0x40,PAGE_EXECUTE_WRITECOPY=0x80};
 struct MEMORY_BASIC_INFORMATION { const void* BaseAddress; const void* AllocationBase; size_t RegionSize; DWORD State,Protect; };

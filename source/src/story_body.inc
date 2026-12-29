@@ -453,6 +453,23 @@ bool selected(const Seen& s, const std::vector<Item>& items, const std::vector<I
 {
     return selected_parts(s, items, source, meshes, who, false);
 }
+// #174. This eyelash colour is also in the adult people catalogue.
+// Accept it on Jason only in a complete, selected look that brought the
+// same item and variant. Keep the ordinary identity rules for switches,
+// learning originals and repairs, and reject any other foreign piece.
+bool mixed_request(uint32_t who, const std::vector<Item>& items, const std::vector<Item>* look)
+{
+    const Seen s=inspect(items);
+    if (!s.mixed(who)) return false;
+    constexpr Item lash{0x72c83830,base};
+    if (who!=0x072b3ff4 || !look || place(lash.h)!=0xbb5a1e47) return true;
+    const Seen ref=inspect(*look);
+    if (!ref.f.h || !ref.h.h || !(s.f==ref.f) || !(s.h==ref.h) ||
+        !selected(s,items,*look,true,who)) return true;
+    for (const auto& i:items)
+        if (!i.h || in(zt::CHILD_ITEMS,i.h) || (identity_piece(lucia,i.h) && !(i==lash))) return true;
+    return false;
+}
 // Only authorizes replacing what is already worn. Never use this proof for
 // an incoming collection, learning defaults or accepting a character switch.
 struct WornLook {

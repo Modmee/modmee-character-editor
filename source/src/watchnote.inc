@@ -16,9 +16,10 @@ struct WatchNote {
     // false: not readable now - nothing is concluded from that
     static bool read(uintptr_t body, std::vector<Worn>& out)
     {
-        const auto at = [](uintptr_t p, size_t off) {
+        const auto valid = [](uintptr_t v) { return v > 0x10000 && !(v & 7) && !(v >> 47); };
+        const auto at = [valid](uintptr_t p, size_t off) {
             uintptr_t v = 0;
-            return p > 0x10000 && rd(p + off, v) && v > 0x10000 && !(v & 7) && !(v >> 47) ? v : uintptr_t(0);
+            return p > 0x10000 && rd(p + off, v) && valid(v) ? v : uintptr_t(0);
         };
         const uintptr_t look = at(at(body, 0x28), 0x150), rows = at(look, 0x20), models = at(look, 0x30);
         uint32_t n = 0, with = 0;
@@ -33,8 +34,12 @@ struct WatchNote {
                 return false;
             if ((place != WATCHES && place != LEFT_BRACELET) || !w.piece || w.piece == 0xffffffffu)
                 continue;
-            for (size_t level = 0; level < 3; ++level)
-                w.levels += at(models + size_t(80) * i, 24 * level) != 0;
+            for (size_t level = 0; level < 3; ++level) {
+                uintptr_t model = 0;
+                if (!rd(models + size_t(80) * i + 24 * level, model))
+                    return false;  // An unreadable level is not evidence of a missing model.
+                w.levels += valid(model);
+            }
             for (size_t k = 0; k < 3; ++k) {
                 uint8_t b = 0;
                 rd(row + 0x24 + k, b);
@@ -152,6 +157,10 @@ void wn_say(const char* whose, vise::NativeHandle body, int sex, const WatchNote
 void wn_tick()
 {
     static double next = 0;
+    // F5 can reuse the copy's address on another visit. End the old
+    // observation even on a throttled tick. Keep the per-piece log limit.
+    if (!g_cc.open)
+        g_wn_copy.body = 0;
     if (!g_base || g_stage == Stage::Init || (g_now < next && next - g_now < 1.0))
         return;
     next = g_now + 0.25;

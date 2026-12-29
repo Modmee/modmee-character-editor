@@ -250,7 +250,8 @@ struct Lease {
     Source src{};
     Eye eye{};
     uint64_t key=0;
-    uintptr_t entry=0,binding=0,stock=0;
+    uintptr_t entry=0,stock=0;
+    tex::Binding binding{};
     uint32_t gen=0;
     int rgb=-1;
     bool set=false, save_when_ready=false;
@@ -279,7 +280,17 @@ void release(Lease& s) {
 }
 void reset(Lease& s) {
     if (!s.entry) return;
-    if (s.set && !pool::g_fault) {
+    // The main loop skips iris ticks during a load. The first tick back can
+    // retire the old lease after its actor AND texture pool have gone away.
+    // A failed material ownership check alone never protected unbind/unwarm.
+    const auto current=tex::read(s.key);
+    if (pool::g_fault || !current.read || current.entry!=s.entry) {
+        logf("IRIS: texture no longer verified, old lease left alone");
+        forget_taken(s.entry);
+        s={};
+        return;
+    }
+    if (s.set) {
         Eye now{};
         int restored=0;
         bool owned=scan(s.eye.ped,s.src.item,now) && same(s.eye,now) && tex::read(s.src.map).entry==s.stock &&
@@ -854,7 +865,9 @@ void tick() {
             if (rgb>=0) ask_again(player,real_player_ptr(),rgb);
         } else if (player.set && was==rgb) {  // (an older colour that is still on is no answer)
             again_player.ask.is_on(g_now);
-            if (g_left.player) g_left={};
+            // A binding can be correct while the game draws another material.
+            // Keep the draw warning step_lease just recorded for the next F5 visit.
+            if (g_left.player && player.shown.is!=Shown::other) g_left={};
         }
     } else if (rgb>=0) watch_look(again_player,real_player_ptr());
     const bool asked=(g_ask.on && g_ask.who==who) || (g_look_at>=0 && g_now>=g_look_at), again=g_cfg.eye_again && again_player.ask.due(g_now);

@@ -26,6 +26,7 @@ program = faults + r"""
 #include <unistd.h>
 #define WIN __attribute__((ms_abi))
 using DWORD=unsigned;using DWORD64=uint64_t;using LONG=int;using LONG64=long long;using HMODULE=void*;using LPCSTR=const char*;
+HMODULE GetModuleHandleW(const wchar_t*){return nullptr;}
 struct RUNTIME_FUNCTION{DWORD BeginAddress,EndAddress,UnwindData;};
 enum{MEM_COMMIT=0x1000,MEM_RESERVE=0x2000,MEM_FREE=0x10000,PAGE_GUARD=0x100,PAGE_NOACCESS=1,PAGE_READONLY=2,PAGE_READWRITE=4,PAGE_EXECUTE=0x10,
      PAGE_EXECUTE_READ=0x20,PAGE_EXECUTE_READWRITE=0x40,PAGE_EXECUTE_WRITECOPY=0x80,

@@ -64,7 +64,7 @@ void gt_top_note(uintptr_t,const uint8_t*,bool){}  // piece_on_top.inc has a tes
 void gt_top_whole(uintptr_t,const uint8_t*,bool){}
 """ + section(gate, "int gt_out_of_look(const uint8_t* look12)", "void gt_out_drop(") + section(
     gate, "void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)",
-    "    if (story_body::inspect(game).mixed(who)) {\n        // #22.") + r"""
+    "    if (story_body::mixed_request(who,game,story_look(who))) {\n        // #22.") + r"""
     pass_through=game;  // from here on the gate treats it as a new outfit of the game's
     g_gt_pend=-1;
 }

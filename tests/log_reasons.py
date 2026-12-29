@@ -77,6 +77,14 @@ void remembered(){
     check(said.empty() && saved==1,"and nothing is said twice");
 }
 '''
+# Take the two actual log formatters through the end of wd_lacks.
+# The preview ownership code following it needs a different host.
+def log_words():
+    start = ui.index('std::string wd_gone_words(')
+    last = ui.index('std::string wd_lacks(', start)
+    return ui[start:ui.index('\n}\n', last) + 3]
+
+
 asked = lambda: r'''
 constexpr uint32_t PERSCHAR_LUCIA=1,PERSCHAR_JASON=2,GT_MAX=255;
 namespace zt{constexpr uint32_t CHILD_ITEMS[]={0xc1};}
@@ -100,8 +108,7 @@ int wd_main_sex(uint32_t who){return body?body:int(who);}
 bool gt_preview_piece(const Item& i){return i.h>=0x100;}
 bool gt_keep_native_jason(uint32_t,const Row&,const Row&){return native;}
 struct ShowerOutfit{static Row combine(const Row& s,const Row&,bool(*)(const Item&)){Row r=s;r.insert(r.end(),both.begin(),both.end());return r;}};
-''' + section('dressgate.inc', 'std::vector<Item> gt_copy_want(', 'bool activity_answer(') + section(
-    'wear_ui.inc', 'std::string wd_gone_words(', '// Share the existing cancel/restore path') + r'''
+''' + section('dressgate.inc', 'std::vector<Item> gt_copy_want(', 'bool activity_answer(') + log_words() + r'''
 void questions(){
     int seen=0;
     for(uint32_t who:{PERSCHAR_LUCIA,PERSCHAR_JASON}){

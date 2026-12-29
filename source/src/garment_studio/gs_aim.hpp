@@ -14,7 +14,14 @@ template <class R> Aim aim(const Studio& s, const std::vector<R>& rows, int firs
 {
     const int n = int(rows.size());
     Aim a{first, first, true};
-    if (s.page == Page::Browse) {  // the first file or folder, with two rows above it: there are more places up there
+    if(s.page==Page::Wearing && s.worn_return()){
+        const int back=s.worn_focus();
+        const int item=back>=0?back:s.worn_row();
+        for(int i=first;item>=0 && i<n;++i)
+            if((rows[i].act==ChooseWorn||(back>=0&&rows[i].act==WornList)) && rows[i].arg==item)
+                return {std::max(first,i-2),i,true};
+        a.there=!s.reading_outfit();
+    } else if (s.page == Page::Browse) {  // the first file or folder, with two rows above it: there are more places up there
         for (int i = first; i < n; ++i)
             if (rows[i].kind == 6 && rows[i].act == Item && rows[i].arg >= 0)
                 return {std::max(first, i - 2), i, true};
@@ -47,6 +54,7 @@ struct Opening : Aim {
     static std::string key_of(const Studio& s)
     {
         std::string k = std::to_string(int(s.page));
+        if(s.page==Page::Wearing && s.worn_return())k+="|"+std::to_string(s.worn_return());
         if (s.page == Page::Browse)
             k += "|" + std::to_string(int(s.browsing)) + "|" + u8(s.folder) + "|" + std::to_string(s.first_item);
         return k;

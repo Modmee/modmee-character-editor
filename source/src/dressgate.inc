@@ -646,6 +646,7 @@ struct CompanionHead {
 struct CompanionActor {
     CompanionHead head;
     modmee::SettledControls controls;
+    uintptr_t control_store=0;
     RefusedPiece refused;
     vise::NativeHandle h{};
     uint64_t seq=0;
@@ -1352,7 +1353,7 @@ std::vector<Item> gt_compose(uint32_t who, const std::vector<Item>& game)
 // stripped story outfit, before the game renders it. No native calls or visibility writes.
 std::vector<Item> gt_want(uint32_t who, const std::vector<Item>& game)
 {
-    if (story_body::inspect(game).mixed(who)) return {};
+    if (story_body::mixed_request(who,game,story_look(who))) return {};
     // hollow_fix (c): also a hollow story/mission outfit whose stock remnants were replaced (#54 stripped=0)
     if (!story_body::bodyless(who, game, story_look(who))) {
         auto out=gt_compose(who, game);
@@ -1818,6 +1819,9 @@ bool activity_answer(GtRegs* r, uint32_t who, uint64_t token, bool copy, const s
     const auto from = story_body::inspect(incoming);
     const auto to = story_body::inspect(a.outfit);
     if (from.mixed(who)) return false;
+    // #177: the alternate head-preserving path must also honour the
+    // eight-turn fallback. A partial body still needs the ordinary repair.
+    if (!copy && a.leave && story_body::own(who,from)) return false;
     if (!again && (!from.h.h || from.h == to.h)) return false;
     if (!again && from.h.h != (who==PERSCHAR_JASON ? 0x1ffa54dcu : 0x144e6ee3u)) return false;
     // sleep_in: with an outfit chosen for bed, a request is still measured by the game's own bed clothes.
@@ -2167,7 +2171,7 @@ void gt_body(GtRegs* r, const uint8_t* look, uintptr_t caller, uint64_t token)
     if (checking) check.incoming(who, game, g_story_dresses.load(), g_now);
     if (!checking && wheel_answer(r,who,game,token)) return;
     g_wheel_picked=false;
-    if (story_body::inspect(game).mixed(who)) {
+    if (story_body::mixed_request(who,game,story_look(who))) {
         // #22. A reset can look fine until the game's next request still contains the
         // other protagonist. Keep the verified native body only on the same settled actor.
         g_gt_pend = -1;
@@ -2861,15 +2865,25 @@ bool companion_tick(uint32_t who, uintptr_t p, vise::NativeHandle h, bool cut, u
     const auto seq=g_other_dresses.last(p);
     if (cut || g_load_now || g_hl_transition || a.pending() || a.verifying() || !a.seen || a.seq!=seq) a.controls={};
     else if (g_cfg.shape && g_shape_ok && !profile.values.empty() && a.controls.inspect(seq,profile.serial,g_now)) {
-        const auto store=store_of(p);
-        if (store && choice.valid(capture(h)) && seq==g_other_dresses.last(p)) {
+        // Two equal readings from different stores do not establish a stable
+        // control. A dress can also interrupt capture or the writes themselves.
+        const uintptr_t store=store_of(p);
+        if (a.controls.phase==1) a.control_store=store;
+        if (store && store==a.control_store && choice.valid(capture(h)) && seq==g_other_dresses.last(p)) {
             const auto current=read_body(p);
             if (seq!=g_other_dresses.last(p)) return true;
+            if (store_of(p)!=store) { a.controls.phase=4; return true; }
             const bool verify=a.controls.phase==3;
+            bool interrupted=false;
             const auto changes=a.controls.update(profile.values,current,g_now,[&](uint32_t id,float value,float) {
+                if (interrupted || store_of(p)!=store || seq!=g_other_dresses.last(p)) {
+                    interrupted=true;
+                    return;
+                }
                 set_param(store,id,value);
             });
-            if (changes) logf("companion controls: %08x %s %u, event=%llu",who,
+            if (interrupted) a.controls.phase=4;
+            else if (changes) logf("companion controls: %08x %s %u, event=%llu",who,
                               verify?"still different":"restored",changes,(unsigned long long)seq);
         } else a.controls.phase=4; // wait for a fresh dress or profile
     }
@@ -3259,7 +3273,7 @@ void gt_missed_me()
     g_wheel_picked=false;
     sleep_in::heard(who, game);
     if (shower_active(who) || sleep_in::left_over(who, game)) return;
-    if (story_body::inspect(game).mixed(who)) {
+    if (story_body::mixed_request(who,game,story_look(who))) {
         gt_say("the game dressed %s while the mod's tick ran - left as it is: it brings pieces of the other lead (%s)",
                who == PERSCHAR_JASON ? "Jason" : "Lucia", story_body::foreign(who, game).c_str());
         return;
@@ -3389,8 +3403,18 @@ void activity_tick(uint32_t who, uintptr_t actor, uint32_t id)
         // history. Read the actor for composition only, never save it as street.
         const auto source = it == g_gt_game.end() ? capture(me) : it->second.pieces;
         if (source.empty()) return;
-        const auto selected = gt_compose(who,source);
+        auto selected = gt_compose(who,source);
         if (!story_ok(who,selected)) return;
+        // A person's day garment can lose its live classification with its
+        // owner. Use the baked wardrobe slot only to take it OUT of a bed
+        // outfit. Never admit a new item or reinterpret a native prop.
+        if (id != ShowerOutfit::key) std::erase_if(selected,[](const Item& i) {
+            if (wd_kind_of(i.h)>=0 || story_body::place(i.h)) return false;
+            const auto slot=appearance_slots::baked_slot(i.h);
+            if (!slot || story_body::essential(slot)) return false;
+            for (const auto& p:ps::PLACES) if (p.slot==slot) return p.kind>=0 && p.kind<=30;
+            return false;
+        });
         auto clothing = [](const Item& i) {
             if (story_body::essential(story_body::place(i.h))) return false;
             const int k = wd_kind_of(i.h);
@@ -3453,6 +3477,7 @@ void activity_tick(uint32_t who, uintptr_t actor, uint32_t id)
             plan.done = false;
             return;
         }
+        if (plan.leave && story_body::own(who,shown)) return;
         if ((plan.leave || plan.turns >= 8) && shown.h == target.h && story_ok(who,worn)) {
             if (!plan.leave)
                 logf("wardrobe: activity %08x keeps the game's outfit, it took ours off %d times in a row (modmee.ini sleep_look=0: go on)",id,plan.turns);

@@ -5538,6 +5538,7 @@ void cv_hook_release()  // the mod is being reloaded: the stub stays, it just ca
 #include "core/body_camera.hpp"
 struct CcCam {
     body_camera::Motion focus;
+    body_camera::CloseUp closeup;
     float head = 180, pitch = 4;  // degrees: 180 = in front of the character; up
     float dist = 2.6f, lift = 0;  // metres from the point looked at; that point moved up or down
     int view = -1;                // the lit button (3 legs, 4 feet: shop framings with no button)
@@ -5573,6 +5574,7 @@ void cc_cam_view(int v)  // 0 face, 1 upper body, 2 whole body: all from the fro
 }
 void cc_cam_choose(int v)
 {
+    g_ccam.closeup.aim=body_camera::CloseUp::Off;
     cc_view_touched();
     const int view=std::clamp(v,0,4);
     g_ccam_behind=false;
@@ -5581,6 +5583,7 @@ void cc_cam_choose(int v)
 }
 void cc_cam_turn(float dh, float dp)
 {
+    if(!g_ccam.closeup.ready)g_ccam.closeup.aim=body_camera::CloseUp::Off;
     g_ccam.focus.stop();
     g_ccam.framed=true;
     cc_view_touched();  // VIEWCOVER-2 (a drag on the view, the pad's stick)
@@ -5589,6 +5592,7 @@ void cc_cam_turn(float dh, float dp)
 }
 void cc_cam_zoom(float steps)
 {
+    if(!g_ccam.closeup.ready)g_ccam.closeup.aim=body_camera::CloseUp::Off;
     g_ccam.focus.stop();
     cc_view_touched();  // VIEWCOVER-2 (the wheel, the pad's stick)
     g_ccam.dist = std::clamp(g_ccam.dist * std::pow(0.88f, steps), 0.3f, 6.f);
@@ -10441,6 +10445,9 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
     }
     id.skeleton = s.obj;
     const bool changed = !g_ccam.held || id != portrait::focus;
+    auto& close=g_ccam.closeup;
+    if(close.actor && (changed || custom || close.actor!=pp || !cc_pose_target()))
+        close.leave(g_ccam,g_ccam_behind);
     if (changed) {
         portrait::lost();
         g_ccam.why = cv_hooks_install();
@@ -10493,6 +10500,18 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
     }
     if (!head)
         hd[0] = pel[0], hd[1] = pel[1], hd[2] = pel[2] + 0.62f;
+    static auto last_pin=body_camera::CloseUp::Off;
+    auto pin=body_camera::CloseUp::Off;
+    float target[3];
+    if(close.aim!=body_camera::CloseUp::Off){
+        if(close.point(g_ccam,g_ccam_behind,bone,pel,head?hd:nullptr,target))
+            pin=close.aim;
+        else{
+            // Restore the normal crop before computing the head/pelvis blend.
+            close.reset(g_ccam,g_ccam_behind);
+            close.ready=false;
+        }
+    }
     // near: the head; far: the middle of the body. In between the point slides from one to the other.
     const float k = std::clamp((g_ccam.dist - 0.9f) / 3.2f, 0.f, 1.f);
     const float top[3] = {hd[0], hd[1], hd[2] + g_ccam_facez}, mid[3] = {pel[0], pel[1], pel[2] - 0.08f};
@@ -10512,6 +10531,9 @@ void cc_cam_tick(uintptr_t custom=0)  // open: every tick the point the camera c
             for (int i=0;i<2;++i) raw[i]+=(pel[i]-raw[i])*(legs+feet);
             raw[2]+=legs*(.5f*(pel[2]+z)-.05f-raw[2])+feet*(z+.12f-raw[2]);
         }
+        if(pin!=body_camera::CloseUp::Off)std::copy_n(target,3,raw);
+        if(last_pin!=pin)st_pp=0;
+        last_pin=pin;
         const float raw_tall = std::clamp((hd[2] - pel[2]) / 0.64f, 1.f, 1.6f);
         const float dx = raw[0] - st_t[0], dy = raw[1] - st_t[1], dz = raw[2] - st_t[2];
         const bool jump = st_pp != pp || !(dx * dx + dy * dy < 1.f);
@@ -13724,6 +13746,9 @@ bool cc_page_back(int pg)
 #include "body_focus.inc"
 void cc_auto_frame()
 {
+#ifdef MODMEE_LOCAL_GARMENTS
+    gstudio::accessory_focus();
+#endif
     auto& motion=g_ccam.focus;
     if (!g_cc.open) {
         motion={};
@@ -13790,7 +13815,11 @@ const WearSet* su_before_preview()
 {
     if (const WearSet* bake = tb_file_set())
         return bake;
-    return g_pe.on ? nullptr : g_sup.committed(su_owner());
+    return g_pe.on || g_sup.replaced(g_wd_gen,g_wear) ? nullptr : g_sup.committed(su_owner());
+}
+bool su_clothing_preview()
+{
+    return !g_pe.on && g_sup.draft_revision && g_sup.committed(su_owner());
 }
 // Keep suggestion rows stable while hovering, even after the copy redresses.
 uint32_t su_fit_worn(int k)
@@ -13905,13 +13934,20 @@ void su_wardrobe_press(int act, int arg, int chip, const std::vector<Item>& orig
 void su_prev_back(const char* why)
 {
     tb_stop(why);  // ui2: whatever gives a try-on back ends a bake too (its list back first)
+    // A new profile edit can arrive before Back. Never restore our frozen
+    // copy over it or accept a press meant for the previous draft.
+    if (!g_pe.on && g_sup.replaced(g_wd_gen,wd_cur())) {
+        g_sup.finish();
+        return;
+    }
+    const int garment = g_sup.draft_revision ? g_sup.piece : -1;
     const auto effect = g_sup.transition({SuPrev::Command::Cancel, su_owner()});
     if (effect == SuPrev::Effect::None) return;
     const bool same = effect == SuPrev::Effect::Restore;
     if (same) wd_cur() = g_sup.saved;
     if (same) {
         ++g_wd_gen;
-        if (!g_pe.on) wd_cancel_preview();
+        if (!g_pe.on) wd_cancel_preview(g_sup.cover_base,garment);
         cc_touch();
         if (!g_pe.on)
             g_wd_changed_in_subj = g_sup.subj_changed;  // (12-10: looked at and given back is no change of the visit)
@@ -13985,6 +14021,10 @@ void su_undo_wd_put(const std::map<int, std::vector<Item>>& kinds, uint32_t owne
 // Enter / A or a click on a row while a piece is tried on: the same piece is kept, anything else first gives it back
 bool su_prev_press(const CcRow& r)
 {
+    if (g_sup.superseded(g_wd_gen)) {
+        su_prev_back("outfit changed");
+        return true;
+    }
     const auto effect = g_sup.transition({SuPrev::Command::Press, su_owner(), g_cc.page, r.arg, -1, 0,
                                           r.act == A_WD_PIECE && wd_arg_ok(r.arg)});
     if (effect == SuPrev::Effect::None) return false;
@@ -14030,6 +14070,10 @@ void su_prev_tick(const CcView& v, int clicked = -1)
     if (!g_cc.open) {
         su_prev_back("the editor closed");
         g_sup.clear_focus();
+        return;
+    }
+    if (g_sup.superseded(g_wd_gen)) {
+        su_prev_back("outfit changed");
         return;
     }
     const int selection = clicked >= 0 ? clicked : v.sel;
@@ -14123,6 +14167,10 @@ void su_prev_tick(const CcView& v, int clicked = -1)
         logf("creator: try-on %s (%s) %08x:%08x: over it%s; taken off: %s | worn by kind:%s", wd_arg_label(r->arg).c_str(), WD_SHORT[kind], choice.h, choice.v,
              seen.empty() ? " nothing" : seen.c_str(), off.empty() ? "nothing" : off.c_str(), all.c_str());
     }
+    if (!g_pe.on && modmee::wardrobe::clothing(kind)) {
+        g_sup.draft_revision = g_wd_gen;
+        g_sup.draft_set = g_wear;
+    }
     g_cc_note = "Trying on " + wd_arg_label(r->arg) + (off.empty() ? "" : " (" + off + " off to show it)") +
                 (cc_ui3_on() ? std::string(". KEEP (or Enter / A) keeps it, Esc / B goes back.")  // ui3: the slot model's words
                              : " - " + std::string(g_cpad.used > g_cpad.kb ? "A keeps it" : "Click again or press Enter to keep"));
@@ -14137,6 +14185,7 @@ void su_preview_layers(const CcView& v,int clicked=-1){
         if(g_sup.committed(su_owner()) && wd_arg_ok(g_sup.piece))
             wd_include_worn(wd_arg_kind(g_sup.piece),g_sup.cover_base);
         wd_plan_outer();
+        if (g_sup.draft_revision) g_sup.draft_set = g_wear;
     }
 }
 bool su_preview_click(const CcView& v,int index){
@@ -14303,6 +14352,29 @@ void cc_try_marks(CcView& v)
                 r.on=false;
                 r.value="saved";
             }
+    // The draft drives input. Only a verified fit gets the worn badge.
+    const auto& fit = g_wd_fitting;
+    const bool pending = fit.garment >= 0 && (fit.current() ||
+        (g_sup.committed(su_owner()) && fit.owner() && wd_set_same(fit.selected,g_sup.saved)));
+    if ((pending || g_wd_outside.current(g_doll)) && cc_is_wd(g_cc.page)) {
+        for (auto& r : v.rows) {
+            if (r.act != A_WD_PIECE || !wd_arg_ok(r.arg)) continue;
+            const int k = wd_arg_kind(r.arg);
+            if (!wd_garment(k)) continue;
+            const auto item = wd_arg_item(r.arg);
+            if (pending) {
+                if (fit.selected.has(k) && wd_marked(fit.selected.kinds.at(k),item) &&
+                    (!fit.before.set.has(k) || !wd_marked(fit.before.set.kinds.at(k),item))) {
+                    r.on = false;
+                    r.value = "pending";
+                }
+            } else if (g_wd_outside.confirmed.empty()) {
+                const bool saved = r.on;
+                r.on = wd_marked(g_wd_seen,item);
+                r.value = r.on ? "on now" : saved ? "saved" : "";
+            }
+        }
+    }
     if (g_sup.active())  // the piece being tried on says so (the panel's buttons offer to keep it)
         for (auto& r : v.rows)
             if (r.act == A_WD_PIECE && r.arg == g_sup.piece)
@@ -14425,6 +14497,9 @@ void cc_publish_rows(CcView* made, uint64_t made_sign)
             v.desc = all[v.rows[v.sel].arg].desc;
     }
     cc_ui3_esc(v);
+#ifdef MODMEE_LOCAL_GARMENTS
+    if(g_cc.page==P_WD-4)gstudio::accessory_hints(v);
+#endif
     cc_slider_keys(v);
     finder_ui::draw(v);
     // panel_handover: the game never waits for the menu's thread. While that one copies the view before (or takes a click)
@@ -15671,6 +15746,7 @@ void cc_press_do(const CcRow& r, int chip)
         g_cc.page=P_WD-3;g_cc.sel=0;++g_cc.top;
         CcRow open;open.act=mgs::ui::Open;gs_press(open,-1);return;
     }
+    if(g_cc.page==P_WD-4 && gstudio::accessory_press(r))return;
     if(g_cc.page==P_WD-3 && !g_pe.on && !g_wear_cross && gf::press(r,chip))return;
     if((g_cc.page==P_WD-3||g_cc.page==P_MODELS) && !g_pe.on && !g_wear_cross && gs_press(r,chip))return;
     if(g_cc.page==P_WD-3 && !g_pe.on && !g_wear_cross && vw_press(r,chip))return;  // vise_wardrobe.inc
@@ -17793,6 +17869,7 @@ void cc_tick()
                 }
         }
 #ifdef MODMEE_LOCAL_GARMENTS
+        if(bk && g_cc.page==P_WD-4 && g_cc.search.empty() && !g_ui3_more && gstudio::accessory_back())bk=false;
         if(bk && (g_cc.page==P_MODELS||g_cc.page==P_WD-3) && gs_models_back())bk=false;
 #endif
         if(bk && body_lab::fromClothes() && !g_ui3_more && (g_cc.page==P_BODY ||

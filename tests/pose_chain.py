@@ -40,6 +40,7 @@ code = r'''
 #include <sys/mman.h>
 #include "core/steady.hpp"
 using DWORD=unsigned; using DWORD64=uint64_t; using LONG=int; using LONG64=long long; using HMODULE=void*; using LPCSTR=const char*;
+HMODULE GetModuleHandleW(const wchar_t*){return nullptr;}
 enum{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS=4,GET_MODULE_HANDLE_EX_FLAG_PIN=1};
 void GetModuleHandleExA(DWORD,LPCSTR,HMODULE*){}
 void InterlockedExchange64(volatile LONG64* at,LONG64 v){*at=v;}

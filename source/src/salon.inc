@@ -16,6 +16,20 @@ struct SalonChange {
     std::map<int, Kind> kinds;
     bool any() const { return !kinds.empty(); }
 };
+// A copy is only evidence for the next player dress. A receipt belongs to
+// that event, even if the editor opens before the next script tick.
+struct SalonStamp {
+    uintptr_t player = 0;
+    uint32_t who = 0, load = 0, revision = 0, epoch = 0, event = 0;
+    double at = 0;
+    static SalonStamp now(uint32_t who) {
+        return {real_player_ptr(), who, g_load_over_gen, g_wd_gen, g_outfit_epoch.load(), g_story_dresses.load(), g_now};
+    }
+    bool current(uint32_t person) const {
+        return player && player == real_player_ptr() && who == person && who == g_cc_who && who == g_who_played &&
+               load == g_load_over_gen && revision == g_wd_gen && epoch == g_outfit_epoch.load() && g_now >= at;
+    }
+};
 struct SalonCopy {
     uintptr_t ped = 0, from = 0;  // the copy, and which routine of the game dresses it
     uint32_t who = 0, load = 0;
@@ -26,9 +40,8 @@ struct Salon {
     std::array<SalonCopy, 8> copies;
     SalonChange shown, bought;  // on a copy now; on the character, not yet a pick
     std::vector<Item> list;     // the whole outfit shown last
-    uintptr_t ped = 0, actor = 0;
-    uint32_t who = 0, load = 0, bought_who = 0, bought_load = 0;
-    double at = -1e9;
+    uintptr_t ped = 0;
+    SalonStamp preview, receipt;
 } g_salon;
 
 bool salon_kind(int k) { return story_style::cosmetic(k) || (k >= 39 && k <= 41); }  // hair to tattoos, piercings, grills, chest hair
@@ -79,20 +92,30 @@ SalonChange salon_change(const std::vector<Item>& first, const std::vector<Item>
         else loose.push_back(i);
     }
     // Taking something off counts only by itself. A request that adds a piece may simply not know one of ours.
-    if (c.kinds.empty() && loose.empty())
+    const bool removing=c.kinds.empty() && loose.empty();
+    // #176. An unindexed product can be bought as makeup. Recognise that
+    // exact saved pick when the shop explicitly removes a layer. An add
+    // that happens to omit other pieces is still not a removal.
+    const auto kind=[&](const Item& i) {
+        const int k=wd_kind_of(i.h);
+        if (!removing || k>=0) return k;
+        const auto it=g_wear.kinds.find(story_style::makeup);
+        return it!=g_wear.kinds.end() && salon_has(it->second,i) ? int(story_style::makeup) : k;
+    };
+    if (removing)
         for (const auto& i : first)
-            if (const int k = wd_kind_of(i.h); salon_piece(i) && salon_kind(k) && wd_can_none(k) && !salon_has(game, i)) c.kinds.try_emplace(k);
+            if (const int k = kind(i); salon_piece(i) && salon_kind(k) && wd_can_none(k) && !salon_has(game, i)) c.kinds.try_emplace(k);
     // a part no kind is known for came with the rest of the choice; make-up is the one made of such parts
     if (!loose.empty()) {
         auto& home = c.kinds.empty() || c.kinds.count(story_style::makeup) ? c.kinds[story_style::makeup] : c.kinds.begin()->second;
         home.fresh.insert(home.fresh.end(), loose.begin(), loose.end());
     }
     for (auto& [k, x] : c.kinds) {
-        for (const auto& i : first) if (salon_piece(i) && wd_kind_of(i.h) == k) {
+        for (const auto& i : first) if (salon_piece(i) && kind(i) == k) {
             x.before.push_back(i);
             if (!salon_has(game, i)) x.gone.push_back(i);
         }
-        for (const auto& i : game) if (salon_piece(i) && wd_kind_of(i.h) == k) x.now.push_back(i);
+        for (const auto& i : game) if (salon_piece(i) && kind(i) == k) x.now.push_back(i);
     }
     return c;
 }
@@ -189,8 +212,8 @@ SalonChange salon_request(uint32_t who, uintptr_t ped, uintptr_t caller, const s
         if (salon_ready(who)) {
             s.shown = change;
             s.list = game;
-            s.ped = ped, s.actor = real_player_ptr();
-            s.who = who, s.load = g_load_over_gen, s.at = g_now;
+            s.ped = ped;
+            s.preview = SalonStamp::now(who);
         }
     } else if (s.ped == ped) {
         s.shown = {};
@@ -201,24 +224,28 @@ SalonChange salon_request(uint32_t who, uintptr_t ped, uintptr_t caller, const s
 bool salon_is_bought(uint32_t who, uintptr_t actor, const std::vector<Item>& game)
 {
     const auto& s = g_salon;
-    if (!s.shown.any() || !salon_ready(who) || s.who != who || s.load != g_load_over_gen || s.actor != actor || g_now - s.at > 600.0)
+    const auto& p = s.preview;
+    if (!s.shown.any() || !salon_ready(who) || !p.current(who) || p.player != actor ||
+        p.event + 1 != g_story_dresses.load() || g_now - p.at > 600.0 || !salon_same(s.list, game))
         return false;
-    bool added = false;
     for (const auto& [k, x] : s.shown.kinds) {
-        for (const auto& i : x.fresh) {
-            if (!salon_has(game, i)) return false;
-            added = true;
-        }
-        for (const auto& i : x.gone) if (salon_has(game, i)) return false;
+        for (const auto& i : x.fresh)
+            if (std::count(game.begin(), game.end(), i) != 1) return false;
+        // The same ID in another state isn't consent to remove it.
+        for (const auto& i : x.gone)
+            if (salon_has(game, i) || (wd_item_in(game, i.h) && !wd_item_in(x.fresh, i.h))) return false;
     }
-    return added || salon_same(s.list, game);
+    return true;
 }
 void salon_bought(uint32_t who)
 {
     auto& s = g_salon;
+    const auto receipt = SalonStamp::now(who);
+    if (!s.shown.any() || !s.preview.current(who) || s.preview.event + 1 != receipt.event || !salon_ready(who))
+        return;
+    s.receipt = receipt;
     s.bought = std::move(s.shown);
     s.shown = {};
-    s.bought_who = who, s.bought_load = g_load_over_gen;
     for (auto& c : s.copies) if (c.who == who) c.first = c.last;  // the next choice starts from here
     gt_say("salon: %s bought %s", who == PERSCHAR_JASON ? "Jason" : "Lucia", salon_text(s.bought).c_str());
 }
@@ -227,16 +254,22 @@ void salon_keep()
 {
     auto& s = g_salon;
     if (!s.bought.any()) return;
-    const uint32_t who = s.bought_who;
-    if (!g_cfg.salon_picks || s.bought_load != g_load_over_gen || who != g_who_played || who != g_cc_who) {
+    const auto& r = s.receipt;
+    const uint32_t who = r.who;
+    if (!g_cfg.salon_picks || !r.current(who) || r.event != g_story_dresses.load() || g_now - r.at > 3.0 ||
+        g_game_cut || g_load_now || g_load_screen || g_story_manual || g_pe.on || g_bs_on || g_gt_test ||
+        g_wear_cross || g_wd_bake_saved || orig_due_for(who) || shower_active(who)) {
         s.bought = {};
         return;
     }
-    if (g_cc.open || g_subj.on || g_pe.on || g_bs_on || g_wear_cross) return;  // never into an open editor
+    // Only an already matched purchase may wait for a busy look or F5.
+    // No retry of a rejected callback and no second native dress.
+    if (!salon_ready(who)) return;
     const SalonChange c = std::move(s.bought);
     s.bought = {};
     const std::vector<Item>* own = salon_look(who);
-    const bool waiting = g_gt_pend >= 0 && g_story_pending.set == g_wd_gen;  // the outfit on its way has the choice in it
+    const bool waiting = g_gt_pend >= 0 && !g_story_pending.wheel && g_story_pending.load == r.load &&
+                         g_story_pending.current(r.player, who, r.load, r.revision, r.event, g_load_had_screen);
     int kept = 0;
     for (const auto& [k, x] : c.kinds) {
         if (!salon_counts(who, k)) continue;

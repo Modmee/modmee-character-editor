@@ -508,11 +508,14 @@ struct GameHost : mgs::ui::Host {
         std::vector<mgs::worn::Choice> out;
         if(!lead()||g_wear_cross||g_cc.cmp||g_cc_who!=g_who_played)return out;
         const int sex=wd_ui_sex();
-        const auto& w=wd_cur();
+        if(observed.target!=wd_target(g_doll)||observed.revision!=g_wd_gen)return out;
+        // Resolve existing catalogue labels from the readback alone. Do not
+        // fall back to the selected style or the wardrobe's merge baseline.
+        WearSet actual;
         for(int k:wd_page_kinds(3,sex)){
             if(!clothcolour_available(k))continue;
-            auto* p=clothcolour_current(w,k,sex);
-            const auto& on=w.has(k)?w.kinds.at(k):g_wd_seen;
+            const auto& on=actual.kinds[k]=wd_worn_in(observed.items,k);
+            auto* p=clothcolour_current(actual,k,sex);
             if(!p){
                 // Extra stock variants require one unambiguous item and the
                 // same checked family that the stock colour view uses.
@@ -533,6 +536,8 @@ struct GameHost : mgs::ui::Host {
                 out.push_back({i.h,i.v,0,0,0,k,std::string(WD_SHORT[k])+" / "+wd_label(*p)});break;
             }
         }
+        accessories(out,wd_cur());
+        std::erase_if(out,[](const auto& x){return x.item==0xd28a15abu;});
         for(const auto& v:vfhost::worn_products()){
             const auto& x=v.product;
             out.push_back({x.item,v.row.fit,x.base,x.anchor,x.layer,-1,std::string(mmvf::layer(x.layer))+" / "+mgs::hex32(x.item),
@@ -540,6 +545,7 @@ struct GameHost : mgs::ui::Host {
         }
         return out;
     }
+#include "garment_studio/gs_worn_accessories.inc"
     bool open_options(const mgs::worn::Choice& x) override;
     bool characters_ready() override {return browserCharacterHost();}
     modmee::activation::State activation(const modmee::activation::Ticket& t,bool play) override {
@@ -745,6 +751,10 @@ struct GameHost : mgs::ui::Host {
     }
     bool equip(const mgs::lib::Entry& e, std::string& why) override
     {
+        if (mgs::worn::private_fit(e)) {
+            why = "this garment has no approved source";
+            return false;
+        }
         if (!e.has_kit()) {
             why = "it has no kit yet";
             return false;
@@ -836,6 +846,7 @@ struct GameHost : mgs::ui::Host {
 GameHost g_host;
 mgs::ui::Studio g_studio(g_host);
 bool g_open = false;
+#include "garment_studio/gs_worn_view.inc"
 bool GameHost::open_options(const mgs::worn::Choice& x){
     if(!lead()||g_wear_cross||g_cc.cmp||g_cc_who!=g_who_played)return false;
     if(x.vf()){
@@ -853,8 +864,14 @@ bool GameHost::open_options(const mgs::worn::Choice& x){
             throw;
         }
     }else{
+        if(x.item==0xd28a15abu)return false;
         if(!clothcolour_available(x.category))return false;
-        g_cc.page=P_WD-3;g_wd_sel[3]=x.category;
+        const int page=clothcolour_page(x.category);
+        if(page==4){
+            if(g_cc.page!=P_WD-3||!x.accessory()||!x.locked.empty()||!current_accessory(x))return false;
+            remember_colours(x);
+        }
+        g_cc.page=P_WD-page;g_wd_sel[page]=x.category;
         clothcolour_press(x.category,1);
     }
     g_open=false;g_cc.sel=0;++g_cc.top;

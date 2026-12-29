@@ -6,14 +6,14 @@ def wardrobe(src, part):
         return wear[i:wear.index(b,i)]
     regular=(src/'look_mix.inc').read_text().split('bool regular()')[1].split('void focus(')[0]
     head=r'''
-struct WearSet { int item=0; } worn;
+struct WearSet { int item=0, kinds=0, was=0, base=0, face=0, tattoo_off=0; } worn;
 using Item=int;
 bool cc_file_blocked=false,g_wd_bake_saved=false,g_wd_changed_in_subj=false;
 bool tb_busy();
 void tb_stop(const char*){}
 void cc_touch();
 int cancelled=0;
-void wd_cancel_preview(){++cancelled;}
+void wd_cancel_preview(const std::vector<Item>& = {}, int = -1){++cancelled;}
 WearSet& wd_cur(){return worn;}
 unsigned g_wd_gen=1;
 struct OutfitPick{unsigned revision=0;}g_outfit_pick,g_style_pick;

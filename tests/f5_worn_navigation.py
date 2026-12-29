@@ -16,7 +16,7 @@ code=code.replace('    double t = 0;',r'''
         assert(x.item==12&&x.fit==4&&y.state==6&&y.arg==912);++requests;return true;
     }
     worn::Mirror m;
-    std::vector<worn::Choice> outfit() override{return {{12,4,0,0,0,4,"Jacket"}};}
+    std::vector<worn::Choice> outfit() override{return {{15,7,0,0,0,1,"Shirt"},{12,4,0,0,0,4,"Jacket"}};}
     worn::Mirror* mirror(const worn::Choice&) override{return &m;}
     void cancel_layer(uint64_t) override{m.preview.reset();}
     double t = 0;''')
@@ -48,11 +48,13 @@ code+=r"""
             assert(gs_slide(r,mouse,.85f,1,false));frame();
             assert(shown.rows[find(ui::Slider,arg)].value!=r.value);
         };
-        hit(ui::WornList);hit(ui::ChooseWorn);hit(ui::FitLayer);
+        hit(ui::WornList);hit(ui::ChooseWorn,1);hit(ui::FitLayer,1);
         change(300);change(300,true);
         hit(ui::UndoLayer);hit(ui::RedoLayer);
         assert(gs_models_back());frame();assert(!h.m.preview);
         int was=h.requests;hit(ui::NativeStyle,912);assert(h.requests==was+1);
+        assert(gs_models_back());frame();
+        assert(s.page==ui::Page::Wearing&&find(ui::ChooseWorn,1)==g_cc.sel);
         assert(gs_models_back());frame();
         edit("Near");frame();hit(ui::StartContour);
         assert(s.page==ui::Page::ContourEdit&&full(picture()));

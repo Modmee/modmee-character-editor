@@ -69,6 +69,9 @@ struct Row {
 
 struct Host {
     virtual std::vector<mgs::worn::Choice> outfit(){return {};}
+    virtual bool outfit_ready(){return true;}
+    virtual uint32_t outfit_revision(){return 0;}
+    virtual uintptr_t outfit_actor(){return 0;}
     virtual bool open_options(const mgs::worn::Choice&){return false;}
     virtual std::vector<worn::Style> styles(const worn::Choice&){return {};}
     virtual bool change_style(const worn::Choice&,const worn::Style&){return false;}
@@ -200,6 +203,22 @@ public:
     size_t first_item = 0;
     std::string fit_notes;
 
+    // Back restores the item by identity, even if its row moved. Once
+    // another row receives focus, Opening::turn leaves that choice alone.
+    uint64_t worn_return() const {return back_item_ && choice_<0 ? back_visit_ : 0;}
+    int worn_row() const {
+        if(!worn_return()||reading_)return -1;
+        int found=-1;
+        for(size_t i=0;i<wearing_.size();++i){
+            const auto& x=wearing_[i];
+            if(x.item!=back_item_->item)continue;
+            if(found!=-1||x.category!=back_item_->category||x.vf()!=back_item_->vf()||
+               (x.vf()&&x!=*back_item_))return -1;
+            found=int(i);
+        }
+        return found;
+    }
+    bool reading_outfit() const {return reading_;}
     void cancel_layer_preview(){if(layer_serial_){step_.reset();then_=nullptr;leave_layer();}}
     explicit Studio(Host& h) : h_(h) {}
 
@@ -844,6 +863,11 @@ public:
             break;
         case LayeredWear:
         case WearNow: {
+            if(act==WearNow && (arg<0 || size_t(arg)>=saved.size() || saved[arg].id!=wear_now ||
+                               wear_now.empty()))return;
+            if(arg>=0 && size_t(arg)<saved.size() && worn::private_fit(saved[arg])){
+                note="This garment has no approved source.";return;
+            }
             wear_now.clear();
             std::string why;
             if (h_.clothing_mode() != 1 && !h_.use_layered(why)) {
@@ -972,6 +996,7 @@ public:
         if (page != Page::Browse)
             looking_.reset(), first_place_ = false;  // (nobody waits for that folder any more)
         arrived();
+        if(page==Page::Wearing && run==Run::None && !step_)refresh_worn();
         if (h_.now() - refs_at_ > 30)  // (the files are hashed: rarely, and at once after a setup or on the Game files page)
             check_refs();
         if (run != Run::None) {
@@ -1191,6 +1216,8 @@ private:
             build_visit_=0;
             leave_layer();
             constructing_.reset();patterns_.clear();past_.clear();future_.clear();redo_parts_.clear();
+            returning_.reset();return_kind_=-1;angle_=-1;
+            back_item_.reset();style_wait_.reset();reading_=false;styles_.clear();
             shape_={};at_entry_={};wearing_.clear();vf_link_.clear();choice_=-1;copy_only_=false;linked_origin_.reset();
             last_args_.clear();last_before_={};reopening_.reset();armed_=0;projects_.clear();history_.clear();
             region = -1, dirty_ = false, pending_wear_.clear(), wear_built_ = false, ref_from_ = Page::Home;
@@ -1956,6 +1983,10 @@ private:
         }
         if (!e.ok) {
             note = "This saved garment is damaged: " + e.problem;
+            return;
+        }
+        if (act != TakeOff && worn::private_fit(e)) {
+            note = "This garment has no approved source.";
             return;
         }
         if (act == Build) {

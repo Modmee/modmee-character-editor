@@ -76,4 +76,76 @@ struct Motion {
         }
     }
 };
+// A view of one accessory on the editor copy. No joint, outfit or mesh is
+// modified. Keep the transition as well as the current frame across Back.
+struct CloseUp {
+    enum Aim { Off, Left, Right, Front, Side };
+    Aim aim=Off;
+    uintptr_t actor=0;
+    uint64_t request=0;
+    Frame before{};
+    Motion previous{};
+    int low=0;
+    bool framed=false,behind=false,ready=false;
+
+    template<class Camera> void reset(Camera& c,bool& rear){
+        c.focus=previous;
+        c.dist=before.distance;c.head=before.yaw;c.pitch=before.pitch;c.lift=before.lift;
+        c.low=low;c.view=before.button;c.framed=framed;rear=behind;
+    }
+    template<class Camera> void leave(Camera& c,bool& rear){
+        if(actor)reset(c,rear);
+        *this={};
+    }
+    template<class Camera> void select(Camera& c,bool& rear,uintptr_t owner,Aim next,uint64_t serial,bool automatic,bool explicitView=false){
+        if(actor && actor!=owner)leave(c,rear);
+        if(!actor){
+            actor=owner;previous=c.focus;before=c.focus.read(c);
+            low=c.low;framed=c.framed;behind=rear;
+            request=serial;
+            if(explicitView||(automatic&&!previous.manual))aim=next;
+        }else if(request==serial)return;
+        else{
+            request=serial;
+            aim=next;
+            ready=false;
+        }
+        if(aim!=Off)c.focus.stop();
+    }
+    // Use Modmee's wrist and elbow joints (rig_points.inc). Aim just above
+    // the hand. Look in from outside the chosen arm, clear of the torso.
+    template<class Camera,class Bone>
+    bool point(Camera& c,bool& rear,Bone bone,const float* pelvis,const float* head,float* out){
+        if(aim==Off)return false;
+        const bool hand=aim==Left||aim==Right;
+        if(hand){
+            float elbow[3];
+            if(!bone(aim==Left?"skel_l_hand":"skel_r_hand",out)||
+               !bone(aim==Left?"skel_l_forearm":"skel_r_forearm",elbow))return false;
+            float span=0;
+            for(int j=0;j<3;++j){
+                const float d=elbow[j]-out[j];
+                span+=d*d;
+                out[j]+=.18f*d;
+            }
+            if(!(span>.0025f&&span<.64f))return false;
+        }else{
+            if(!head)return false;
+            out[0]=head[0]+.055f*std::cos(c.face);
+            out[1]=head[1]+.055f*std::sin(c.face);
+            out[2]=head[2]-.025f;
+        }
+        float range=0;
+        for(int j=0;j<3;++j)range+=(out[j]-pelvis[j])*(out[j]-pelvis[j]);
+        if(!(range<4.f))return false;
+        if(!ready){
+            c.focus.stop();
+            c.dist=hand?.52f:.81f;c.pitch=hand?12.f:2.f;c.lift=0;
+            c.head=aim==Left?252.f:aim==Right?108.f:aim==Side?102.f:180.f;
+            c.low=0;c.focus.legs=c.focus.feet=0;c.view=-1;c.framed=true;
+            rear=false;ready=true;
+        }
+        return true;
+    }
+};
 }

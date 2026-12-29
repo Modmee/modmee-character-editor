@@ -1467,6 +1467,7 @@ Keep this framing	현재 구도 유지
 Keeps stars and Modmee outfits	즐겨찾기와 Modmee 복장 유지
 Keeps your head, hair, makeup, edits and outfit.	머리, 헤어스타일, 메이크업, 수정 사항과 복장을 유지합니다.
 Kept	유지됨
+Kept on the F5 copy. Close F5 to apply.	F5 미리보기에서 착용 상태를 유지했습니다. F5 메뉴를 닫으면 적용됩니다.
 Kind	종류
 Knee	무릎
 Knee, left	왼쪽 무릎
@@ -2099,6 +2100,8 @@ Outfit changed or incomplete. Previous choice kept.	복장이 변경되었거나
 Outfit changed, missing or unreadable. Reselect it on Outfits.	복장이 변경되었거나 없거나 읽을 수 없습니다. 복장 페이지에서 다시 선택하십시오.
 Outfit changed.	의상이 바뀌었습니다.
 Outfit changed. Select it again.	복장이 변경되었습니다. 다시 선택하십시오.
+Outfit changed. Showing the current clothes.	복장이 변경되었습니다. 현재 입고 있는 옷을 표시합니다.
+Outfit changed. The pending item was not kept.	복장이 변경되어 확인 중이던 아이템을 유지하지 못했습니다.
 Outfit changed. Wait for it to settle.	복장이 바뀌었습니다. 적용이 끝날 때까지 기다리십시오.
 Outfit or VF changed. Cancelled.	의상 또는 VF가 바뀌어 취소했습니다.
 Outfit preset. Use F5 > Outfits for saved outfits. Import expects a character file.	복장 프리셋입니다. 저장한 복장은 F5 > 복장에서 사용하십시오. 가져오기에는 캐릭터 파일이 필요합니다.
@@ -2151,6 +2154,7 @@ Partial load. Base look unavailable. Check the people list.	일부만 불러왔�
 Paste API token	API 토큰 붙여넣기
 Paste outfit link	복장 링크 붙여넣기
 Pelvis	골반
+Pending - checking the outfit on the F5 copy.	확인 대기 중 - F5 미리보기 캐릭터의 복장을 확인하고 있습니다.
 Penis	음경
 Penis: shape 2	음경: 형태 2
 Penis: shape 3	음경: 형태 3

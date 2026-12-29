@@ -27,6 +27,17 @@ struct Preview {
     uint32_t owner = 0;
     bool cross = false;
     WearSet saved;
+    // An unrelated revision can advance while our own try-on is still
+    // live. Only a replacement of the draft itself can abandon the backup.
+    uint32_t draft_revision = 0;
+    WearSet draft_set;
+    bool replaced(uint32_t revision, const WearSet& live) const {
+        return superseded(revision) && (live.kinds != draft_set.kinds || live.was != draft_set.was ||
+               live.base != draft_set.base || live.tattoo_off != draft_set.tattoo_off || live.face != draft_set.face);
+    }
+    bool superseded(uint32_t revision) const {
+        return active() && draft_revision && draft_revision != revision;
+    }
     std::vector<Item> cover_base, watch_base;
     uint32_t originalHair = 0, originalHat = 0;
     int piece = -1;
@@ -96,6 +107,10 @@ struct Preview {
         return active() ? Effect::Replace : Effect::Begin;
     }
     void preview(WearSet& draft, const std::vector<Item>& seen, bool dirty, bool changed) {
+        // Replacement starts from saved. Its own wd_press can advance the
+        // revision before cover restoration asks for the committed view.
+        draft_revision = 0;
+        draft_set = {};
         if (!active()) {
             saved = draft;
             cover_base = seen;
@@ -110,6 +125,8 @@ struct Preview {
         uncovered.clear();
     }
     void finish() {
+        draft_revision = 0;
+        draft_set = {};
         phase = Phase::Idle;
         piece = -1;
         sel = -1;

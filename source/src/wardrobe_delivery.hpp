@@ -8,10 +8,13 @@ struct Target {
     uintptr_t actor;
     uint32_t character, owner, load;
     bool npc, cross;
+    uintptr_t player = 0;
+    uint32_t epoch = 0;
+    double birth = 0;
     bool operator==(const Target&) const = default;
     bool same_session(const Target& other) const {
         return character == other.character && owner == other.owner && load == other.load &&
-               npc == other.npc && cross == other.cross;
+               npc == other.npc && cross == other.cross && player == other.player && epoch == other.epoch;
     }
 };
 struct Ticket {
@@ -25,12 +28,16 @@ class Delivery {
 public:
     using Phase=modmee::Phase;
 
-    Ticket begin(Target target, uint32_t revision,const std::vector<Item>& draft={}) {
+    Ticket begin(Target target, uint32_t revision,const std::vector<Item>& draft={},
+                 const std::vector<Item>& before={}) {
+        source = before;
         request.begin({target, revision, ++serial}, draft);
         return request.key();
     }
     const std::vector<Item>& expected() const { return request.expected(); }
+    const std::vector<Item>& original() const { return source; }
     void reset() {
+        source.clear();
         request.reset();
     }
     bool belongs_to(Target target) const { return state() != Phase::Idle && target == request.key().target; }
@@ -46,6 +53,7 @@ public:
     bool awaiting() const { return request.awaiting(); }
     Phase state() const { return request.state(); }
 private:
+    std::vector<Item> source;
     uint64_t serial = 0; // never reset when a copy leaves
     modmee::Delivery<Ticket,std::vector<Item>> request;
 };

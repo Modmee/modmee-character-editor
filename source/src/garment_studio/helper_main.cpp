@@ -868,7 +868,7 @@ int main(int argc, char** argv)
     std::vector<std::string> v(argv + 1, argv + argc);
 #endif
     if (v.size() == 1 && v[0] == "--version") {
-        puts("Modmee Garment Studio 1 (0.43.7)");
+        puts("Modmee Garment Studio 1 (0.43.8)");
         return 0;
     }
 #ifdef MGS_TEST_PINS

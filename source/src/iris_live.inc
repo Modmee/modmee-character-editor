@@ -764,10 +764,17 @@ uintptr_t binding_at(uint16_t index)  // the binding a 1-based index names (0: n
     uintptr_t base = 0;
     return index && rd(IRIS_AT(RVA_BINDINGS), base) && base ? base + size_t(index - 1) * 16 : 0;
 }
-// 1 bound (binding = its address), 0 not (switched off / other code), -1 fault (no more iris engine calls)
-int bind(uint64_t key, uintptr_t& binding)
+// A load can intervene between bind and the next iris tick (#167, #182).
+// Never hand an address from a retired table to the streamer's move function.
+struct Binding {
+    uintptr_t address = 0;
+    uint16_t index = 0;
+    explicit operator bool() const { return address != 0; }
+};
+// 1 bound, 0 not (switched off / other code), -1 fault (no more iris engine calls)
+int bind(uint64_t key, Binding& binding)
 {
-    binding = 0;
+    binding = {};
     if (!bind_abi() || pool::g_fault)
         return 0;
     uint16_t index = 0;
@@ -775,14 +782,19 @@ int bind(uint64_t key, uintptr_t& binding)
         pool::g_fault = true;
         return -1;
     }
-    binding = binding_at(index);
+    binding = {binding_at(index), index};
     return binding ? 1 : 0;
 }
-void unbind(uintptr_t binding)
+void unbind(Binding binding)
 {
-    if (binding && !pool::g_fault && bind_abi() && !seh_unbind(binding)) {
+    if (!binding || pool::g_fault || !bind_abi()) return;
+    if (binding_at(binding.index) != binding.address) {
+        logf("IRIS: binding table changed, old binding left alone");
+        return;
+    }
+    if (!seh_unbind(binding.address)) {
         pool::g_fault = true;
-        logf("IRIS: FAULT giving our texture binding back (%llx) - no more iris engine calls this session", (unsigned long long)binding);
+        logf("IRIS: FAULT giving our texture binding back (%llx) - no more iris engine calls this session", (unsigned long long)binding.address);
     }
 }
 }  // namespace tex

@@ -132,7 +132,7 @@ int wmain(int argc,wchar_t** argv){
     puts("PASS loader at bin/vise/plugins on simulated ABI 1.1 and modern host, refused four invalid hosts");
     // Exercise the packaged loader in each active VISE folder. No runner
     // binaries, desktop windows or real game folders are involved.
-    for (const auto folder : {"lmb-root", "darner", "darner/native"}) {
+    for (const auto folder : {"lmb-root", "darner", "darner/native", "beer/bin"}) {
         const auto active = root/folder/"plugins";
         fs::create_directories(active/"modmee_core");
         fs::copy_file(build/"modmee.asi",active/"modmee.asi");

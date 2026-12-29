@@ -8,7 +8,11 @@ src=env['src']
 s=env['code'].split('int main(int argc,char**){')[0].replace("#pragma once","")
 s='#include "garment_studio/gs_worn_fit.hpp"\n'+s
 s+=env['section']('wear_ui.inc','bool wd_extra_visible(', 'std::vector<int> wd_page_kinds(')
+s+=env['section']('clothcolour.inc','const wd::Piece* clothcolour_current(', '#include "material_colours.inc"')
 s+=r"""
+int wd_ui_sex(){return sex;}
+bool clothcolour_available(int){return true;}
+std::vector<int> wd_page_kinds(int,int){return {0,1,2,3,4,5};}
 struct WdSlice {bool expired(){return false;}};
 std::unordered_map<uint32_t,int> g_wd_item_piece;
 #include "stock_rows.inc"
@@ -26,6 +30,9 @@ struct Host {
     std::vector<int> g_pending;
     int lead(){return 3-sex;}
 #include "garment_worn_styles.inc"
+""" + env['section']('garment_studio.inc','    std::vector<mgs::worn::Choice> outfit()','        accessories(out,wd_cur());').replace(' override','') + r"""
+        return out;
+    }
 };
 int main(){
     simulateSlot=g_wd_slots_done=g_wd_extra_done=g_subj.on=g_cc.open=g_stack_clothes=true;
@@ -60,13 +67,33 @@ int main(){
                 auto q=x;q.base=42;assert(!host.change_style(q,a));
                 auto wrong=a;++wrong.state;assert(!host.change_style(x,wrong));
                 if(!actions){
+                    g_doll.who=g_cc_who;
+                    g_wd_copy_gen=g_wd_gen;
+                    // The saved style stays selected throughout. Only the actual
+                    // copy, including its variant, can answer the worn picker.
+                    assert(!host.outfit_ready());g_now+=.15;
+                    assert(host.outfit_ready()&&host.outfit().size()==1&&host.outfit()[0].fit==on.v);
+                    worn={{on.h,a.state}};assert(!host.outfit_ready());g_now+=.15;
+                    assert(host.outfit_ready()&&host.outfit().size()==1&&host.outfit()[0].fit==a.state&&g_wear.kinds==start);
+                    worn.push_back(worn.front());assert(!host.outfit_ready());g_now+=.15;
+                    assert(host.outfit_ready()&&host.outfit().empty());
+                    worn={on};assert(!host.outfit_ready());g_now+=.15;
+                    ++g_load_over_gen;assert(!host.outfit_ready());g_now+=.15;
+                    ++g_doll.at;assert(!host.outfit_ready());g_now+=.15;
+                    g_game_cut=true;assert(!host.outfit_ready());g_game_cut=false;
+                    assert(!host.outfit_ready());g_now+=.15;assert(host.outfit_ready());
+                    puts("PASS stable copy evidence, external style, duplicate, load, copy reuse, scene and no profile writes");
                     using namespace garment_visual;
                     g_wd_outer={};g_wd_outer.who=g_cc_who;g_wd_outer.load=g_load_over_gen;
                     g_wd_outer.count=1;auto& plan=g_wd_outer.rows[0];
                     plan.extra=on;plan.base=start[23].front();plan.outer=p.cat;plan.inner=23;plan.shown=g_subj.ptr;
                     layers={{on,Following,{g_subj.ptr,g_cc_who,g_load_over_gen,{1,2}}}};
                     playerList={on};worn={plan.base};
-                    linked=false;assert(!host.change_style(x,a));linked=true;
+                    assert(!host.outfit_ready());g_now+=.15;
+                    assert(host.outfit_ready()&&host.outfit().size()==1&&host.outfit()[0].fit==on.v);
+                    linked=false;assert(!host.outfit_ready());g_now+=.15;
+                    assert(host.outfit_ready()&&host.outfit().empty());
+                    assert(!host.change_style(x,a));linked=true;
                     owned=false;assert(!host.change_style(x,a));owned=true;
                     ++g_wd_outer.load;assert(!host.change_style(x,a));--g_wd_outer.load;
                     layers.push_back(layers.front());assert(!host.change_style(x,a));layers.pop_back();

@@ -14,9 +14,14 @@ bool clothcolour_available(int k)
            ((k >= 0 && k <= 28) || k == 30 || k == 39 || k == 40);
 }
 
+int clothcolour_page(int k)
+{
+    return (k >= 17 && k <= 25) || k == 39 || k == 40 ? 4 : 3;
+}
+
 void clothcolour_press(int k, int chip)
 {
-    const int page = (k >= 17 && k <= 25) || k == 39 || k == 40 ? 4 : 3;
+    const int page = clothcolour_page(k);
     if (!clothcolour_available(k) || !cc_is_wd(g_cc.page) || cc_wd_index(g_cc.page) != page ||
         g_wd_sel[page] != k || chip > 1)
         return;
@@ -63,7 +68,9 @@ float clothcolour_score(uint16_t index)
     return two ? .75f*delta(a) + .25f*delta(b) : delta(a);
 }
 
-bool clothcolour_rows(CcView& v, int k, int sex, const WearSet& w)
+// The Edit worn item shortcut uses the same family and sorting, with an
+// extra guard against changing cut or stacking a second wrist by mistake.
+bool clothcolour_rows(CcView& v, int k, int sex, const WearSet& w, bool (*allowed)(int)=nullptr)
 {
     if (!clothcolour_available(k) || g_clothcolour.who != g_cc_who || g_clothcolour.cross != g_wear_cross ||
         g_clothcolour.kind != k)
@@ -71,12 +78,12 @@ bool clothcolour_rows(CcView& v, int k, int sex, const WearSet& w)
     if (!clothcolour_available(k))
         return false;
     const bool show = g_clothcolour.kind == k;
-    cc_row(v, 5, "All pieces|Colours & patterns", A_CLOTH_VIEW, k, cc_flags(2, show ? 1 : 0));
+    if(!allowed)cc_row(v, 5, "All pieces|Colours & patterns", A_CLOTH_VIEW, k, cc_flags(2, show ? 1 : 0));
     if (!show)
         return false;
 
     v.keys = "Type to filter   Up/Down choose   Enter keeps a preset   Home restores default   Esc or F5 close";
-    cc_row(v, 0, "Default", A_WD_DEFAULT, k, cr_default_word());
+    if(!allowed)cc_row(v, 0, "Default", A_WD_DEFAULT, k, cr_default_word());
     if (!wd_kits_ready() || !g_wd_slots_done) {
         cc_row(v, 4, "Reading the game's wardrobe...");
         return true;
@@ -114,6 +121,7 @@ bool clothcolour_rows(CcView& v, int k, int sex, const WearSet& w)
             const auto h = wd::PIECES[i].h;
             return h != base->h && (slots.empty() || places(h) != slots);
         }), presets.end());
+    if(allowed)std::erase_if(presets,[&](uint16_t i){return !allowed(i);});
     cc_row(v, 2, cc_upper(wd::STR[base->name]) + " - " + std::to_string(presets.size()) +
              (presets.size() == 1 ? " GAME PRESET" : " GAME PRESETS"));
     if (presets.size() > 1) {
@@ -152,6 +160,6 @@ bool clothcolour_rows(CcView& v, int k, int sex, const WearSet& w)
     if (!visible)
         cc_row(v, 4, "No matching presets. Clear the search to see all colours.");
     else if (presets.size() == 1)
-        cc_row(v, 4, "This design has one listed preset. Choose All pieces for other designs.");
+        cc_row(v, 4, allowed?"This design has one compatible preset.":"This design has one listed preset. Choose All pieces for other designs.");
     return true;
 }
