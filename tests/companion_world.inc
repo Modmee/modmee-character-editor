@@ -63,6 +63,8 @@ bool story_saving(){return saving;}
 bool bs_game_switching(){return swapping;}
 uintptr_t real_player_ptr(){return player_ptr();}
 Handle real_player_ped(){return entity_guid(player_ptr());}
+constexpr int PP_BOUNCE=0;
+struct {std::atomic<bool> off{false};}g_pose_stops[1];
 #include "companion_fit.inc"
 void save(unsigned i,std::string row){
     std::ofstream f(cc_char_file_of(10+i));

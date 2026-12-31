@@ -72,13 +72,20 @@ CfClothes cf_clothes(uint32_t who,const ProfileMirror& mirror)
     if(c.serial!=mirror.serial){
         c={};
         c.serial=mirror.serial;
+        unsigned seen=0;
+        bool validMotion=true;
         for(const auto& row:mirror.document.lines){
+            if(who==PERSCHAR_LUCIA && row.starts_with("jiggle ")) {
+                if(!c.clothes.motion.read(row,seen))validMotion=false;
+                continue;
+            }
             char key[40];
             float v=0;
             if(sscanf(row.c_str(),"fit %39s %f",key,&v)!=2 || !std::isfinite(v)) continue;
             for(int i=0;i<CF_AXIAL;++i)
                 if(!strcmp(key,CF_CTLS[i].key)) c.clothes.cm[i]=std::clamp(v,CF_CTLS[i].lo,FIT_HI);
         }
+        if(!validMotion)c.clothes.motion={};
     }
     return c.clothes;
 }
@@ -113,7 +120,8 @@ void cf_world_tick()
     }
     const auto who=g_who_played==PERSCHAR_JASON ? PERSCHAR_LUCIA : PERSCHAR_JASON;
     const auto& mirror=cc_mirror(who);
-    const auto clothes=cf_clothes(who,mirror);
+    auto clothes=cf_clothes(who,mirror);
+    if(g_pose_stops[PP_BOUNCE].off.load()) clothes.motion={};
     const bool needOther=clothes.active() || mirror.proportions.scaled() || g_cf_tracks[1+(who==PERSCHAR_JASON)].live.load();
     if(!needOther && !cf_need() && !g_cf_tracks[1+(g_who_played==PERSCHAR_JASON)].live.load()) {
         cf_pause();
@@ -124,6 +132,24 @@ void cf_world_tick()
     const auto player=cf_key(mine,me,g_who_played);
     if(!player.actor) { cf_pause();return; }
     CfIdentity other{};
-    if(needOther && !mirror.retry && mirror.validFinish) other=cf_companion(who,mine,me);
+    if(needOther && !mirror.retry && mirror.validFinish) {
+        // Avoid walking the entire population every frame for a saved spring.
+        // Recheck generation, model and both skeletons on every use.
+        static double due=0;
+        static CfIdentity cached{};
+        const bool motionOnly=(clothes.motion.active(0) || clothes.motion.active(1)) &&
+            !mirror.proportions.scaled() && std::all_of(std::begin(clothes.cm),std::end(clothes.cm),[](float v){return v==0;});
+        if(!motionOnly) other=cf_companion(who,mine,me);
+        else if(g_lead_scan.ready && g_cfg.shape && g_gt_on && !g_gt_test && g_gt_pend<0 &&
+                !g_story_manual && !g_story_editor_hide && !shower_active(who) && !wd_at_work()) {
+            if(g_now>=due || g_now<due-.4 || cached.load!=g_load_over_gen) {
+                cached=cf_companion(who,mine,me);
+                cached.load=g_load_over_gen;
+                due=g_now+.4;
+            }
+            if(cached.actor && cf_current(cached) && cached.actor!=mine && gt_who_of(cached.actor)==who &&
+               !pg_listed(cached.actor) && !g_editor_peds.count(cached.actor)) other=cached;
+        } else { cached={}; due=0; }
+    }
     cf_frame(player,other,mirror.proportions,story_saving() || mine!=real_player_ptr() || !who_fresh(),clothes);
 }

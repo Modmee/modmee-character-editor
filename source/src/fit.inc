@@ -228,6 +228,7 @@ struct CfIdentity {
 // to 0.42.7 the place it had when it was bound (map) had to be the same, so the sliders reached the body in a few pictures a second
 // only and went back in all others, and the game's own values were forgotten at every binding (fit_holds; 0 = as in 0.42.7).
 struct CfSet {
+    JgSet springs{}; // companion only, owned by this validated pose track
     CfIdentity key{};
     bool holds=true;    // fit_holds when it was bound: the pose routine runs on the game's threads and asks no setting
     uintptr_t map=0;    // where its slots were then. Two places say something about each other only when both were read together
@@ -246,9 +247,11 @@ struct CfSet {
 // Manual companion offsets in centimetres. The two axial build controls
 // require the played character's wrist pass and stay out of this projection.
 struct CfClothes {
+    NpcEffects motion{};
     float cm[CF_AXIAL]{};
     bool operator==(const CfClothes&) const = default;
     bool active() const {
+        if(motion.active(0) || motion.active(1))return true;
         for(float v:cm) if(v!=0) return true;
         return false;
     }
@@ -335,7 +338,12 @@ void cf_write(CfTrack& track,uintptr_t skel)
     const bool ready=!S->axial || wrist.ready();
     uint32_t wrote = 0;
     const JgSet* J = g_jg_live.load(std::memory_order_acquire);
-    const bool swing = J && J->skel == skel;  // g_jg_out is of this pass
+    float offsets[4][3]{};
+    const bool playerSpring=J && J->skel==skel;
+    const bool companionSpring=S->springs.n && !playerSpring;
+    if(companionSpring)jg_solve(&S->springs,skel,offsets,buf);
+    const auto* displacement=companionSpring ? offsets : g_jg_out;
+    const bool swing=companionSpring || playerSpring;
     for (int i = 0; i < S->n; ++i) {
         CfEnt& e = S->e[i];
         if (e.slot < 0 || e.slot >= n || (!ready && e.grp>=CF_AXIAL && !e.release))
@@ -380,7 +388,7 @@ void cf_write(CfTrack& track,uintptr_t skel)
         if (swing && e.fol >= 0 && e.pslot >= 0 && e.pslot < n) {
             const float* P = reinterpret_cast<const float*>(buf + static_cast<size_t>(n + 1 + e.pslot) * 48);
             const float qc[4] = {-P[0], -P[1], -P[2], P[3]};
-            const float wo[3] = {g_jg_out[e.fol][0] * e.fw, g_jg_out[e.fol][1] * e.fw, g_jg_out[e.fol][2] * e.fw};
+            const float wo[3] = {displacement[e.fol][0] * e.fw, displacement[e.fol][1] * e.fw, displacement[e.fol][2] * e.fw};
             st_qrot(qc, wo, jl);
             for (int a = 0; a < 3; ++a)
                 jl[a] = std::fabs(P[8 + a]) > 1e-3f ? jl[a] / P[8 + a] : 0.f;
@@ -508,6 +516,37 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
             S->available|=1u<<b.field;
         for(int k=0;k<finish::Fit;++k)if(!(S->available&(1u<<k)))effective.v[k]=100;
     }
+    // Same solver as the player, but a private history and both sides of
+    // each spring group must exist on this exact, non-shared skeleton.
+    bool group[2]{};
+    auto& springs=S->springs;
+    if(!primary && key.owner==0 && clothes.motion.valid() &&
+        (clothes.motion.active(0) || clothes.motion.active(1))) {
+        float hz,zeta;
+        springs.skel=s.obj; springs.slots=s.n;
+        jg_tune(&springs,clothes.motion.motion.data(),hz,zeta);
+        for(int g=0;g<2;++g) {
+            if(!clothes.motion.active(g))continue;
+            const int before=springs.n;
+            for(int k=0;k<2;++k) {
+                const int bone=un_bone_idx(s.obj,st_bone_id(g_jg_bone[g][k].c_str()));
+                const int slot=slotOf(bone);
+                if(slot<0)break;
+                const int parent=slotOf(fs_parent(s,bone));
+                if(parent<0 || slot==parent)break;
+                bool overlap=false;
+                for(int j=0;j<springs.n;++j) {
+                    const auto& a=springs.e[j];
+                    if(slot==a.slot || slot==a.pslot || parent==a.slot)overlap=true;
+                }
+                if(overlap)break;
+                auto& entry=springs.e[springs.n++];
+                entry.slot=slot; entry.pslot=parent; entry.grp=g; entry.side=k;
+            }
+            if(springs.n!=before+2)springs.n=before;
+            else group[g]=true;
+        }
+    }
     int from[std::size(CF_BONES)];  // which entry of the set before it goes on
     std::fill(std::begin(from), std::end(from), -1);
     bool taken[2048] = {};
@@ -522,7 +561,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         } else if (effective.scaled()) extra=effective.offset(b.name,b.grp);
         float fw = 0;
         int fol = cf_follow(b.name, fw);
-        if (fol >= 0 && (!primary || !jg_active(fol / 2)))
+        if (fol >= 0 && !(primary ? jg_active(fol / 2) : group[fol / 2]))
             fol = -1;
         if (!scaling && !extra && S->off[b.grp] == 0 && fol < 0)
             continue;
@@ -567,7 +606,7 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         }
     }
     S->retire = !need;
-    if (!S->n) {
+    if (!S->n && !springs.n) {
         if (!need || !reuse)track.live.store(nullptr);
         return false;
     }
@@ -605,6 +644,19 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
         S->e[n++] = e;
     }
     S->n = n;
+    // Only read previous animation state while holding the same lock as cf_pose.
+    const bool continuing=springs.n && reuse && live->springs.n && !track.primary;
+    if(continuing) {
+        springs.last=live->springs.last;
+        for(int i=0;i<springs.n;++i) {
+            auto& e=springs.e[i];
+            for(int j=0;j<live->springs.n;++j) {
+                const auto& old=live->springs.e[j];
+                if(old.grp==e.grp && old.side==e.side && old.slot==e.slot && old.pslot==e.pslot)e=old;
+            }
+        }
+    }
+    const bool active=n || springs.n;
     if(reuse && live->axial)S->wrist.inherit(live->wrist);
     track.remap.store(false);
     track.owed=false;
@@ -613,10 +665,13 @@ bool cf_build(CfTrack& track,const CfIdentity& key,StSkel& s,const finish::Setti
     track.primary=primary;
     track.retry=g_now+1;
     track.whose.store(S->holds ? S->skel : 0);
-    track.live.store(n ? S : nullptr,std::memory_order_release);
-    track.enabled.store(n!=0);
+    track.live.store(active ? S : nullptr,std::memory_order_release);
+    track.enabled.store(active);
     if (S->holds) track.busy.clear(std::memory_order_release);
-    if (!n) return false;
+    if (!active) return false;
+    if(springs.n && !continuing)
+        logf("motion companion: Lucia actor %p - %d spring bones, %d garment followers, amounts %.2f %.2f",
+             reinterpret_cast<void*>(pp),springs.n,followers,springs.amt[0],springs.amt[1]);
     if (say) {
         static double said_at = -10;
         if (g_now - said_at > 0.5)  // not on every step of a drag

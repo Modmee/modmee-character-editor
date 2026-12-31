@@ -409,8 +409,34 @@ bool fs_head_visible(uintptr_t actor, uint32_t who)
     return h.at && fm_head_there(h) && fm_ped_head(actor) == h.at;
 }
 using FsSharedHead = bool (*)(uintptr_t);
+// Player and companion both start from the same unmodified geometry.
+static std::vector<uint64_t> fs_deform(const FmHead& h, const std::vector<float>& want,
+                                       const FsLm& m, uint32_t& moved, float& most)
+{
+    std::vector<uint64_t> out(h.orig);
+    for (uint32_t i = 0; i < h.n; ++i) {
+        const float p[3] = {static_cast<float>(h.P[3 * i]), static_cast<float>(h.P[3 * i + 1]), static_cast<float>(h.P[3 * i + 2])};
+        float d[3] = {0, 0, 0};
+        size_t k = 0;
+        for (int c = 0; c < FS_N; ++c)
+            if (FS_CTLS[c].mesh >= 0) {
+                if (want[k] != 0)
+                    fs_field(FS_CTLS[c].mesh, want[k], p, m, d);
+                ++k;
+            }
+        const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (!(len > 1e-6f) || !std::isfinite(len))
+            continue;  // untouched: the game's own word
+        out[i] = fm_encode(h, h.P[3 * i] + d[0], h.P[3 * i + 1] + d[1], h.P[3 * i + 2] + d[2]);
+        ++moved;
+        most = std::max(most, len);
+    }
+    return out;
+}
+static bool g_fs_mesh_ready = false;
 void fs_mesh_tick(FsSharedHead shared = nullptr)
 {
+    g_fs_mesh_ready = false;
     static double next_check = 0, next_find = 0, next_say = 0;
     static double find_wait = 10;  // between two searches for a head that is not there: 10 s, then longer each time
     static double last_find = -100;
@@ -477,6 +503,7 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
             refind = 0;
         }
     }
+    g_fs_mesh_ready = true;
     const int w = fs_mesh_who();
     if (w < 0)
         return;
@@ -673,26 +700,9 @@ void fs_mesh_tick(FsSharedHead shared = nullptr)
         h.applied = want;
         return;
     }
-    std::vector<uint64_t> out(h.orig);
     uint32_t moved = 0;
     float most = 0;
-    for (uint32_t i = 0; i < h.n; ++i) {
-        const float p[3] = {static_cast<float>(h.P[3 * i]), static_cast<float>(h.P[3 * i + 1]), static_cast<float>(h.P[3 * i + 2])};
-        float d[3] = {0, 0, 0};
-        size_t k = 0;
-        for (int c = 0; c < FS_N; ++c)
-            if (FS_CTLS[c].mesh >= 0) {
-                if (want[k] != 0)
-                    fs_field(FS_CTLS[c].mesh, want[k], p, m, d);
-                ++k;
-            }
-        const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if (!(len > 1e-6f) || !std::isfinite(len))
-            continue;  // untouched: the game's own word
-        out[i] = fm_encode(h, h.P[3 * i] + d[0], h.P[3 * i + 1] + d[1], h.P[3 * i + 2] + d[2]);
-        ++moved;
-        most = std::max(most, len);
-    }
+    auto out = fs_deform(h, want, m, moved, most);
     if (g_cfg.f5_slider_ms && editing && out == h.cur) {
         h.applied = want;  // same quantized vertices, no refresh
         return;
