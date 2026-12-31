@@ -67,7 +67,12 @@ bool site_ok(Site){return true;}
 std::string st_hook_install(){return {};}
 void st_hook_attach(){}
 void Sleep(int){}
-struct JgSet{uintptr_t skel;};
+#include "npc_effects.hpp"
+struct JgEnt{int slot=-1,pslot=-1,grp=0,side=0;};
+struct JgSet{uintptr_t skel=0;int slots=0,n=0;float amt[2]{};int64_t last=0;JgEnt e[4];};
+std::string g_jg_bone[2][2];
+void jg_solve(JgSet*,uintptr_t,float (*)[3],uintptr_t){abort();}
+void jg_tune(JgSet*,const float*,float&,float&){abort();}
 std::atomic<JgSet*> g_jg_live{};
 float g_jg_out[4][3]{},g_jg_v[2]{};
 bool jg_active(int){return false;}

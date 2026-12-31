@@ -38,7 +38,7 @@ void jg_fault()
     g_jg_live.store(nullptr, std::memory_order_release);
     g_jg_faults.fetch_add(1, std::memory_order_relaxed);
 }
-// Only player passes publish offsets for fit.inc. A different NPC may
+// Companion offsets are local to the validated fit pass. A different NPC may
 // be posing concurrently on another game thread.
 void jg_solve(JgSet* S, uintptr_t skel, float (*out)[3], uintptr_t expected=0)
 {
@@ -58,7 +58,7 @@ void jg_solve(JgSet* S, uintptr_t skel, float (*out)[3], uintptr_t expected=0)
     dt = again ? 0 : std::min(dt, 1.0 / 30);
     const auto upd = reinterpret_cast<void (*)(uintptr_t)>(g_base + S_SKEL_UPDATE.rva);
     upd(skel);  // the object-space transforms of this pose (the parents' places are read from them)
-    const int kick = out ? g_jg_kick.exchange(0) : 0;
+    const int kick = out == g_jg_out ? g_jg_kick.exchange(0) : 0;
     bool wrote = false;
     if (out) memset(out, 0, sizeof g_jg_out);
     for (int i = 0; i < S->n; ++i) {
@@ -117,12 +117,12 @@ void jg_solve(JgSet* S, uintptr_t skel, float (*out)[3], uintptr_t expected=0)
         e.seen = true;
         wrote = true;
         const int um = static_cast<int>(len * 100000.f);
-        if (out && um > g_jg_peak.load(std::memory_order_relaxed))
+        if (out == g_jg_out && um > g_jg_peak.load(std::memory_order_relaxed))
             g_jg_peak.store(um, std::memory_order_relaxed);
     }
     if (wrote)
         upd(skel);
-    if (out) g_jg_hits.fetch_add(1, std::memory_order_relaxed);
+    if (out == g_jg_out) g_jg_hits.fetch_add(1, std::memory_order_relaxed);
 }
 void jg_pose(uintptr_t skel)
 {

@@ -16943,6 +16943,7 @@ void ch_tick()
 }
 bool bs_native_switching();  // bodyswap.inc
 #include "companion_fit.inc"
+#include "companion_face.inc"
 #include "phone_cam.inc"
 // (close_clicks; found in #141) F5, the pad's combination, Esc and B closed the menu while a click still waited to be read:
 // it was thrown away. A game that stands still for a moment reads both in the same tick. Now the clicks are done first and F5
@@ -17116,6 +17117,7 @@ void cc_tick()
     });
     tk_lap("face shape");
     fs_copies_tick();  // game4 12-11: the face shape on cutscene copies and on the main character not played
+    fs_companion_tick();
     tk_lap("face shape on copies");
     // Legacy cloth rows are retained for file round trips. Their writer edits
     // shared geometry, so it cannot be used as a per-character override.

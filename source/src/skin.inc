@@ -1081,6 +1081,36 @@ bool sk_story_model(uint64_t m)
 {
     return m && (m == CC_DOLL_JASON || m == CC_DOLL_MODEL || m == g_lucia_model);
 }
+// Seed Lucia's saved palette through the same model table as a completed
+// handoff. Never use Jason's live sliders or an unsaved editor draft.
+void sk_lucia_saved()
+{
+    const auto& profile=cc_mirror(PERSCHAR_LUCIA);
+    if (profile.retry || !profile.serial) return;
+    static uint64_t serial=0;
+    static int pair=0, zones=0;
+    if (serial!=profile.serial) {
+        int tone=0, warm=0, z[3]{};
+        for (const auto& row:profile.document.lines) {
+            int a=0,b=0,c=0;
+            if (sscanf(row.c_str(),"skin %d",&a)==1) tone=a;
+            else if (sscanf(row.c_str(),"warmth %d",&a)==1) warm=a;
+            else if (sscanf(row.c_str(),"skinzone %d %d %d",&a,&b,&c)==3) {
+                z[0]=a; z[1]=b; z[2]=c;
+            }
+        }
+        serial=profile.serial;
+        pair=sk_pair(tone,warm);
+        zones=sk_zpack(z);
+        logf("skin companion: Lucia saved tone %d, warmth %d, zones %06x",sk_tone(pair),sk_warm(pair),zones);
+    }
+    SkChar* target=nullptr;
+    for (auto& old:g_sk_chars) {
+        if (old.who==PERSCHAR_LUCIA) { target=&old; break; }
+        if (!target && !old.who) target=&old;
+    }
+    if (target) *target={PERSCHAR_LUCIA,CC_DOLL_MODEL,pair,zones};
+}
 void sk_chars_tick()
 {
     static uint32_t who_seen = 0;
@@ -1115,6 +1145,9 @@ void sk_chars_tick()
     if (g_cc_who == who) {
         e->pct = sk_pair(g_cc_skin,g_cc_warmth);
         e->zones = sk_zpack(g_cc_zone);
+        if (who==PERSCHAR_JASON && m==CC_DOLL_JASON && !g_load_screen && !g_load_now &&
+            !g_bs_on && !g_cc_busy && !bs_game_switching())
+            sk_lucia_saved();
     }
 }
 void sk_wants(std::vector<SkWant>& w)
@@ -1132,8 +1165,12 @@ void sk_wants(std::vector<SkWant>& w)
         w.push_back({m, pct, zones});
     };
     for (const auto& c : g_sk_chars)
-        if (sk_story_model(c.model))
+        if (sk_story_model(c.model)) {
             add(c.model, c.pct, c.zones);
+            if (c.who==PERSCHAR_LUCIA && c.model==CC_DOLL_MODEL && g_lucia_model &&
+                g_lucia_model!=CC_DOLL_MODEL && g_lucia_model!=CC_DOLL_JASON)
+                add(g_lucia_model,c.pct,c.zones);
+        }
     // Unsaved skin edits belong only to the editor copy. Never publish them by model.
     for (const NpcEdit& e : g_npc_edits)
         if (e.skin && !model_child(e.model))
@@ -1240,7 +1277,21 @@ bool sk_pass(uintptr_t local = 0, uintptr_t hold = 0)
         if (!hit && !g_sk_clear.count(m))
             return;
         ++t.seen;
-        switch (sk_apply(p, m, want, 0, zones)) {
+        const auto status=sk_apply(p, m, want, 0, zones);
+        if (g_who_played==PERSCHAR_JASON && (m==CC_DOLL_MODEL || m==g_lucia_model) && want &&
+            (status==SK_DONE || status==SK_OK)) {
+            static uintptr_t last=0;
+            static uint32_t generation=0;
+            static int value=0;
+            static double said=-10;
+            if ((last!=p || generation!=g_load_over_gen || value!=want) && g_now-said>=2) {
+                said=g_now;
+                logf("skin companion: Lucia actor %p tone %d warmth %d %s",reinterpret_cast<void*>(p),
+                     sk_tone(want),sk_warm(want),status==SK_DONE ? "rebuilt" : "matched");
+                last=p; generation=g_load_over_gen; value=want;
+            }
+        }
+        switch (status) {
         case SK_OK: ++t.ok; break;
         case SK_DONE: ++t.done; break;
         case SK_MOVED: ++t.moved; break;
